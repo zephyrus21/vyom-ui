@@ -33,6 +33,7 @@ const MOVE = (id: string, type: string, extra: Record<string, unknown> = {}) => 
   source: "",
   notes: "",
   actorName: "Owner Person",
+  billNumber: null,
   createdAt: "2026-12-24T18:30:00.000Z",
   ...extra,
 });
@@ -234,6 +235,15 @@ describe("Product details: history", () => {
     expect(history.textContent).toContain("27 Dec 2026 → 23 Jan 2027");
     expect(history.textContent).toContain("6 / Black");
     expect(history.textContent).not.toContain("Running shoe");
+  });
+
+  it("names the bill of a sale and of its cancel in plain words, and shows nothing for a movement without one", async () => {
+    const items = [MOVE("s1", "sale", { billNumber: "MN/N2627/0004" }), MOVE("s2", "sale_cancel", { billNumber: "MN/N2627/0004" }), MOVE("s3", "in")];
+    const { c } = open(makeMe(), FOR_SHOE({ [`GET /products/${P.shoe}/history`]: json(200, { items, next: null }) }));
+    await settle();
+    const history = section(c, "History");
+    expect(history.textContent.split("Bill MN/N2627/0004")).toHaveLength(3);
+    expect(history.querySelector("a")).toBeNull();
   });
 
   it("counts a movement in pieces with the piece unit", async () => {

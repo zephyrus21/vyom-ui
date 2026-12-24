@@ -9,7 +9,7 @@ import { barcodeProblem } from "@/lib/stock-form.ts";
 // on the screen lands here; one made into a number box on the bill leaves the box as it was. While a dialog is open the
 // scan is collected instead, so its Enter never presses a button.
 // `off` while the payment dialog reads the keys itself. `byHand`: Enter in the box itself, too slow for a fast scanner.
-export function ScanBox({ value, onChange, onScan, boxRef, off }: { value: string; onChange: (text: string) => void; onScan: (code: string, byHand?: boolean) => void; boxRef: RefObject<HTMLInputElement | null>; off?: boolean }) {
+export function ScanBox({ value, onChange, onScan, boxRef, off, onBroken, readingRef }: { value: string; onChange: (text: string) => void; onScan: (code: string, byHand?: boolean) => void; boxRef: RefObject<HTMLInputElement | null>; off?: boolean; onBroken: (message: string) => void; readingRef: RefObject<(() => boolean) | null> }) {
   // Before the reader of keys, which has to know the box a scan's first character lands in.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -24,17 +24,27 @@ export function ScanBox({ value, onChange, onScan, boxRef, off }: { value: strin
     return () => document.removeEventListener("keydown", onKey, true);
   }, [boxRef]);
 
-  useScanKeys({
+  // A number box got back what it held: selected again, so that what is typed next replaces it.
+  const reselect = () => {
+    const at = document.activeElement;
+    if (at instanceof HTMLInputElement && at.getAttribute("inputmode") === "decimal") at.select();
+  };
+  const keys = useScanKeys({
     held: () => document.querySelector('[role="dialog"]') !== null,
     onScan: (code) => {
-      // A number box got back what it held: selected again, so that what is typed next replaces it.
-      const at = document.activeElement;
-      if (at instanceof HTMLInputElement && at.getAttribute("inputmode") === "decimal") at.select();
+      reselect();
       onScan(code);
+    },
+    onBroken: (message) => {
+      reselect();
+      onBroken(message);
     },
     onFieldEnter: () => {},
     off,
     ignoreFast: true,
+  });
+  useEffect(() => {
+    readingRef.current = keys.reading;
   });
 
   // With a mouse, the box has the focus when the page opens; a touch screen's keyboard would cover the products.

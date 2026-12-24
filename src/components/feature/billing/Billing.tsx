@@ -7,6 +7,7 @@ import { create } from "zustand";
 import { useSession } from "@/components/system/SessionProvider.tsx";
 import { secondaryButton } from "@/components/feature/settings/Field.tsx";
 import { ApiError, api, messageOf } from "@/lib/api.ts";
+import { beep } from "@/components/feature/stock/scanKeys.ts";
 import { useBranch } from "@/lib/branch-store.ts";
 import {
   EMPTY_CART,
@@ -14,7 +15,6 @@ import {
   billKindOf,
   cartTotals,
   kindsFor,
-  lineFor,
   lineName,
   priceProblem,
   qtyProblem,
@@ -49,21 +49,6 @@ const CLOSED = "This branch is closed. Ask the owner to open it before you make 
 const UNCHECKED = "The prices on this bill couldn't be checked. They are checked again at payment.";
 const TAKEN_OFF = "The discounts were taken off: you can't give discounts.";
 const NOT_SAVED = "This device can't save the bill. It stays here until you close or reload the page.";
-
-// A short low tone for a barcode no product has. Where the browser has no sound, the words say it alone.
-function beep(): void {
-  try {
-    const audio = new window.AudioContext();
-    const tone = audio.createOscillator();
-    tone.frequency.value = 220;
-    tone.connect(audio.destination);
-    tone.onended = () => void audio.close();
-    tone.start();
-    tone.stop(audio.currentTime + 0.25);
-  } catch {
-    // No sound here.
-  }
-}
 
 const UNANSWERED = "The last payment for this bill got no answer, so it may have been saved. The bill is kept as it was. Open the payment to try again.";
 
@@ -194,10 +179,12 @@ function Screen({ branchId }: { branchId: string }) {
 
   // The line whose price box gets the cursor once it is drawn; not on a touch screen, whose keyboard would cover the page.
   const askPrice = useRef<string | null>(null);
+  // Set by the scan box: a scan is arriving, and the cursor must not move under it.
+  const readingRef = useRef<(() => boolean) | null>(null);
   useEffect(() => {
     const line = askPrice.current;
     askPrice.current = null;
-    if (line !== null && typeof window.matchMedia === "function" && window.matchMedia("(pointer: fine)").matches) document.getElementById(`line-${line}-price`)?.focus();
+    if (line !== null && !readingRef.current?.() && typeof window.matchMedia === "function" && window.matchMedia("(pointer: fine)").matches) document.getElementById(`line-${line}-price`)?.focus();
   }, [cart]);
 
   const add = (product: BillingProduct, variantId: string) => {
@@ -209,8 +196,9 @@ function Screen({ branchId }: { branchId: string }) {
       const now = refresh(c, [product], { currency, tax: isGst(c), asked: product.variants.map((v) => v.id) });
       said = now.changes;
       const next = addItem(now.cart, product, variantId);
-      const line = lineFor(next, variantId);
-      full = !line;
+      // addItem gives back the same cart when the bill is full. The line is the one this scan added or counted: for a typed price, the new one.
+      full = next === now.cart;
+      const line = full ? undefined : next.lines.findLast((l) => l.variantId === variantId && !l.inPieces);
       if (line?.row.asksPrice) askPrice.current = line.key;
       if (line) text = `Added ${lineName(line)}${line.qty === "1" ? "" : `, ${line.qty} now`}.`;
       return next;
@@ -220,10 +208,12 @@ function Screen({ branchId }: { branchId: string }) {
   };
 
   // One at a time and in order, so a scan made while another is under way is kept.
-  // What was typed by hand and is no barcode: the one product it finds, when there is nothing to choose.
-  const onlyMatch = async (search: string): Promise<BillingProduct | null> => {
+  // What was typed by hand and is no barcode: the one product it finds, else why none of those found can be taken.
+  const searched = async (search: string): Promise<BillingProduct | string | null> => {
     const { total, items } = await api<z.infer<typeof billingProductsResponse>>("GET", `/billing/products?${new URLSearchParams({ offset: "0", search })}`);
-    return total === 1 && items[0]!.variants.length === 1 ? items[0]! : null;
+    if (total > 1) return "More than one product matches. Tap the one you want.";
+    const only = items[0];
+    return only === undefined ? null : only.variants.length > 1 ? "Choose the option." : only;
   };
   const noSuch = (error: unknown) => error instanceof ApiError && (error.code === "NOT_FOUND" || error.code === "VALIDATION");
   const lookUp = async (code: string, byHand: boolean) => {
@@ -234,10 +224,14 @@ function Screen({ branchId }: { branchId: string }) {
         const found = await api<z.infer<typeof scanResponse>>("GET", `/billing/scan?${new URLSearchParams({ barcode: code })}`);
         add(found.product, found.variantId);
       } catch (error) {
-        // Six digits or more are a barcode, never a name to search by.
-        const row = byHand && noSuch(error) && !/^[0-9]{6,}$/.test(code) ? await onlyMatch(code) : null;
-        if (row === null) throw error;
-        add(row, row.variants[0]!.id);
+        // Digits alone are a barcode, whole or not at all.
+        const match = byHand && noSuch(error) && !/^[0-9]+$/.test(code) ? await searched(code) : null;
+        if (match === null) throw error;
+        if (typeof match !== "string") return add(match, match.variants[0]!.id);
+        beep();
+        setNotice({ tone: "bad", text: match });
+        // The words go back, so that what they match stays on screen.
+        setTyped((now) => (now === "" ? code : now));
       }
     } catch (error) {
       if (noSuch(error)) {
@@ -450,7 +444,7 @@ function Screen({ branchId }: { branchId: string }) {
       <div className="min-w-0 lg:grid lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start lg:gap-5">
         <div className="min-w-0 space-y-3">
           <h1 className="sr-only text-2xl font-extrabold text-ink lg:not-sr-only">Billing</h1>
-          <ScanBox value={typed} onChange={setTyped} onScan={scan} boxRef={boxRef} off={paying && !done} />
+          <ScanBox value={typed} onChange={setTyped} onScan={scan} boxRef={boxRef} off={paying && !done} onBroken={(text) => setNotice({ tone: "bad", text })} readingRef={readingRef} />
           {loadError !== null && (
             <div className="flex flex-wrap items-center gap-3">
               <p role="alert" className="text-[14px] font-semibold text-ink">

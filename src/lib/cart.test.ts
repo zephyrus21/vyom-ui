@@ -16,6 +16,13 @@ describe("addItem", () => {
     expect(cart.lines.map((l) => l.qty)).toEqual(["2"]);
   });
 
+  it("gives a product whose price is typed at billing a new line each time, so two repairs fit on one bill", () => {
+    const repair = bp(1, { name: "Repair", asksPrice: true, countsStock: false });
+    const cart = add(add(EMPTY_CART, repair), repair);
+    expect(cart.lines.map((l) => [l.variantId, l.qty])).toEqual([[vid(1, 0), "1"], [vid(1, 0), "1"]]);
+    expect(cart.lines[0]!.key).not.toBe(cart.lines[1]!.key);
+  });
+
   it("starts a new line for another option, and for packs when the line counts pieces", () => {
     const shoe = bp(1, { optionNames: ["Size"] }, {}, {});
     let cart = add(add(EMPTY_CART, shoe), shoe, 1);

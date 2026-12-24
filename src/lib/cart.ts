@@ -86,7 +86,8 @@ const only = (row: BillingProduct, variantId: string): BillingProduct => ({ ...r
 // One more of this variant. The product's lines take the figures just read; the caller says what changed (refresh).
 export function addItem(c: Cart, row: BillingProduct, variantId: string): Cart {
   const lines = c.lines.map((l) => (l.row.id === row.id && row.variants.some((v) => v.id === l.variantId) ? { ...l, row: only(row, l.variantId) } : l));
-  const same = lineFor({ ...c, lines }, variantId);
+  // A product whose price is typed at billing gets a line of its own each time: each repair has its own price.
+  const same = row.asksPrice ? undefined : lineFor({ ...c, lines }, variantId);
   if (same) return setLine({ ...c, lines }, same.key, { qty: stepQty(same.qty, 1) });
   if (lines.length >= MAX_BILL_LINES) return c;
   const line: CartLine = { key: crypto.randomUUID(), row: only(row, variantId), variantId, inPieces: false, qty: "1", discount: null, typedPrice: null };

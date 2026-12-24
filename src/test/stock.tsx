@@ -159,9 +159,13 @@ export { server };
 
 // One key press on whatever has the focus, with what the browser would then do if nobody stopped it: a character goes
 // into the focused text box, Enter on a button clicks it, and Enter in a form's input submits the form.
-export function key(k: string) {
+// The keys carry their own time, so that how fast this machine runs a test never changes what a key is taken for.
+let stamp = 0;
+export function key(k: string, gap = 5) {
   act(() => {
+    stamp += gap;
     const press = new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true });
+    Object.defineProperty(press, "timeStamp", { value: stamp });
     (document.activeElement ?? document.body).dispatchEvent(press);
     if (press.defaultPrevented) return;
     const at = document.activeElement;
@@ -177,9 +181,10 @@ export function key(k: string) {
     at.dispatchEvent(new Event("input", { bubbles: true }));
   });
 }
-export const keys = (text: string) => [...text].forEach(key);
-// A scanner: the characters one after the other, then Enter, without waiting for anything.
+export const keys = (text: string, gap?: number) => [...text].forEach((k) => key(k, gap));
+// A scanner: a second after whatever came before, the characters one after the other, then Enter.
 export const scan = (text: string) => {
+  stamp += 1000;
   keys(text);
   key("Enter");
 };

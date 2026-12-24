@@ -236,6 +236,7 @@ export function PaymentDialog({ cart, settings, units, where, takenOff, refresh,
   useScanKeys({
     held: () => busy || !!pending || !document.activeElement?.matches("input, select, textarea"),
     onScan: () => setProblem("A barcode was scanned and not added. Close the payment to add items."),
+    onBroken: setProblem,
     onFieldEnter: (field) => {
       const fields = [...formRef.current!.querySelectorAll<HTMLElement>("input, select")];
       (fields[fields.indexOf(field) + 1] ?? saveRef.current)?.focus();

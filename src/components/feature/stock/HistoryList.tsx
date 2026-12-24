@@ -145,6 +145,7 @@ export function HistoryList({
               <p className="text-[13px] text-ink-muted [overflow-wrap:anywhere]">
                 <time dateTime={m.createdAt}>{when.format(new Date(m.createdAt))}</time> · by {m.actorName}
               </p>
+              {m.billNumber !== null && <p className="text-[13px] text-ink-muted [overflow-wrap:anywhere]">Bill {m.billNumber}</p>}
               {m.reason !== null && <p className="text-[13px] text-ink-muted [overflow-wrap:anywhere]">Reason: {m.reason}</p>}
               {m.lossValue !== undefined && <p className="num text-[13px] text-ink-muted">Loss value {moneyText(m.lossValue, currency)}</p>}
               {m.source !== "" && <p className="text-[13px] text-ink-muted [overflow-wrap:anywhere]">From: {m.source}</p>}

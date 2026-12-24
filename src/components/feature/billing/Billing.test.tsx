@@ -223,15 +223,7 @@ describe("tiles", () => {
 });
 
 // Keys with the time between them that a hand (or a slow scanner) leaves; `scan` sends them as fast as a scanner does.
-let clock = 0;
-const spaced = (text: string, gap: number) => {
-  const spy = vi.spyOn(Event.prototype, "timeStamp", "get").mockImplementation(() => clock);
-  for (const k of [...text]) {
-    clock += gap;
-    key(k);
-  }
-  spy.mockRestore();
-};
+const spaced = keys;
 // A number box as a person leaves it: tapped, so selected, then typed into by hand, without Enter.
 const typed = (label: string, value: string) => {
   act(() => box(label).focus());
@@ -240,11 +232,7 @@ const typed = (label: string, value: string) => {
 
 describe("a scan while a number box on the bill has the focus", () => {
   const settled = async (code: string) => {
-    spaced("", 0);
-    const spy = vi.spyOn(Event.prototype, "timeStamp", "get").mockImplementation(() => clock);
-    clock += 500;
     scan(code);
-    spy.mockRestore();
     await settle();
   };
   const giver: PermissionKey[] = ["bill.create", "bill.discount"];
@@ -290,10 +278,7 @@ describe("a scan while a number box on the bill has the focus", () => {
     const { sent } = await open();
     await scanned("HINGE");
     typed("Quantity of Hinge", "12");
-    spaced("", 0);
-    const spy = vi.spyOn(Event.prototype, "timeStamp", "get").mockImplementation(() => (clock += 200));
-    key("Enter");
-    spy.mockRestore();
+    key("Enter", 200);
     await settle();
     expect(qty("Hinge")).toBe("12");
     expect(sent.filter((s) => s.path.startsWith("/billing/scan"))).toHaveLength(1);
@@ -303,23 +288,169 @@ describe("a scan while a number box on the bill has the focus", () => {
     await open();
     await scanned("HINGE");
     act(() => box("Quantity of Hinge").focus());
-    const spy = vi.spyOn(Event.prototype, "timeStamp", "get").mockImplementation(() => (clock += 60));
-    scan("8901234567890");
-    spy.mockRestore();
+    spaced("8901234567890", 60);
+    key("Enter", 60);
     await settle();
     expect(qty("Hinge")).toBe("1");
     expect(text()).toContain("No product has the barcode “8901234567890”.");
   });
 
-  it("is read whole from the search box, whatever was typed there, and from nowhere", async () => {
+  it("is read whole from the search box and from nowhere", async () => {
     await open();
     act(() => box("Scan or search").focus());
-    spaced("hin", 200);
     await settled("SCREW");
     expect(lines()).toEqual(["Wood screw"]);
     act(() => (document.activeElement as HTMLElement).blur());
     await settled("HINGE");
     expect(lines()).toEqual(["Wood screw", "Hinge"]);
+  });
+
+  it("joins words already in the search box, and adds nothing of it", async () => {
+    // Nothing is named so.
+    await open({ extra: { "GET /billing/products": (_i, url) => json(200, url.searchParams.get("search") ? { total: 0, items: [] } : { total: ALL.length, items: ALL }) } });
+    act(() => box("Scan or search").focus());
+    spaced("hin", 200);
+    await settled("SCREW");
+    expect(lines()).toEqual([]);
+    expect(text()).toContain("No product has the barcode “hinSCREW”.");
+  });
+
+  it("does not take two keys and Enter for a scan", async () => {
+    const { sent } = await open();
+    await scanned("HINGE");
+    act(() => box("Quantity of Hinge").focus());
+    await settled("12");
+    expect(qty("Hinge")).toBe("12");
+    expect(sent.filter((s) => s.path.startsWith("/billing/scan"))).toHaveLength(1);
+  });
+});
+
+const LONG = "8900000000035";
+const BROKE = "The scan broke off. Scan it again.";
+const CHECK = "The scan broke off. Check the number, then scan again.";
+const longRoute: Record<string, Reply> = {
+  "GET /billing/scan": (init, url) => (url.searchParams.get("barcode") === LONG ? json(200, { product: screw, variantId: screw.variants[0]!.id }) : (scanRoute as (i: RequestInit, u: URL) => Response)(init, url)),
+  "POST /customers/lookup": json(200, { customer: null }),
+};
+const lookups = (sent: { path: string }[]) => sent.filter((s) => s.path.startsWith("/billing/scan")).map((s) => s.path.split("=")[1]);
+// A scanner that stops for a moment after `gap` characters; after all of them, before its Enter.
+const stumbling = async (gap: number, pause = 90) => {
+  [...LONG].forEach((k, i) => key(k, i === 0 ? 1000 : i === gap ? pause : 5));
+  key("Enter", gap === LONG.length ? pause : 5);
+  await settle();
+};
+
+describe("a scan with a pause in it", () => {
+  const onBill = async (scanFirst: string) => {
+    const opened = await open({ extra: longRoute, permissions: ["bill.create", "bill.discount"] });
+    await scanned(scanFirst);
+    return opened;
+  };
+  const inPayment = async () => {
+    const opened = await onBill("HINGE");
+    await click("Take payment");
+    return opened;
+  };
+  const BOXES: Record<string, { value: string; ready: () => Promise<{ sent: { path: string }[] }>; label: string; paying?: boolean }> = {
+    quantity: { value: "3", label: "Quantity of Hinge", ready: () => onBill("HINGE") },
+    "typed price": { value: "900", label: "Price of Repair", ready: () => onBill("FIX") },
+    discount: {
+      value: "5",
+      label: "Discount on the bill",
+      ready: async () => {
+        const opened = await onBill("HINGE");
+        await click("Discount on the bill");
+        return opened;
+      },
+    },
+    "customer phone": {
+      value: "9876543210",
+      label: "Phone number",
+      paying: true,
+      ready: async () => {
+        const opened = await inPayment();
+        await click("Add customer");
+        return opened;
+      },
+    },
+    "cash received": {
+      value: "500",
+      label: "Cash received",
+      paying: true,
+      ready: async () => {
+        const opened = await inPayment();
+        await click("Cash");
+        return opened;
+      },
+    },
+  };
+  const rows = Object.keys(BOXES).flatMap((name) => [1, 2, 3, 5, 11, 12, 13].map((gap) => [name, gap] as const));
+
+  it.each(rows)("leaves the %s as it was, with a pause after %i", async (name, gap) => {
+    const { value, label, ready, paying } = BOXES[name]!;
+    const { sent } = await ready();
+    const before = lookups(sent).length;
+    const input = () => box(label);
+    act(() => input().focus());
+    typeInto(input(), "");
+    act(() => input().select());
+    spaced(value, 200);
+    beeps = 0;
+    await stumbling(gap);
+    expect(input().value).toBe(value);
+    if (gap < 3) {
+      // Only the end of the code was read: nothing is looked up, and it is said.
+      expect(lookups(sent)).toHaveLength(before);
+      expect(text()).toContain(CHECK);
+      expect(beeps).toBe(1);
+    } else {
+      expect(text()).not.toContain("broke off");
+      if (paying) expect(text()).toContain("A barcode was scanned and not added.");
+      else expect(lookups(sent).slice(before)).toEqual([LONG]);
+    }
+  });
+
+  it.each([0, 2, 5, 10])("is read whole by the search box, with a pause after %i", async (gap) => {
+    const { sent } = await open({ extra: longRoute });
+    act(() => box("Scan or search").focus());
+    await stumbling(gap, 60);
+    expect(lookups(sent)).toEqual([LONG]);
+    expect(lines()).toEqual(["Wood screw"]);
+  });
+
+  it("says that a number typed just before the scan is gone", async () => {
+    await onBill("HINGE");
+    act(() => box("Quantity of Hinge").focus());
+    spaced("12", 200);
+    spaced("HIN", 250);
+    spaced("GE", 250);
+    expect(qty("Hinge")).not.toBe("1");
+    key("Enter", 1000);
+    act(() => box("Quantity of Hinge").focus());
+    typeInto(box("Quantity of Hinge"), "1");
+    spaced("12", 200);
+    key("H", 250);
+    keys("INGE");
+    key("Enter");
+    await settle();
+    expect(qty("Hinge")).toBe("1");
+    expect(text()).toContain(CHECK);
+  });
+
+  it("notices a jump from the search box to a number box in the middle of a scan", async () => {
+    const { sent } = await open({ extra: longRoute });
+    await scanned("FIX");
+    act(() => box("Scan or search").focus());
+    key("8", 1000);
+    key("9");
+    act(() => box("Price of Repair").focus());
+    keys(LONG.slice(2));
+    key("Enter");
+    await settle();
+    expect(box("Scan or search").value).toBe("");
+    expect(box("Price of Repair").value).toBe("");
+    expect(text()).toContain(BROKE);
+    expect(lookups(sent)).toEqual(["FIX"]);
   });
 });
 
@@ -333,9 +464,7 @@ describe("Enter in the search box", () => {
   const byHand = async (words: string) => {
     act(() => box("Scan or search").focus());
     spaced(words, 200);
-    const spy = vi.spyOn(Event.prototype, "timeStamp", "get").mockImplementation(() => (clock += 200));
-    key("Enter");
-    spy.mockRestore();
+    key("Enter", 200);
     await settle();
   };
 
@@ -348,21 +477,23 @@ describe("Enter in the search box", () => {
   });
 
   it.each([
-    ["two products match", [hinge, screw]],
-    ["the one has options", [shoe]],
-    ["nothing matches", []],
-  ])("adds nothing when %s, and keeps the words", async (_, items) => {
+    ["two products match", [hinge, screw], "More than one product matches. Tap the one you want."],
+    ["the one has options", [shoe], "Choose the option."],
+    ["nothing matches", [], "No product has the barcode “hin”."],
+  ])("adds nothing when %s, and keeps the words", async (_, items, said) => {
     await open({ extra: searched(items) });
     await byHand("hin");
     expect(lines()).toEqual([]);
-    expect(text()).toContain("No product has the barcode “hin”.");
+    expect(text()).toContain(said);
+    if (items.length > 0) expect(text()).not.toContain("No product has the barcode");
     expect(box("Scan or search").value).toBe("hin");
   });
 
-  it("adds nothing by search for a long number, which is a barcode", async () => {
+  it.each(["35", "00035", "890123"])("never searches for %s: digits are a barcode, whole or not at all", async (digits) => {
     await open({ extra: searched([hinge]) });
-    await byHand("890123");
+    await byHand(digits);
     expect(lines()).toEqual([]);
+    expect(text()).toContain(`No product has the barcode “${digits}”.`);
   });
 
   it("clears the search after a tile is tapped", async () => {
@@ -378,11 +509,43 @@ describe("Enter in the search box", () => {
 describe("a product whose price is typed", () => {
   const pointer = (fine: boolean) => vi.stubGlobal("matchMedia", (query: string) => ({ matches: fine && query === "(pointer: fine)", media: query, addEventListener: () => {}, removeEventListener: () => {} }));
 
+  it("gives a repair scanned again its own line, and the cursor goes to the price box of the new line", async () => {
+    pointer(true);
+    await open();
+    await scanned("FIX");
+    typeInto(box("Price of Repair"), "900");
+    await scanned("FIX");
+    const prices = [...view!.container.querySelectorAll<HTMLInputElement>('input[id^="line-"][id$="-price"]')];
+    expect(lines()).toEqual(["Repair", "Repair"]);
+    expect(prices.map((p) => p.value)).toEqual(["900", ""]);
+    expect(document.activeElement).toBe(prices[1]);
+  });
+
   it("has the cursor in its price box once added, with a mouse", async () => {
     pointer(true);
     await open();
     await scanned("FIX");
     expect(document.activeElement).toBe(box("Price of Repair"));
+  });
+
+  it("does not take the cursor while the next scan is being read", async () => {
+    pointer(true);
+    // Stopped, so that the two keys below are "just now" however long this machine takes over the lookup.
+    vi.spyOn(performance, "now").mockReturnValue(5_000);
+    const slow = held();
+    await open({ extra: { "GET /billing/scan": (init, url) => (url.searchParams.get("barcode") === "FIX" ? slow.answer : (scanRoute as (i: RequestInit, u: URL) => Response)(init, url)) } });
+    scan("FIX");
+    await settle();
+    key("H", 1000);
+    key("I");
+    // The lookup of the typed-price item answers now, in the middle of the next scan.
+    await slow.release(json(200, { product: repair, variantId: repair.variants[0]!.id }));
+    await settle();
+    expect(document.activeElement).not.toBe(box("Price of Repair"));
+    keys("NGE");
+    key("Enter");
+    await settle();
+    expect(lines()).toEqual(["Repair", "Hinge"]);
   });
 
   it("leaves the focus alone on a touch screen", async () => {
