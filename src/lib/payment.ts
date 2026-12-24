@@ -1,0 +1,210 @@
+// Paying a bill: how the total is split over the ways of payment, the request that says so, and sending it. All sums
+// are bigint paise.
+import { create } from "zustand";
+import { ApiError, api } from "@/lib/api.ts";
+import { useBranch } from "@/lib/branch-store.ts";
+import { barcodeProblem, normalizedQty } from "@/lib/stock-form.ts";
+import { moneyText } from "@/lib/money.ts";
+import { toast } from "@/lib/ui-store.ts";
+import { phoneInput } from "@/shared/customer-schemas.ts";
+import type { BillBody, BillDetail } from "@/shared/billing-schemas.ts";
+import { formatMoney, parseMoney } from "@/shared/decimal.ts";
+import type { ErrorCode } from "@/shared/errors.ts";
+import { EMPTY_CART, billKindOf, cartTotals, linePrice, type BillSettings, type Cart, type CartDiscount } from "./cart.ts";
+import { billKey, changeBill, dropStored, syncBill, useBills, type Where } from "./held-bills.ts";
+
+export { billKey };
+
+export const METHODS = ["cash", "upi", "card", "udhaar", "credit"] as const;
+export type Method = (typeof METHODS)[number];
+export const METHOD_NAME: Record<Method, string> = { cash: "Cash", upi: "UPI", card: "Card", udhaar: "Udhaar", credit: "Credit" };
+
+// `auto` is the method that takes whatever the typed ones leave. `letGo` is the shortfall the person agreed to lose.
+export type Pay = { split: boolean; methods: Method[]; typed: Partial<Record<Method, string>>; auto: Method | null; received: string; letGo: bigint | null; note: string };
+export const startPay = (method: Method): Pay => ({ split: false, methods: [method], typed: {}, auto: method, received: "", letGo: null, note: "" });
+
+/** What a typed amount is in paise, or what is wrong with it. An empty field is nothing. */
+export function readAmount(text: string): { value: bigint; problem: string | null } {
+  const t = text.trim();
+  if (t === "") return { value: 0n, problem: null };
+  if (barcodeProblem(t) !== null) return { value: 0n, problem: "That looks like a barcode. Enter the amount again." };
+  try {
+    return { value: parseMoney(t), problem: null };
+  } catch {
+    return { value: 0n, problem: "Enter an amount such as 500 or 499.50." };
+  }
+}
+
+export type Amounts = {
+  amounts: Partial<Record<Method, bigint>>;
+  problems: Partial<Record<Method, string>>;
+  missing: bigint;
+  over: bigint;
+};
+
+export function amountsOf(pay: Pay, total: bigint, caps: { credit: bigint }): Amounts {
+  const amounts: Amounts["amounts"] = {};
+  const problems: Amounts["problems"] = {};
+  let others = 0n;
+  for (const m of pay.methods) {
+    if (m === pay.auto) continue;
+    const read = readAmount(pay.typed[m] ?? "");
+    if (read.problem) problems[m] = read.problem;
+    amounts[m] = read.value;
+    others += read.value;
+  }
+  if (pay.auto !== null && pay.methods.includes(pay.auto)) {
+    let rest = total > others ? total - others : 0n;
+    if (pay.auto === "credit" && rest > caps.credit) rest = caps.credit;
+    amounts[pay.auto] = rest;
+    others += rest;
+  }
+  return { amounts, problems, missing: total > others ? total - others : 0n, over: others > total ? others - total : 0n };
+}
+
+export const amountText = (paise: bigint) => formatMoney(paise).replace(/\.00$/, "");
+
+export const chooseMethod = (pay: Pay, method: Method): Pay => ({ ...startPay(method), received: method === "cash" ? pay.received : "" });
+
+// The new method takes what is left; the one that held it keeps its amount until it is changed.
+export function addMethod(pay: Pay, method: Method, now: Amounts): Pay {
+  const typed = { ...pay.typed };
+  delete typed[method];
+  if (pay.auto !== null) typed[pay.auto] = amountText(now.amounts[pay.auto] ?? 0n);
+  return { ...pay, split: true, methods: [...pay.methods.filter((m) => m !== method), method], typed, auto: method, letGo: null };
+}
+
+export function removeMethod(pay: Pay, method: Method): Pay {
+  const typed = { ...pay.typed };
+  delete typed[method];
+  return { ...pay, methods: pay.methods.filter((m) => m !== method), typed, auto: pay.auto === method ? null : pay.auto, letGo: null };
+}
+
+export const typeAmount = (pay: Pay, method: Method, text: string): Pay => ({
+  ...pay,
+  typed: { ...pay.typed, [method]: text },
+  auto: pay.auto === method ? null : pay.auto,
+  letGo: null,
+});
+
+// The total is another one: the ways of payment stay, the amounts are chosen again.
+export const clearAmounts = (pay: Pay): Pay => ({ ...pay, typed: {}, auto: null, received: "", letGo: null });
+
+const discountBody = (d: CartDiscount) => (d && d.value > 0n ? { kind: d.kind, value: formatMoney(d.value) } : null);
+
+export function billBodyOf(
+  cart: Cart,
+  settings: BillSettings,
+  pay: { amounts: Amounts["amounts"]; received: string; letGo: bigint | null; note: string; requestKey: string },
+): BillBody {
+  const kind = billKindOf(cart, settings);
+  const c = cart.customer;
+  const gst = kind === "gst";
+  const customer = c && {
+    ...(c.phone.trim() !== "" && { phone: c.phone.trim() }),
+    name: c.name.trim(),
+    gstin: kind === "normal" ? "" : c.gstin.trim().toUpperCase(),
+    placeOfSupply: gst ? c.placeOfSupply : "",
+    address: kind === "normal" ? "" : c.address.trim(),
+  };
+  const payments: BillBody["payments"] = {};
+  for (const m of METHODS) if ((pay.amounts[m] ?? 0n) > 0n) payments[m] = formatMoney(pay.amounts[m]!);
+  const received = readAmount(pay.received);
+  return {
+    requestKey: pay.requestKey,
+    kind,
+    lines: cart.lines.map((l) => ({
+      variantId: l.variantId,
+      inPieces: l.inPieces,
+      qty: normalizedQty(l.qty),
+      discount: discountBody(l.discount),
+      ...(l.row.asksPrice && { typedPrice: formatMoney(linePrice(l) ?? 0n) }),
+      seen: { price: formatMoney(l.row.asksPrice ? 0n : (linePrice(l) ?? 0n)), gstRate: l.row.gstRate },
+    })),
+    discount: discountBody(cart.discount),
+    customer: customer && (customer.phone || customer.name || customer.gstin || customer.address) ? customer : null,
+    payments,
+    ...(payments.cash !== undefined && pay.received.trim() !== "" && { cashReceived: formatMoney(received.value) }),
+    ...(pay.letGo !== null && { letGo: { note: pay.note.trim() } }),
+    seenTotal: formatMoney(cartTotals(cart, settings).total),
+    seen: { pricesIncludeGst: settings.pricesIncludeGst, roundBills: settings.roundBills },
+  };
+}
+
+export const phoneOf = (text: string): string | null => phoneInput.safeParse(text).data ?? null;
+
+export const money = (paise: bigint, currency: string) => moneyText(formatMoney(paise), currency);
+
+// ─── The method used last on this device ────────────────────────────────────
+
+export const METHOD_KEY = "vyom-pay-method";
+export function lastMethod(): Method {
+  try {
+    const stored = localStorage.getItem(METHOD_KEY);
+    return stored === "upi" || stored === "card" ? stored : "cash";
+  } catch {
+    return "cash";
+  }
+}
+function rememberMethod(body: BillBody): void {
+  const used = Object.keys(body.payments);
+  if (used.length !== 1) return;
+  try {
+    localStorage.setItem(METHOD_KEY, used[0]!);
+  } catch {
+    // Not remembered; cash next time.
+  }
+}
+
+// ─── Sending ────────────────────────────────────────────────────────────────
+
+export const ELSEWHERE = "This bill was changed or paid in another tab. This is how it stands now. Check it before you take money.";
+
+// What is happening to the bill of a branch. It lives outside the screen, so an answer that arrives after the screen
+// was left still finds its place.
+// `stays`: the sold bill is still in this device's storage.
+// `stuck`: a repeat was refused in a way that does not show whether the first try was saved.
+export type Sending = { sending?: boolean; done?: BillDetail; stays?: boolean; refused?: ApiError; unknown?: string; stuck?: boolean };
+export const useSend = create<{ byKey: Record<string, Sending> }>(() => ({ byKey: {} }));
+export const setSend = (key: string, state: Sending | null) =>
+  useSend.setState((s) => {
+    const byKey = { ...s.byKey };
+    if (state === null) delete byKey[key];
+    else byKey[key] = state;
+    return { byKey };
+  });
+
+export const LOST_BILL = "The connection dropped, so this bill may or may not have been saved. Press Try again. It won't be made twice.";
+// Refusals the server gives only after it has looked for the request's key, so they show that no earlier try was saved.
+const AFTER_KEY_CHECK: ErrorCode[] = ["PRICE_CHANGED", "HSN_MISSING", "NOT_ENOUGH_STOCK", "CREDIT_LIMIT", "NOT_ENOUGH_CREDIT", "VALIDATION", "NOT_FOUND"];
+
+// Sends the pending bill of `where`, which must already be kept with it. On success the bill is emptied, once. A refusal
+// that shows nothing was saved frees the bill; anything else keeps the request, to be sent again as it is.
+export async function sendBill(where: Where, retry: boolean): Promise<void> {
+  const key = billKey(where);
+  // Another tab may have settled it, or sent another: then nothing goes from here.
+  if (syncBill(where)) return;
+  const pending = useBills.getState().bills[key]?.pending;
+  if (!pending || useSend.getState().byKey[key]?.sending) return;
+  if (useBranch.getState().activeBranchId !== where.branchId) return;
+  const same = (cart: Cart) => cart.pending?.body.requestKey === pending.body.requestKey;
+  setSend(key, { sending: true });
+  try {
+    const bill = await api<BillDetail | null>("POST", "/bills", pending.body);
+    // An answer that can't be read is a lost one.
+    if (!bill?.number) throw new Error("no bill");
+    rememberMethod(pending.body);
+    const stays = !changeBill(where, (c) => (same(c) ? EMPTY_CART : c)) && !dropStored(where);
+    setSend(key, { done: bill, stays });
+  } catch (failure) {
+    const unknown = !(failure instanceof ApiError) || failure.code === "INTERNAL" || failure.code === "BUSY";
+    if (!unknown && (!retry || (AFTER_KEY_CHECK.includes(failure.code) && failure.status !== 408))) {
+      changeBill(where, (c) => (same(c) ? { ...c, pending: null } : c));
+      setSend(key, { refused: failure });
+    } else {
+      setSend(key, { unknown: failure instanceof ApiError && failure.code !== "INTERNAL" ? failure.message : LOST_BILL, stuck: !unknown });
+    }
+    // Nobody may be looking at this bill's screen any more.
+    if (useBranch.getState().activeBranchId !== where.branchId) toast("A bill of another branch needs attention. Switch back to that branch and check it.", "error");
+  }
+}

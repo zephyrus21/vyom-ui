@@ -1,0 +1,371 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ArrowLeft, Loader2 } from "lucide-react";
+import type { z } from "zod";
+import { BillView } from "@/components/feature/bills/BillView.tsx";
+import { primaryButton, secondaryButton } from "@/components/feature/settings/Field.tsx";
+import { RetryNotice } from "@/components/feature/stock/RetryNotice.tsx";
+import { useSession } from "@/components/system/SessionProvider.tsx";
+import { api, messageOf } from "@/lib/api.ts";
+import { useBranch } from "@/lib/branch-store.ts";
+import { METHOD, dayText, money } from "@/lib/receipt-text.ts";
+import { toast } from "@/lib/ui-store.ts";
+import type { billSearchResponse } from "@/shared/billing-schemas.ts";
+import type { customerResponse, entriesResponse, receiptCopyResponse } from "@/shared/customer-schemas.ts";
+import { stateText } from "@/shared/gst-states.ts";
+import { hasPermission, type PermissionKey } from "@/shared/permissions.ts";
+import { CustomerForm, DeleteForm, LimitForm, MoneyForm, UndoForm, type MoneyAction } from "./AccountForms.tsx";
+import { PaymentForm, ReceiptDialog, nameOf, owesText, paiseOf } from "./PaymentForm.tsx";
+
+type Customer = z.infer<typeof customerResponse>;
+type Entries = z.infer<typeof entriesResponse>;
+type Entry = Entries["items"][number];
+type Bills = z.infer<typeof billSearchResponse>;
+type Copy = z.infer<typeof receiptCopyResponse>;
+type Dialog = { kind: "pay" | "edit" | "delete" | "limit" } | { kind: MoneyAction } | { kind: "undo"; entry: Entry } | { kind: "copy"; entry: Copy } | { kind: "bill"; billId: string };
+
+const TYPE: Record<Entry["type"], string> = {
+  opening: "Opening balance",
+  bill: "Bill on udhaar",
+  payment: "Payment received",
+  write_off: "Let go",
+  bill_cancel: "Bill cancelled",
+  reversal: "Undone",
+  credit_used: "Credit used",
+  credit_kept: "Credit kept",
+  refund: "Money handed back",
+};
+// The entry's name inside a sentence.
+const WHAT: Partial<Record<Entry["type"], string>> = { opening: "opening balance", payment: "payment", write_off: "let go" };
+const wrap = "[overflow-wrap:anywhere]";
+const card = "rounded-[20px] border border-line bg-panel px-4 py-3 shadow-card";
+const linkButton = "min-h-11 text-left text-[14px] font-bold text-ink underline [overflow-wrap:anywhere]";
+
+// What an undo says: the entry it undid, when that entry is on a loaded page.
+function undoText(e: Entry, items: Entry[], currency: string): string {
+  const was = items.find((x) => x.id === e.reverses);
+  const what = was && WHAT[was.type];
+  return was && what ? `Undone: ${what} of ${money(was.amount.replace("-", ""), currency)}, ${dayText(was.on)}` : "Undone";
+}
+// The mark on an entry that an undo has reversed, once the undo is on a loaded page.
+function undoneMark(e: Entry, items: Entry[]): string | null {
+  const undos = items.filter((x) => x.reverses === e.id);
+  if (undos.length === 0) return null;
+  const undid = undos.reduce((sum, x) => sum + paiseOf(x.amount.replace("-", "")), 0n);
+  return undid < paiseOf(e.amount.replace("-", "")) ? "Partly undone" : "Undone";
+}
+
+// One list that grows by "older" pages and starts again from the newest after a change. What is on screen stays while
+// it loads, and an answer that comes after a newer load started is dropped.
+function useNewest<P extends { items: unknown[]; next: string | null }>(load: ((before: string | null) => Promise<P>) | null, stamp: number) {
+  const [page, setPage] = useState<P | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const generation = useRef(0);
+  const loader = useRef(load);
+  useEffect(() => {
+    loader.current = load;
+  });
+  const wanted = load !== null;
+  useEffect(() => {
+    const id = ++generation.current;
+    if (!wanted) return;
+    loader.current!(null).then(
+      (answer) => {
+        if (id !== generation.current) return;
+        setPage(answer);
+        setError(null);
+        setBusy(false);
+      },
+      (failed: unknown) => id === generation.current && setError(messageOf(failed)),
+    );
+  }, [stamp, attempt, wanted]);
+  const older = () => {
+    if (busy || page === null || page.next === null) return;
+    const id = generation.current;
+    setBusy(true);
+    loader.current!(page.next).then(
+      (answer) => {
+        if (id !== generation.current) return;
+        setPage({ ...answer, items: [...page.items, ...answer.items] });
+        setError(null);
+        setBusy(false);
+      },
+      (failed: unknown) => {
+        if (id !== generation.current) return;
+        setError(messageOf(failed));
+        setBusy(false);
+      },
+    );
+  };
+  return { page, error, busy, older, retry: () => setAttempt((n) => n + 1) };
+}
+
+function Older({ busy, onClick, label }: { busy: boolean; onClick: () => void; label: string }) {
+  return (
+    <button type="button" onClick={onClick} aria-disabled={busy} className={`${secondaryButton} w-full aria-disabled:opacity-60`}>
+      {busy && <Loader2 size={16} className="animate-spin" aria-hidden />}
+      {label}
+    </button>
+  );
+}
+
+// A customer: details, the udhaar account and their bills. Buttons and data only with their rights.
+export function CustomerPage({ id, onBack, onOpen }: { id: string; onBack: () => void; onOpen: (id: string) => void }) {
+  const { me } = useSession();
+  const can = (key: PermissionKey) => hasPermission(me.user, key);
+  const currency = me.shop.currency;
+  const activeBranchId = useBranch((state) => state.activeBranchId);
+  const branch = me.branches.find((b) => b.id === activeBranchId);
+  // A closed branch takes payments; the other changes to an account are the Owner's there.
+  const closed = branch !== undefined && !branch.isOpen && me.user.role !== "Owner";
+  const manage = can("credit.manage") && !closed;
+
+  const [stamp, setStamp] = useState(0);
+  const [loaded, setLoaded] = useState<Customer | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [dialog, setDialog] = useState<Dialog | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const reload = useCallback(() => setStamp((n) => n + 1), []);
+  const close = useCallback(() => setDialog(null), []);
+
+  useEffect(() => {
+    let stale = false;
+    api<Customer>("GET", `/customers/${id}`).then(
+      (answer) => {
+        if (stale) return;
+        setLoaded(answer);
+        setError(null);
+      },
+      (failed: unknown) => !stale && setError(messageOf(failed)),
+    );
+    return () => {
+      stale = true;
+    };
+  }, [id, stamp]);
+
+  const entries = useNewest<Entries>((before) => api("GET", `/customers/${id}/entries${before ? `?before=${before}` : ""}`), stamp);
+  const bills = useNewest<Bills>(can("bill.history") ? (before) => api("POST", "/bills/search", { customerId: id, ...(before && { before }) }) : null, stamp);
+
+  // The page starts at its top, and takes the focus back when a dialog's opener is gone.
+  const ready = loaded !== null;
+  useEffect(() => {
+    if (ready) heading.current?.focus();
+  }, [ready]);
+  useEffect(() => {
+    if (dialog === null && ready && (document.activeElement === null || document.activeElement === document.body)) heading.current?.focus({ preventScroll: true });
+  });
+
+  const printCopy = (entryId: string) =>
+    api<Copy>("GET", `/customers/${id}/entries/${entryId}/receipt`).then(
+      (entry) => setDialog({ kind: "copy", entry }),
+      (failed: unknown) => toast(messageOf(failed), "error"),
+    );
+
+  const back = (
+    <button type="button" onClick={onBack} className={secondaryButton}>
+      <ArrowLeft size={18} aria-hidden />
+      All customers
+    </button>
+  );
+  if (loaded === null) {
+    return (
+      <div className="space-y-3">
+        {back}
+        {error !== null ? (
+          <RetryNotice message={error} onRetry={reload} />
+        ) : (
+          <p className="flex items-center gap-2 text-[14px] text-ink-muted">
+            <Loader2 size={16} className="animate-spin" aria-hidden /> Loading…
+          </p>
+        )}
+      </div>
+    );
+  }
+
+  const c = loaded;
+  const balance = paiseOf(c.balance);
+  const action = (kind: "pay" | "edit" | "delete" | "limit" | MoneyAction, label: string, primary = false) => (
+    <button
+      type="button"
+      // Focus moves here first, so the dialog gives it back to this button.
+      onClick={(event) => {
+        event.currentTarget.focus();
+        setDialog({ kind });
+      }}
+      className={primary ? primaryButton : secondaryButton}
+    >
+      {label}
+    </button>
+  );
+  const facts: [string, string][] = [
+    ["Phone", c.phone],
+    ["Address", c.address],
+    ["GSTIN", c.gstin],
+    ["State", c.stateCode ? stateText(c.stateCode) : ""],
+    ["Note", c.note],
+    ["Udhaar limit", c.creditLimit === null ? "No limit" : money(c.creditLimit, currency)],
+    ["Spent", money(c.spend, currency)],
+    ["Visits", String(c.visits)],
+    ["Last visit", c.lastVisit ? dayText(c.lastVisit) : "Never"],
+  ];
+
+  return (
+    <div className="min-w-0 space-y-4">
+      {back}
+      <h1 ref={heading} tabIndex={-1} className={`text-2xl font-extrabold text-ink focus:outline-none ${wrap}`}>
+        {nameOf(c)}
+      </h1>
+      {error !== null && <RetryNotice message={error} onRetry={reload} />}
+      <div className={`${card} space-y-3`}>
+        <p className={`num text-2xl font-extrabold text-ink ${wrap}`}>{owesText(balance, currency)}</p>
+        <div className="flex flex-wrap gap-2">
+          {can("credit.receive") && balance > 0n && action("pay", "Receive udhaar", true)}
+          {manage && balance < 0n && action("refund", "Hand back")}
+          {manage && balance > 0n && action("writeOff", "Let go")}
+          {manage && action("opening", "Old balance")}
+          {manage && action("limit", "Limit")}
+          {can("customers.edit") && action("edit", "Edit")}
+          {can("customers.edit") && action("delete", "Delete")}
+        </div>
+        {closed && <p className="text-[14px] font-semibold text-ink">This branch is closed. Payments can still be received here.</p>}
+      </div>
+
+      <dl className={`${card} grid gap-x-6 gap-y-2 sm:grid-cols-2`}>
+        {facts
+          .filter(([, value]) => value !== "")
+          .map(([label, value]) => (
+            <div key={label} className="min-w-0">
+              <dt className="text-[13px] font-semibold text-ink-muted">{label}</dt>
+              <dd className={`text-[15px] font-bold text-ink ${wrap}`}>{value}</dd>
+            </div>
+          ))}
+      </dl>
+
+      <section aria-labelledby="account-title" className="space-y-2">
+        <h2 id="account-title" className="text-lg font-extrabold text-ink">
+          Udhaar account
+        </h2>
+        {entries.error !== null && <RetryNotice message={entries.error} onRetry={entries.retry} />}
+        {entries.page?.items.length === 0 && <p className="text-[14px] text-ink-muted">Nothing on this account yet.</p>}
+        {entries.page !== null && entries.page.items.length > 0 && (
+          <ul className={`${card} divide-y divide-line-soft`}>
+            {entries.page.items.map((e) => {
+              const down = e.amount.startsWith("-");
+              const items = entries.page?.items ?? [];
+              const mark = undoneMark(e, items);
+              return (
+                <li key={e.id} data-entry className="space-y-1 py-2.5">
+                  <p className="flex flex-wrap items-baseline justify-between gap-x-3 text-[15px] font-bold text-ink">
+                    <span>
+                      {e.type === "reversal" ? undoText(e, items, currency) : TYPE[e.type]}
+                      {mark !== null && <span className="ml-2 text-[13px] font-semibold text-ink-muted">{mark}</span>}
+                    </span>
+                    <span className="num">{`${down ? "−" : "+"}${money(down ? e.amount.slice(1) : e.amount, currency)}`}</span>
+                  </p>
+                  <p className="num text-[14px] font-semibold text-ink-muted">{owesText(paiseOf(e.balance), currency)}</p>
+                  <p className={`text-[13px] text-ink-muted ${wrap}`}>{`${dayText(e.on)} · by ${e.actorName} · ${e.branchName}`}</p>
+                  {(e.method !== null || e.receiptNo !== null) && (
+                    <p className={`text-[13px] text-ink-muted ${wrap}`}>{[e.method && METHOD[e.method], e.receiptNo && `Receipt ${e.receiptNo}`].filter(Boolean).join(" · ")}</p>
+                  )}
+                  {e.note !== "" && <p className={`text-[13px] text-ink-muted ${wrap}`}>{e.note}</p>}
+                  {(e.billNumber !== null || (e.type === "payment" && can("bill.print")) || (manage && e.reversible !== null)) && (
+                    <div className="flex flex-wrap items-center gap-x-4">
+                      {e.billNumber !== null &&
+                        (e.billId !== null ? (
+                          <button type="button" onClick={() => setDialog({ kind: "bill", billId: e.billId! })} className={linkButton}>
+                            {e.billNumber}
+                          </button>
+                        ) : (
+                          <span className={`text-[14px] text-ink-muted ${wrap}`}>{e.billNumber}</span>
+                        ))}
+                      {e.type === "payment" && can("bill.print") && (
+                        <button
+                          type="button"
+                          onClick={(event) => {
+                            event.currentTarget.focus();
+                            void printCopy(e.id);
+                          }}
+                          className={linkButton}
+                        >
+                          Print a copy
+                        </button>
+                      )}
+                      {manage && e.reversible !== null && (
+                        <button
+                          type="button"
+                          onClick={(event) => {
+                            event.currentTarget.focus();
+                            setDialog({ kind: "undo", entry: e });
+                          }}
+                          className={linkButton}
+                        >
+                          Undo
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        {entries.page?.next != null && <Older busy={entries.busy} onClick={entries.older} label="Show older entries" />}
+      </section>
+
+      {can("bill.history") && (
+        <section aria-labelledby="bills-title" className="space-y-2">
+          <h2 id="bills-title" className="text-lg font-extrabold text-ink">
+            Bills
+          </h2>
+          {bills.error !== null && <RetryNotice message={bills.error} onRetry={bills.retry} />}
+          {bills.page?.items.length === 0 && <p className="text-[14px] text-ink-muted">No bills yet.</p>}
+          {bills.page !== null && bills.page.items.length > 0 && (
+            <ul className={`${card} divide-y divide-line-soft`}>
+              {bills.page.items.map((b) => (
+                <li key={b.id} className="py-1.5">
+                  <p className="flex flex-wrap items-center justify-between gap-x-3">
+                    <button type="button" onClick={() => setDialog({ kind: "bill", billId: b.id })} className={linkButton}>
+                      {b.number}
+                    </button>
+                    <span className="num text-[15px] font-bold text-ink">{money(b.total, currency)}</span>
+                  </p>
+                  <p className={`text-[13px] text-ink-muted ${wrap}`}>
+                    {[dayText(b.date), b.branchName, paiseOf(b.udhaar) > 0n && `Udhaar ${money(b.udhaar, currency)}`, b.cancelled && "Cancelled"].filter(Boolean).join(" · ")}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          )}
+          {bills.page?.next != null && <Older busy={bills.busy} onClick={bills.older} label="Show older bills" />}
+        </section>
+      )}
+
+      {dialog?.kind === "pay" && <PaymentForm person={c} onClose={close} onDone={reload} />}
+      {(dialog?.kind === "writeOff" || dialog?.kind === "refund" || dialog?.kind === "opening") && <MoneyForm action={dialog.kind} person={c} onClose={close} onDone={reload} />}
+      {dialog?.kind === "undo" && (
+        <UndoForm person={c} entry={{ ...dialog.entry, reversible: dialog.entry.reversible! }} what={WHAT[dialog.entry.type]!} onClose={close} onDone={reload} />
+      )}
+      {dialog?.kind === "limit" && <LimitForm person={c} limit={c.creditLimit} onClose={() => { close(); reload(); }} onDone={reload} />}
+      {dialog?.kind === "delete" && <DeleteForm person={c} onClose={() => { close(); reload(); }} onDone={reload} onDeleted={onBack} />}
+      {dialog?.kind === "edit" && (
+        <CustomerForm
+          stored={c}
+          onClose={() => {
+            close();
+            reload();
+          }}
+          onSaved={() => {
+            close();
+            reload();
+          }}
+          onOpen={onOpen}
+        />
+      )}
+      {dialog?.kind === "copy" && <ReceiptDialog title="Receipt" entry={dialog.entry} copy cancelled={dialog.entry.reversed} onClose={close} />}
+      {dialog?.kind === "bill" && <BillView billId={dialog.billId} onClose={close} onChanged={reload} />}
+    </div>
+  );
+}

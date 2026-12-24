@@ -1,0 +1,94 @@
+@import "tailwindcss";
+
+/* The default theme. ThemeStyle replaces these at run time with each shop's colours.
+ * Keep these values equal to themeTokens(DEFAULT_THEME): a test checks them. */
+@theme {
+  --color-primary: #7c4a1e;
+  --color-on-primary: #ffffff;
+  --color-surface: #fdf6ee;
+  --color-surface-dark: #eadccf;
+  --color-panel: #fefbf7;
+  --color-ink: #593516;
+  --color-ink-muted: #86582f;
+  --color-ink-light: #936943;
+  --color-line: #e3d4c4;
+  --color-line-soft: #f0e5d9;
+
+  /* Status colours are the same for every shop. */
+  --color-success: #2d7a3a;
+  --color-success-bg: #e8f2e9;
+  --color-danger: #c0392b;
+  --color-danger-bg: #fbeae7;
+  --color-warn: #7a4a00;
+  --color-warn-bg: #fbf0d4;
+
+  --shadow-card: 0 2px 12px rgb(0 0 0 / 0.12);
+  --font-sans: var(--font-figtree), system-ui, sans-serif;
+}
+
+@layer base {
+  body {
+    font-family: var(--font-sans);
+    background: var(--color-surface);
+    color: var(--color-ink);
+    min-height: 100vh;
+    -webkit-tap-highlight-color: transparent;
+  }
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+  /* 16px stops iOS zooming in when a field takes focus. */
+  input {
+    width: 100%;
+    min-width: 0;
+    padding: 12px 14px;
+    font-size: 16px;
+    border: 1.5px solid var(--color-line);
+    border-radius: 12px;
+    background: var(--color-panel);
+    color: var(--color-ink);
+    outline: none;
+  }
+  input:focus {
+    border-color: var(--color-primary);
+  }
+  input:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 1px;
+  }
+}
+
+/* Printing (components/feature/bills/print.ts). The copy waits off screen at the paper's width, so its height can be
+ * measured; on paper it is the only thing there is. @page is set there, as it cannot be scoped. */
+#print-root {
+  position: fixed;
+  top: 0;
+  left: -10000px;
+  background: white;
+  color: black;
+}
+@media print {
+  html[data-printing],
+  html[data-printing] body {
+    /* A dialog locks the page's scroll, which would cut the print to one page. */
+    overflow: visible !important;
+    min-height: 0;
+    margin: 0;
+    background: white;
+    color: black;
+  }
+  html[data-printing] body > :not(#print-root) {
+    display: none !important;
+  }
+  #print-root {
+    position: static;
+  }
+}

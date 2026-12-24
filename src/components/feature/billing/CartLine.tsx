@@ -1,0 +1,218 @@
+"use client";
+
+import { useState } from "react";
+import { Minus, Plus, Trash2 } from "lucide-react";
+import { lineName, linePrice, lineUnit, priceProblem, qtyProblem, stepQty, type CartDiscount, type CartLine as Line, type Unit } from "@/lib/cart.ts";
+import { moneyText } from "@/lib/money.ts";
+import { formatMoney, parseMoney } from "@/shared/decimal.ts";
+import { useScanGuard } from "./ScanBox.tsx";
+
+const square = "flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-line bg-panel text-ink aria-disabled:opacity-40";
+const smallInput = "num min-h-11 min-w-0 rounded-xl border-[1.5px] border-line bg-panel px-2 py-2 text-ink aria-invalid:border-danger";
+const problemClass = "mt-1 text-[13px] font-semibold text-danger [overflow-wrap:anywhere]";
+
+export function CartLine({
+  line,
+  amount,
+  warning,
+  units,
+  currency,
+  canDiscount,
+  onChange,
+  onRemove,
+  onScan,
+}: {
+  line: Line;
+  // What the line comes to, after its discount; null while it can't be worked out.
+  amount: bigint | null;
+  warning: string | null;
+  units: Unit[];
+  currency: string;
+  canDiscount: boolean;
+  onChange: (patch: Partial<Line>) => void;
+  onRemove: () => void;
+  onScan: (code: string) => void;
+}) {
+  const name = lineName(line);
+  const id = `line-${line.key}`;
+  const qty = qtyProblem(line, units);
+  const price = linePrice(line);
+  const qtyGuard = useScanGuard(line.qty, (v) => onChange({ qty: v }), onScan);
+  const priceGuard = useScanGuard(line.typedPrice ?? "", (v) => onChange({ typedPrice: v }), onScan);
+  const step = (by: 1 | -1) => onChange({ qty: stepQty(line.qty, by) });
+  const atOne = stepQty(line.qty, -1) === line.qty;
+
+  return (
+    <li data-line aria-label={name} className="space-y-2 py-3">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <p className="text-[15px] font-bold text-ink [overflow-wrap:anywhere]">{name}</p>
+          {!line.row.asksPrice && price !== null && (
+            <p className="num text-[13px] text-ink-muted [overflow-wrap:anywhere]">{`${moneyText(formatMoney(price), currency)} / ${lineUnit(line)}`}</p>
+          )}
+        </div>
+        <button type="button" aria-label={`Remove ${name}`} onClick={onRemove} className={square}>
+          <Trash2 size={18} aria-hidden />
+        </button>
+      </div>
+
+      {line.row.packSize !== null && (
+        <fieldset className="flex min-w-0 flex-wrap gap-x-4">
+          <legend className="sr-only">{`Count ${name} in`}</legend>
+          {[false, true].map((pieces) => (
+            <label key={String(pieces)} className="flex min-h-11 items-center gap-2 text-[14px] font-semibold text-ink">
+              <input type="radio" name={`${id}-count`} checked={line.inPieces === pieces} onChange={() => onChange({ inPieces: pieces })} className="h-5 w-5 shrink-0 accent-primary" style={{ width: 20 }} />
+              {pieces ? line.row.pieceUnitName : line.row.unitName}
+            </label>
+          ))}
+        </fieldset>
+      )}
+
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" aria-label={`One less ${name}`} aria-disabled={atOne} onClick={() => step(-1)} className={square}>
+          <Minus size={18} aria-hidden />
+        </button>
+        <label htmlFor={`${id}-qty`} className="sr-only">
+          {`Quantity of ${name}`}
+        </label>
+        <input
+          id={`${id}-qty`}
+          inputMode="decimal"
+          autoComplete="off"
+          value={line.qty}
+          onChange={(event) => onChange({ qty: event.target.value })}
+          {...qtyGuard}
+          aria-invalid={qty !== null}
+          className={`${smallInput} text-center`}
+          style={{ width: 76 }}
+        />
+        <button type="button" aria-label={`One more ${name}`} onClick={() => step(1)} className={square}>
+          <Plus size={18} aria-hidden />
+        </button>
+        {line.row.asksPrice && (
+          <span className="flex items-center gap-1.5">
+            <span aria-hidden className="text-[14px] font-bold text-ink-muted">
+              × {currency}
+            </span>
+            <label htmlFor={`${id}-price`} className="sr-only">
+              {`Price of ${name}`}
+            </label>
+            <input
+              id={`${id}-price`}
+              inputMode="decimal"
+              autoComplete="off"
+              placeholder="Price"
+              value={line.typedPrice ?? ""}
+              onChange={(event) => onChange({ typedPrice: event.target.value })}
+              {...priceGuard}
+              aria-invalid={priceProblem(line) !== null}
+              className={smallInput}
+              style={{ width: 104 }}
+            />
+          </span>
+        )}
+        <p className="num ml-auto min-w-0 text-right text-[16px] font-extrabold text-ink [overflow-wrap:anywhere]">
+          {amount === null ? "—" : moneyText(formatMoney(amount), currency)}
+        </p>
+      </div>
+
+      {qty !== null && (
+        <p role="alert" className={problemClass}>
+          {qty}
+        </p>
+      )}
+      {warning !== null && <p className="rounded-lg bg-warn-bg px-2.5 py-1.5 text-[13px] font-semibold text-warn [overflow-wrap:anywhere]">{warning}</p>}
+      {canDiscount && <DiscountField label={`Discount on ${name}`} currency={currency} value={line.discount} onChange={(discount) => onChange({ discount })} onScan={onScan} />}
+    </li>
+  );
+}
+
+const sameDiscount = (a: CartDiscount, b: CartDiscount) => a?.kind === b?.kind && a?.value === b?.value;
+const asText = (d: CartDiscount) => (d === null ? "" : formatMoney(d.value).replace(/\.00$/, ""));
+const read = (kind: "percent" | "amount", text: string): { discount: CartDiscount; error: string | null } => {
+  if (text.trim() === "") return { discount: null, error: null };
+  let value: bigint;
+  try {
+    value = parseMoney(text.trim());
+  } catch {
+    return { discount: null, error: "Enter a number such as 10 or 12.50." };
+  }
+  if (kind === "percent" && value > 10_000n) return { discount: null, error: "A discount can be up to 100 percent." };
+  return { discount: value === 0n ? null : { kind, value }, error: null };
+};
+
+// A discount as a percentage or an amount. What can't be read is no discount, and says why.
+export function DiscountField({
+  label,
+  currency,
+  value,
+  onChange,
+  onScan,
+}: {
+  label: string;
+  currency: string;
+  value: CartDiscount;
+  onChange: (next: CartDiscount) => void;
+  onScan: (code: string) => void;
+}) {
+  const [open, setOpen] = useState(value !== null);
+  const [kind, setKind] = useState<"percent" | "amount">(value?.kind ?? "percent");
+  const [text, setText] = useState(() => asText(value));
+  // While the box is being typed in, the text is left alone; it follows the stored discount again once the box is left.
+  const [typing, setTyping] = useState(false);
+  const error = read(kind, text).error;
+  const change = (nextKind: "percent" | "amount", nextText: string) => {
+    setKind(nextKind);
+    setText(nextText);
+    onChange(read(nextKind, nextText).discount);
+  };
+  if (!typing && !sameDiscount(read(kind, text).discount, value)) {
+    setKind(value?.kind ?? kind);
+    setText(asText(value));
+  }
+  const guard = useScanGuard(text, (v) => change(kind, v), onScan);
+  const id = label.replace(/\W+/g, "-");
+
+  if (!open && value === null) {
+    return (
+      <button type="button" aria-label={label} onClick={() => setOpen(true)} className="min-h-11 text-[14px] font-bold text-primary underline">
+        Discount
+      </button>
+    );
+  }
+  return (
+    <div>
+      <div className="flex flex-wrap items-center gap-2">
+        <span aria-hidden className="text-[14px] font-semibold text-ink-muted">
+          Discount
+        </span>
+        <label htmlFor={id} className="sr-only">
+          {label}
+        </label>
+        <input
+          id={id}
+          autoFocus={value === null}
+          inputMode="decimal"
+          autoComplete="off"
+          value={text}
+          onChange={(event) => change(kind, event.target.value)}
+          {...guard}
+          onFocus={(event) => {
+            guard.onFocus(event);
+            setTyping(true);
+          }}
+          onBlur={() => setTyping(false)}
+          aria-invalid={error !== null} className={smallInput} style={{ width: 104 }} />
+        <select aria-label={`${label}: percent or amount`} value={kind} onChange={(event) => change(event.target.value as "percent" | "amount", text)} className="min-h-11 rounded-xl border-[1.5px] border-line bg-panel px-2 text-[15px] text-ink">
+          <option value="percent">%</option>
+          <option value="amount">{currency}</option>
+        </select>
+      </div>
+      {error !== null && (
+        <p role="alert" className={problemClass}>
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}

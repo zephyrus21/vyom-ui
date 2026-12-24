@@ -1,0 +1,3 @@
+# sharp is Next's optional image optimiser. This app does not use next/image, so its install script stays off.
+allowBuilds:
+  sharp: false

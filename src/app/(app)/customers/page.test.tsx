@@ -1,0 +1,641 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ERROR_MESSAGES } from "@/shared/errors.ts";
+import { useBranch } from "@/lib/branch-store.ts";
+import { METHOD_KEY } from "@/lib/payment.ts";
+import { useUIStore } from "@/lib/ui-store.ts";
+import { B2, button, field, makeMe, typeInto } from "@/test/dom.tsx";
+import { C1, E, PAYMENT, SALE, BILL, answer, billRow, customer, entry, nothing, open, press, receipt, refused, row, settle } from "@/test/customers.tsx";
+import { makeBill } from "@/test/bill-detail.ts";
+import { act } from "react";
+import CustomersPage from "./page.tsx";
+
+vi.mock("next/navigation", async () => await import("@/test/navigation.ts"));
+
+let screen: ReturnType<typeof open> | undefined;
+afterEach(() => {
+  screen?.unmount();
+  screen = undefined;
+  localStorage.clear();
+  vi.useRealTimers();
+});
+
+const show = async (extra: Parameters<typeof open>[0] = {}, o: Partial<Parameters<typeof open>[1]> = {}) => {
+  screen = open(extra, { page: <CustomersPage />, ...o });
+  await settle();
+  return screen;
+};
+const customerPage = (extra: Parameters<typeof open>[0] = {}, o: Partial<Parameters<typeof open>[1]> = {}) => show(extra, { path: `/customers?id=${C1}`, ...o });
+const text = () => document.body.textContent!;
+const has = (name: string) => [...document.body.querySelectorAll("button, a")].some((b) => b.textContent?.trim() === name);
+const dialog = () => document.body.querySelector<HTMLElement>('[role="dialog"]')!;
+const input = (label: string) => field(dialog(), label) as HTMLInputElement;
+const type = (element: HTMLInputElement, value: string) => act(async () => typeInto(element, value));
+const sentTo = (method: string, path: string) => screen!.sent.filter((s) => s.method === method && s.path === path);
+const down = () => {
+  throw new TypeError("Failed to fetch");
+};
+const PAY = `/customers/${C1}/payments`;
+
+describe("who sees what", () => {
+  it("is not allowed without customers.view or credit.receive", async () => {
+    await show({}, { permissions: ["credit.manage", "bill.history"] });
+    expect(text()).toContain(ERROR_MESSAGES.FORBIDDEN);
+    expect(screen!.sent).toEqual([]);
+  });
+
+  it("gives someone with only credit.receive a phone field and neither list", async () => {
+    await show({ "POST /customers/lookup": answer({ customer: { id: C1, name: "Nimmi Traders", balance: "1500.00", limitLeft: null } }) }, { permissions: ["credit.receive"] });
+    expect(has("Udhaar")).toBe(false);
+    expect(screen!.sent).toEqual([]);
+    await type(field(document.body, "Phone number") as HTMLInputElement, "+91 98765 43210");
+    await press(button(document.body, "Find"));
+    expect(sentTo("POST", "/customers/lookup")[0].body).toEqual({ phone: "9876543210" });
+    expect(text()).toContain("Nimmi Traders");
+    expect(text()).toContain("Owes ₹1,500");
+    expect(window.location.href).not.toContain("9876543210");
+    await press(button(document.body, "Receive udhaar"));
+    expect(input("Amount").value).toBe("1500.00");
+  });
+
+  it("drops an answer for a number that has been typed over", async () => {
+    let release!: (r: Response) => void;
+    await show({ "POST /customers/lookup": () => new Promise<Response>((r) => (release = r)) }, { permissions: ["credit.receive"] });
+    const phone = field(document.body, "Phone number") as HTMLInputElement;
+    await type(phone, "9876543210");
+    await press(button(document.body, "Find"));
+    await type(phone, "900");
+    await act(async () => release(answer({ customer: { id: C1, name: "Old answer", balance: "1.00", limitLeft: null } })));
+    await settle();
+    expect(text()).not.toContain("Old answer");
+  });
+
+  it("drops the old balance and offers Try again when reading again after a payment fails", async () => {
+    let looks = 0;
+    const found = (balance: string) => answer({ customer: { id: C1, name: "Nimmi Traders", balance, limitLeft: null } });
+    await show(
+      {
+        "POST /customers/lookup": () => (++looks === 1 ? found("1500.00") : looks === 2 ? down() : found("1000.00")),
+        [`POST ${PAY}`]: answer(receipt()),
+      },
+      { permissions: ["credit.receive"] },
+    );
+    const quick = () => document.querySelector("#quick-title")!.closest("section")!;
+    await type(field(document.body, "Phone number") as HTMLInputElement, "9876543210");
+    await press(button(document.body, "Find"));
+    await press(button(document.body, "Receive udhaar"));
+    await press(button(dialog(), "Receive"));
+    expect(quick().textContent).not.toContain("Owes ₹1,500");
+    expect(quick().textContent).not.toContain("Receive udhaar");
+    await press(button(quick(), "Try again"));
+    expect(quick().textContent).toContain("Owes ₹1,000");
+  });
+
+  const quickly = async (extra: Parameters<typeof open>[0]) => {
+    await show(extra, { permissions: ["credit.receive"] });
+    await type(field(document.body, "Phone number") as HTMLInputElement, "9876543210");
+    await press(button(document.body, "Find"));
+    await press(button(document.body, "Receive udhaar"));
+    await press(button(dialog(), "Receive"));
+  };
+  const owing = (balance: string) => answer({ customer: { id: C1, name: "Nimmi Traders", balance, limitLeft: null } });
+
+  it("keeps the receipt of a saved payment when the lookup after it fails", async () => {
+    let looks = 0;
+    await quickly({ "POST /customers/lookup": () => (++looks === 1 ? owing("1500.00") : down()), [`POST ${PAY}`]: answer(receipt()) });
+    expect(dialog().textContent).toContain("Payment received");
+    expect(dialog().textContent).toContain("MN/R2627/0002");
+  });
+
+  it("keeps the reason of a refused payment when the lookup after it fails, also on a second try", async () => {
+    let looks = 0;
+    await quickly({ "POST /customers/lookup": () => (++looks === 1 ? owing("1500.00") : down()), [`POST ${PAY}`]: () => refused(400, "VALIDATION", "Not now.") });
+    expect(dialog().textContent).toContain("Not now.");
+    await press(button(dialog(), "Receive"));
+    expect(dialog().textContent).toContain("Not now.");
+    expect(looks).toBe(3);
+  });
+
+  it("reads the owed amount again into the open dialog after a refusal", async () => {
+    let looks = 0;
+    await quickly({ "POST /customers/lookup": () => owing(++looks === 1 ? "1500.00" : "400.00"), [`POST ${PAY}`]: () => refused(400, "VALIDATION", "Not now.") });
+    expect(dialog().textContent).toContain("Owes ₹400");
+  });
+
+  it("says when no customer has the number, and drops an answer for a number since changed", async () => {
+    let release!: (r: Response) => void;
+    let calls = 0;
+    await show({ "POST /customers/lookup": () => (++calls === 1 ? new Promise<Response>((r) => (release = r)) : answer({ customer: null })) }, { permissions: ["credit.receive"] });
+    const phone = field(document.body, "Phone number") as HTMLInputElement;
+    await type(phone, "9876543210");
+    await press(button(document.body, "Find"));
+    await type(phone, "9000000000");
+    await press(button(document.body, "Find"));
+    await act(async () => release(answer({ customer: { id: C1, name: "Old answer", balance: "1.00", limitLeft: null } })));
+    await settle();
+    expect(text()).toContain("No customer has this number.");
+    expect(text()).not.toContain("Old answer");
+  });
+
+  it("has the quick way on the Udhaar tab only with credit.receive", async () => {
+    await show({}, { permissions: ["customers.view"] });
+    await press(button(document.body, "Udhaar"));
+    expect(document.body.querySelector("#quick-phone")).toBeNull();
+    expect(text()).toContain("₹1,500");
+  });
+});
+
+describe("the list", () => {
+  it("searches by the body, never the address, with sorts, filters and paging", async () => {
+    await show({
+      "POST /customers/search": (init) => {
+        const { offset } = JSON.parse(init.body as string) as { offset: number };
+        return answer({ total: 51, items: offset === 0 ? Array.from({ length: 50 }, (_, i) => row({ id: E(i), name: `Person ${i}` })) : [row({ name: "Last one" })] });
+      },
+    });
+    const last = () => screen!.sent.at(-1)!;
+    expect(last().body).toEqual({ sort: "name", offset: 0 });
+    expect(text()).toContain("Showing 50 of 51 customers");
+    await press(button(document.body, "Show more"));
+    expect(last().body).toMatchObject({ offset: 50 });
+    expect(text()).toContain("Last one");
+    vi.useFakeTimers();
+    await act(async () => typeInto(field(document.body, "Search by name or phone") as HTMLInputElement, "9876"));
+    await act(async () => vi.advanceTimersByTime(300));
+    vi.useRealTimers();
+    await settle();
+    expect(last()).toMatchObject({ path: "/customers/search", body: { search: "9876", offset: 0 } });
+    expect(window.location.search).toBe("");
+    for (const [label, value] of [["Sort by", "spend"], ["Show", "90"], ["Show", "owing"]] as const) {
+      const select = field(document.body, label) as unknown as HTMLSelectElement;
+      await act(async () => {
+        select.value = value;
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+      await settle();
+    }
+    expect(last().body).toEqual({ search: "9876", sort: "spend", owing: true, offset: 0 });
+    expect(screen!.sent.map((s) => s.body)).toContainEqual({ search: "9876", sort: "spend", lapsed: 90, offset: 0 });
+  });
+
+  it("keeps the newest answer when an older one comes later", async () => {
+    let release!: (r: Response) => void;
+    let calls = 0;
+    await show({ "POST /customers/search": () => (++calls === 1 ? new Promise<Response>((r) => (release = r)) : answer({ total: 1, items: [row({ name: "Newer" })] })) });
+    const select = field(document.body, "Sort by") as unknown as HTMLSelectElement;
+    await act(async () => {
+      select.value = "visits";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await settle();
+    await act(async () => release(answer({ total: 1, items: [row({ name: "Older" })] })));
+    await settle();
+    expect(text()).toContain("Newer");
+    expect(text()).not.toContain("Older");
+  });
+
+  it("opens a customer by id and comes back", async () => {
+    await show();
+    await press(document.getElementById(`c-${C1}`)!);
+    expect(window.location.search).toBe(`?id=${C1}`);
+    expect(text()).toContain("12 Market Road");
+    await press(button(document.body, "All customers"));
+    expect(window.location.search).toBe("");
+    expect(document.activeElement?.id).toBe(`c-${C1}`);
+  });
+
+  it("adds a customer only with customers.edit, and offers the one who has the number", async () => {
+    await show({}, { permissions: ["customers.view"] });
+    expect(has("Add customer")).toBe(false);
+    screen!.unmount();
+    await show({
+      "POST /customers": refused(409, "CUSTOMER_PHONE_TAKEN", "Another customer already has that phone number."),
+      "POST /customers/lookup": answer({ customer: { id: C1, name: "Nimmi Traders", balance: "0.00", limitLeft: null } }),
+    });
+    await press(button(document.body, "Add customer"));
+    await type(input("Phone number"), "098765 43210");
+    await type(input("Name"), "Nimmi");
+    await press(button(dialog(), "Save"));
+    expect(sentTo("POST", "/customers")[0].body).toEqual({ phone: "9876543210", name: "Nimmi" });
+    expect(text()).toContain("Another customer already has that phone number.");
+    await press(button(dialog(), "Open that customer"));
+    expect(window.location.search).toBe(`?id=${C1}`);
+  });
+});
+
+describe("a customer", () => {
+  it("says what an undo undid, and marks the entry it undid as undone or partly undone", async () => {
+    const undo = (amount: string) => entry(5, { type: "reversal", amount, balance: "2000.00", on: "2026-12-24", reverses: PAYMENT.id, reversible: null });
+    const lines = async (items: unknown[]) => {
+      await customerPage({ [`GET /customers/${C1}/entries`]: answer({ items, next: null }) });
+      return [...document.querySelectorAll("[data-entry]")].map((li) => li.textContent!);
+    };
+    let [undone, paid] = await lines([undo("500.00"), PAYMENT]);
+    expect(undone).toContain("Undone: payment of ₹500, 20 Dec");
+    expect(paid).toContain("Undone");
+    expect(paid).not.toContain("Partly undone");
+    screen!.unmount();
+    [undone, paid] = await lines([undo("200.00"), PAYMENT]);
+    expect(paid).toContain("Partly undone");
+    screen!.unmount();
+    [undone] = await lines([undo("500.00")]);
+    expect(undone).toContain("Undone");
+    expect(undone).not.toContain("Undone:");
+  });
+
+  it("shows the account newest first, in plain words, with balances, who and where", async () => {
+    await customerPage({
+      [`GET /customers/${C1}/entries`]: answer({ items: [entry(3, { type: "write_off", amount: "-100.00", balance: "1400.00", note: "Old friend" }), PAYMENT, SALE], next: null }),
+    });
+    const lines = [...document.querySelectorAll("[data-entry]")].map((li) => li.textContent!);
+    expect(lines.map((l) => l.slice(0, 6))).toEqual(["Let go", "Paymen", "Bill o"]);
+    expect(lines[0]).toContain("−₹100");
+    expect(lines[0]).toContain("Old friend");
+    expect(lines[0]).toContain("Owes ₹1,400");
+    expect(lines[1]).toContain("UPI");
+    expect(lines[1]).toContain("MN/R2627/0001");
+    expect(lines[2]).toContain("+₹2,000");
+    expect(lines[2]).toContain("20 Dec 2026");
+    expect(lines[2]).toContain("Ravi");
+    expect(lines[2]).toContain("Main");
+  });
+
+  it("says what the shop holds, never a negative debt, and hands back only then", async () => {
+    await customerPage({}, { stored: customer({ balance: "-200.00" }) });
+    expect(text()).toContain("Shop holds ₹200 for them");
+    expect(text()).not.toContain("−₹200");
+    expect(has("Receive udhaar")).toBe(false);
+    expect(has("Let go")).toBe(false);
+    expect(has("Hand back")).toBe(true);
+    screen!.unmount();
+    await customerPage();
+    expect(has("Hand back")).toBe(false);
+  });
+
+  it("shows buttons and bills only with their rights", async () => {
+    // The API gives a bill's id only to someone with bill.history.
+    await customerPage({ [`GET /customers/${C1}/entries`]: answer({ items: [PAYMENT, { ...SALE, billId: null }], next: null }) }, { permissions: ["customers.view"] });
+    for (const name of ["Receive udhaar", "Let go", "Old balance", "Limit", "Undo", "Edit", "Delete", "Print a copy", "MN/N2627/0004"]) expect(has(name), name).toBe(false);
+    expect(sentTo("POST", "/bills/search")).toEqual([]);
+    expect(document.querySelector("#bills-title")).toBeNull();
+    screen!.unmount();
+    await customerPage({}, { permissions: ["customers.view", "credit.manage"] });
+    expect(has("Undo")).toBe(true);
+    expect(has("Print a copy")).toBe(false);
+    screen!.unmount();
+    await customerPage();
+    for (const name of ["Receive udhaar", "Let go", "Old balance", "Limit", "Undo", "Edit", "Delete", "Print a copy"]) expect(has(name), name).toBe(true);
+    expect(sentTo("POST", "/bills/search")[0].body).toEqual({ customerId: C1 });
+  });
+
+  it("opens a bill of one's branches, and names one of another without a link", async () => {
+    await customerPage({
+      [`GET /customers/${C1}/entries`]: answer({ items: [SALE, entry(4, { billId: null, billNumber: "AN/N2627/0009" })], next: null }),
+      "POST /bills/search": answer({ items: [billRow()], next: null, staff: [] }),
+      [`GET /bills/${BILL}`]: answer({ ...makeBill(), id: BILL, number: "MN/N2627/0004" }),
+    });
+    expect(text()).toContain("AN/N2627/0009");
+    expect(has("AN/N2627/0009")).toBe(false);
+    await press(button(document.querySelector("[data-entry]")!, "MN/N2627/0004"));
+    expect(sentTo("GET", `/bills/${BILL}`)).toHaveLength(1);
+    expect(dialog().textContent).toContain("MN/N2627/0004");
+  });
+
+  it("loads the entries before", async () => {
+    await customerPage({
+      [`GET /customers/${C1}/entries`]: (_init, url) => answer(url.searchParams.get("before") ? { items: [SALE], next: null } : { items: [PAYMENT], next: PAYMENT.id }),
+    });
+    await press(button(document.body, "Show older entries"));
+    expect(document.querySelectorAll("[data-entry]")).toHaveLength(2);
+  });
+
+  it("prints a copy of a payment, marked when it was undone", async () => {
+    await customerPage({ [`GET /customers/${C1}/entries/${PAYMENT.id}/receipt`]: answer({ ...receipt({ id: PAYMENT.id }), copy: true, reversed: true }) });
+    await press(button(document.body, "Print a copy"));
+    expect(dialog().textContent).toContain("CANCELLED");
+    expect(dialog().textContent).toContain("Copy");
+    expect(has("Print")).toBe(true);
+  });
+});
+
+describe("receiving a payment", () => {
+  const start = async (extra: Parameters<typeof open>[0] = {}, o: Partial<Parameters<typeof open>[1]> = {}) => {
+    await customerPage({ [`POST ${PAY}`]: answer(receipt()), ...extra }, o);
+    await press(button(document.body, "Receive udhaar"));
+  };
+
+  it("suggests the whole balance, shows what will still be owed, and refuses more or nothing", async () => {
+    await start();
+    expect(input("Amount").value).toBe("1500.00");
+    await type(input("Amount"), "500");
+    expect(dialog().textContent).toContain("Will still owe ₹1,000");
+    for (const [value, message] of [["1500.01", "Only ₹1,500 is owed. Enter that or less."], ["0", "Enter an amount above zero"], ["", "Enter an amount above zero"]]) {
+      await type(input("Amount"), value);
+      await press(button(dialog(), "Receive"));
+      expect(dialog().textContent).toContain(message);
+    }
+    expect(sentTo("POST", PAY)).toEqual([]);
+  });
+
+  it("takes part of it, starting with the method used last, then gives a receipt and the new balance", async () => {
+    localStorage.setItem("vyom-pay-method", "upi");
+    await start({ [`POST ${PAY}`]: answer(receipt({ method: "card" })) });
+    expect((document.getElementById("pay-upi") as HTMLInputElement).checked).toBe(true);
+    await act(async () => document.getElementById("pay-card")!.click());
+    await type(input("Amount"), "500");
+    await press(button(dialog(), "Receive"));
+    expect(sentTo("POST", PAY)[0].body).toEqual({ requestKey: expect.any(String), amount: "500.00", method: "card" });
+    expect(sentTo("POST", PAY)[0].headers["x-branch-id"]).toBeTruthy();
+    expect(dialog().textContent).toContain("MN/R2627/0002");
+    expect(dialog().textContent).toContain("still owes ₹1,000");
+    expect(has("Print")).toBe(true);
+    expect(localStorage.getItem("vyom-pay-method")).toBe("card");
+    expect(sentTo("GET", `/customers/${C1}`)).toHaveLength(2);
+  });
+
+  it("is taken in a closed branch, while the other udhaar actions are not offered", async () => {
+    await start({}, { closed: true });
+    expect(dialog()).not.toBeNull();
+    for (const name of ["Let go", "Old balance", "Undo"]) expect(has(name), name).toBe(false);
+    screen!.unmount();
+    await customerPage({}, { closed: true, role: "Owner" });
+    expect(has("Let go")).toBe(true);
+  });
+
+  it("sends once however often it is pressed", async () => {
+    await start({ [`POST ${PAY}`]: () => new Promise<Response>(() => {}) });
+    const save = button(dialog(), "Receive");
+    await act(async () => {
+      save.click();
+      save.click();
+    });
+    await act(async () => save.click());
+    expect(sentTo("POST", PAY)).toHaveLength(1);
+  });
+
+  for (const [what, first] of [["a lost answer", down], ["BUSY", () => refused(503, "BUSY", ERROR_MESSAGES.BUSY)]] as const) {
+    it(`freezes after ${what}, tries again with the same key and body, and warns before closing`, async () => {
+      let calls = 0;
+      await start({ [`POST ${PAY}`]: () => (++calls === 1 ? first() : answer(receipt())) });
+      await press(button(dialog(), "Receive"));
+      expect(input("Amount").matches(":disabled")).toBe(true);
+      const leaving = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(leaving);
+      expect(leaving.defaultPrevented).toBe(true);
+      await press(button(dialog(), "Close"));
+      expect(dialog().textContent).toContain("may have gone through");
+      await press(button(dialog(), "Keep open"));
+      await press(button(dialog(), "Try again"));
+      const sent = sentTo("POST", PAY);
+      expect(sent).toHaveLength(2);
+      expect(sent[1].body).toEqual(sent[0].body);
+      expect(dialog().textContent).toContain("MN/R2627/0002");
+    });
+  }
+
+  it("frees the form after a refusal, reads the balance again, and uses a new key", async () => {
+    let calls = 0;
+    await start({ [`POST ${PAY}`]: () => (++calls === 1 ? refused(400, "VALIDATION", "Only 100.00 is owed. Enter that or less.") : answer(receipt())) });
+    await press(button(dialog(), "Receive"));
+    expect(dialog().textContent).toContain("Only ₹100 is owed.");
+    expect(input("Amount").matches(":disabled")).toBe(false);
+    expect(sentTo("GET", `/customers/${C1}`)).toHaveLength(2);
+    await press(button(dialog(), "Receive"));
+    const sent = sentTo("POST", PAY);
+    expect(sent[1].body!.requestKey).not.toBe(sent[0].body!.requestKey);
+  });
+
+  it("shows one message, with the amount and its sign, when the balance was less than typed", async () => {
+    let calls = 0;
+    await start({
+      [`POST ${PAY}`]: () => (++calls === 1 ? refused(400, "VALIDATION", "Only 100.00 is owed. Enter that or less.") : answer(receipt())),
+      [`GET /customers/${C1}`]: answer(customer({ balance: "100.00" })),
+    });
+    await type(input("Amount"), "500");
+    await press(button(dialog(), "Receive"));
+    expect(dialog().textContent).toContain("Only ₹100 is owed. Enter that or less.");
+    expect(dialog().textContent).not.toContain("Only 100.00");
+    expect(dialog().textContent).not.toContain("That is more than is owed.");
+  });
+
+  it("treats an answer it can't read as a lost one", async () => {
+    await start({ [`POST ${PAY}`]: answer({}) });
+    await press(button(dialog(), "Receive"));
+    expect(dialog().textContent).toContain("may or may not have been saved");
+  });
+
+  it("sends the person to the account when the branch changes under a frozen payment", async () => {
+    await start({ [`POST ${PAY}`]: down });
+    await press(button(dialog(), "Receive"));
+    await act(async () => useBranch.getState().setActive(makeMe().shop.id, B2));
+    await settle();
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(useUIStore.getState().message).toContain("Check the account");
+  });
+
+  it("remembers the method used under the key the payment lib names", async () => {
+    await start({ [`POST ${PAY}`]: answer(receipt({ method: "upi" })) });
+    await press(button(dialog(), "Receive"));
+    expect(localStorage.getItem(METHOD_KEY)).toBe("upi");
+  });
+
+  it("asks before it throws away a typed amount", async () => {
+    await start();
+    await type(input("Amount"), "5");
+    await press(button(dialog(), "Cancel"));
+    expect(dialog().textContent).toContain("Close without saving?");
+  });
+});
+
+describe("udhaar actions", () => {
+  const act_ = async (name: string, extra: Parameters<typeof open>[0], o: Partial<Parameters<typeof open>[1]> = {}) => {
+    await customerPage(extra, o);
+    await press(button(document.body, name));
+  };
+
+  it("lets go only after a reason and a confirmation naming the amount", async () => {
+    const path = `/customers/${C1}/write-offs`;
+    await act_("Let go", { [`POST ${path}`]: answer({ id: E(8), balance: "1300.00" }) });
+    await type(input("Amount"), "200");
+    await press(button(dialog(), "Continue"));
+    expect(dialog().textContent).toContain("Please give a reason.");
+    await type(input("Reason"), "Old friend");
+    await type(input("Amount"), "1600");
+    await press(button(dialog(), "Continue"));
+    expect(dialog().textContent).toContain("Only ₹1,500 is owed.");
+    await type(input("Amount"), "200");
+    await press(button(dialog(), "Continue"));
+    expect(sentTo("POST", path)).toEqual([]);
+    expect(dialog().textContent).toContain("Let go ₹200");
+    expect(dialog().textContent).toContain("will owe ₹1,300");
+    await press(button(dialog(), "Let go ₹200"));
+    expect(sentTo("POST", path)[0].body).toEqual({ requestKey: expect.any(String), amount: "200.00", reason: "Old friend" });
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(sentTo("GET", `/customers/${C1}`)).toHaveLength(2);
+  });
+
+  it("sends a confirmed write-off once however often it is pressed", async () => {
+    const path = `/customers/${C1}/write-offs`;
+    await act_("Let go", { [`POST ${path}`]: () => new Promise<Response>(() => {}) });
+    await type(input("Amount"), "200");
+    await type(input("Reason"), "Old friend");
+    await press(button(dialog(), "Continue"));
+    const confirm = button(dialog(), "Let go ₹200");
+    await act(async () => {
+      confirm.click();
+      confirm.click();
+    });
+    await act(async () => confirm.click());
+    expect(sentTo("POST", path)).toHaveLength(1);
+  });
+
+  it("enters an old balance with a date that is not in the future", async () => {
+    const path = `/customers/${C1}/opening`;
+    await act_("Old balance", { [`POST ${path}`]: answer({ id: E(8), balance: "1800.00" }) });
+    await type(input("Amount"), "300");
+    expect(input("Owed since").max).toBe(input("Owed since").value);
+    await type(input("Owed since"), "2999-01-01");
+    await press(button(dialog(), "Continue"));
+    expect(dialog().textContent).toContain("The date can't be in the future.");
+    await type(input("Owed since"), "2026-01-05");
+    await press(button(dialog(), "Continue"));
+    expect(dialog().textContent).toContain("₹300");
+    expect(dialog().textContent).toContain("will owe ₹1,800");
+    await press(button(dialog(), "Add ₹300"));
+    expect(sentTo("POST", path)[0].body).toEqual({ requestKey: expect.any(String), amount: "300.00", date: "2026-01-05" });
+  });
+
+  it("hands back no more than the shop holds", async () => {
+    const path = `/customers/${C1}/refunds`;
+    await act_("Hand back", { [`POST ${path}`]: answer({ id: E(8), balance: "0.00" }) }, { stored: customer({ balance: "-200.00" }) });
+    expect(input("Amount").value).toBe("200.00");
+    await type(input("Amount"), "201");
+    await press(button(dialog(), "Continue"));
+    expect(dialog().textContent).toContain("The shop holds only ₹200");
+    await type(input("Amount"), "200");
+    await press(button(dialog(), "Continue"));
+    await press(button(dialog(), "Hand back ₹200"));
+    expect(sentTo("POST", path)[0].body).toEqual({ requestKey: expect.any(String), amount: "200.00", method: "cash" });
+  });
+
+  it("undoes an entry with a reason and a confirmation naming the new balance, and shows the refusal as it is", async () => {
+    const path = `/customers/${C1}/entries/${PAYMENT.id}/reverse`;
+    await act_("Undo", { [`POST ${path}`]: refused(400, "VALIDATION", "The credit this would take away was already used on a bill. Cancel that bill first.") });
+    await type(input("Reason"), "Wrong person");
+    await press(button(dialog(), "Continue"));
+    expect(dialog().textContent).toContain("₹500");
+    expect(dialog().textContent).toContain("will owe ₹2,000");
+    await press(button(dialog(), "Undo ₹500"));
+    expect(sentTo("POST", path)[0].body).toEqual({ requestKey: expect.any(String), reason: "Wrong person" });
+    expect(dialog().textContent).toContain("Cancel that bill first.");
+  });
+
+  it("sets a limit or none, after a confirmation, and says it only stops new udhaar", async () => {
+    const path = `/customers/${C1}/limit`;
+    await act_("Limit", { [`PUT ${path}`]: nothing() });
+    expect(dialog().textContent).toContain("only stops new udhaar");
+    await act(async () => document.getElementById("limit-some")!.click());
+    await type(input("Limit amount"), "5000");
+    await press(button(dialog(), "Continue"));
+    expect(dialog().textContent).toContain("₹5,000");
+    await press(button(dialog(), "Set limit ₹5,000"));
+    expect(sentTo("PUT", path)[0].body).toEqual({ limit: "5000.00" });
+    await press(button(document.body, "Limit"));
+    await press(button(dialog(), "Continue"));
+    await press(button(dialog(), "Remove the limit"));
+    expect(sentTo("PUT", path)[1].body).toEqual({ limit: null });
+  });
+
+  it("can be closed after the connection drops while saving a limit", async () => {
+    await act_("Limit", { [`PUT /customers/${C1}/limit`]: down });
+    await press(button(dialog(), "Continue"));
+    await press(button(dialog(), "Remove the limit"));
+    expect(dialog().textContent).toContain("may or may not have been saved");
+    await press(button(dialog(), "Cancel"));
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+  });
+});
+
+describe("editing and deleting", () => {
+  it("sends nothing when nothing was changed", async () => {
+    await customerPage();
+    await press(button(document.body, "Edit"));
+    await press(button(dialog(), "Save"));
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(sentTo("PATCH", `/customers/${C1}`)).toEqual([]);
+  });
+
+  it("shows what is stored now after a version conflict, keeps what was typed, and saves only that", async () => {
+    let stored = customer();
+    let calls = 0;
+    await customerPage({
+      [`GET /customers/${C1}`]: () => answer(stored),
+      [`PATCH /customers/${C1}`]: () => {
+        if (++calls > 1) return nothing();
+        stored = customer({ version: 4, name: "Nimmi & Sons", address: "14 Market Road" });
+        return refused(409, "CUSTOMER_CHANGED", ERROR_MESSAGES.CUSTOMER_CHANGED);
+      },
+    });
+    await press(button(document.body, "Edit"));
+    await type(input("Name"), "Nimmi Stores");
+    await press(button(dialog(), "Save"));
+    expect(dialog().textContent).toContain("Name: Nimmi & Sons");
+    // What is stored is already on screen, so the person is not told to reload.
+    expect(dialog().textContent).toContain("Check what is stored now, then save again.");
+    expect(dialog().textContent).not.toContain("Reload");
+    expect(input("Name").value).toBe("Nimmi Stores");
+    expect(input("Address").value).toBe("14 Market Road");
+    await press(button(dialog(), "Save"));
+    expect(sentTo("PATCH", `/customers/${C1}`)[1].body).toEqual({ version: 4, name: "Nimmi Stores" });
+  });
+
+  it("explains a delete, is refused with a balance, and goes back to the list after one", async () => {
+    let calls = 0;
+    await customerPage({ [`DELETE /customers/${C1}`]: () => (++calls === 1 ? refused(409, "HAS_BALANCE", ERROR_MESSAGES.HAS_BALANCE) : nothing()) });
+    await press(button(document.body, "Delete"));
+    expect(dialog().textContent).toContain("Bills keep the name");
+    expect(dialog().textContent).toContain("can't be undone");
+    await press(button(dialog(), "Delete customer"));
+    expect(dialog().textContent).toContain(ERROR_MESSAGES.HAS_BALANCE);
+    await press(button(dialog(), "Delete customer"));
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(window.location.search).toBe("");
+  });
+
+  it("counts a delete whose answer was lost as done when the repeat finds nothing", async () => {
+    let calls = 0;
+    await customerPage({ [`DELETE /customers/${C1}`]: () => (++calls === 1 ? down() : refused(404, "NOT_FOUND", ERROR_MESSAGES.NOT_FOUND)) });
+    await press(button(document.body, "Delete"));
+    await press(button(dialog(), "Delete customer"));
+    expect(dialog().textContent).toContain("may or may not have been saved");
+    await press(button(dialog(), "Delete customer"));
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+  });
+
+  it("shows NOT_FOUND as an error when the first try gets it", async () => {
+    await customerPage({ [`DELETE /customers/${C1}`]: refused(404, "NOT_FOUND", ERROR_MESSAGES.NOT_FOUND) });
+    await press(button(document.body, "Delete"));
+    await press(button(dialog(), "Delete customer"));
+    expect(dialog().textContent).toContain(ERROR_MESSAGES.NOT_FOUND);
+  });
+});
+
+describe("who owes", () => {
+  it("shows the total, two sorts, how old, and call and reminder links that open only on a press", async () => {
+    await show();
+    await press(button(document.body, "Udhaar"));
+    expect(text()).toContain("₹1,500");
+    expect(text()).toContain("1 customer");
+    expect(text()).toContain("12 days");
+    const links = [...document.querySelectorAll("a")];
+    expect(links.find((a) => a.textContent === "Call")!.getAttribute("href")).toBe("tel:9876543210");
+    const remind = links.find((a) => a.textContent === "Remind on WhatsApp")!;
+    expect(remind.getAttribute("href")).toContain("https://wa.me/919876543210?text=");
+    expect(decodeURIComponent(remind.getAttribute("href")!)).toContain("₹1,500 is due");
+    expect(remind.target).toBe("_blank");
+    expect(remind.rel).toContain("noopener");
+    expect(sentTo("GET", "/customers/owing?sort=amount&offset=0")).toHaveLength(1);
+    await press(button(document.body, "Oldest first"));
+    expect(sentTo("GET", "/customers/owing?sort=age&offset=0")).toHaveLength(1);
+  });
+});

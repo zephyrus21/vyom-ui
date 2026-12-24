@@ -1,0 +1,61 @@
+// @vitest-environment jsdom
+import { act } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { SessionProvider } from "@/components/system/SessionProvider.tsx";
+import { useBranch } from "@/lib/branch-store.ts";
+import { B1, B2, branchRow, button, json, makeMe, mount } from "@/test/dom.tsx";
+import { Topbar } from "./Topbar.tsx";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+
+let mounted: ReturnType<typeof mount> | undefined;
+beforeEach(() => {
+  useBranch.setState({ byShop: {}, activeBranchId: null });
+});
+afterEach(() => {
+  mounted?.unmount();
+  mounted = undefined;
+  vi.unstubAllGlobals();
+});
+
+const openStatus = (container: HTMLElement) =>
+  act(() => {
+    (container.querySelector('[aria-haspopup="dialog"]') as HTMLButtonElement).click();
+  });
+
+describe("Topbar status modal", () => {
+  it("closes when the branch it was opened for is no longer the current one, and never acts on the new one", () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    mounted = mount(<SessionProvider me={makeMe()}><Topbar /></SessionProvider>);
+    openStatus(mounted.container);
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Close Main?");
+
+    act(() => useBranch.getState().setActive(makeMe().shop.id, B2));
+
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("does not reopen when the same branch becomes current again", () => {
+    vi.stubGlobal("fetch", vi.fn());
+    mounted = mount(<SessionProvider me={makeMe()}><Topbar /></SessionProvider>);
+    openStatus(mounted.container);
+    act(() => useBranch.getState().setActive(makeMe().shop.id, B2));
+    act(() => useBranch.getState().setActive(makeMe().shop.id, B1));
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+  });
+
+  it("sends the change for the branch it was opened for", async () => {
+    const fetchMock = vi.fn(async () => json(200, branchRow({ id: B1, name: "Main", code: "MN", isOpen: false })));
+    vi.stubGlobal("fetch", fetchMock);
+    mounted = mount(<SessionProvider me={makeMe()}><Topbar /></SessionProvider>);
+    openStatus(mounted.container);
+    await act(async () => button(document.body, "Close branch").click());
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("/api/branch/status");
+    expect((init.headers as Record<string, string>)["x-branch-id"]).toBe(B1);
+    expect(init.body).toBe(JSON.stringify({ isOpen: false }));
+    expect(document.querySelector('[aria-haspopup="dialog"]')?.textContent?.trim()).toBe("Closed");
+  });
+});
