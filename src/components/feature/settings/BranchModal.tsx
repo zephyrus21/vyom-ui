@@ -2,8 +2,11 @@
 
 import { useState, type FormEvent } from "react";
 import { Loader2 } from "lucide-react";
+import type { z } from "zod";
+import { RetryNotice } from "@/components/feature/stock/RetryNotice.tsx";
 import { useSession } from "@/components/system/SessionProvider.tsx";
 import { ApiError, api, messageOf } from "@/lib/api.ts";
+import { useGet } from "@/lib/cashbook.ts";
 import { toast } from "@/lib/ui-store.ts";
 import { branchCreateBody, branchPatchBody, type BranchRow } from "@/shared/schemas.ts";
 import { applyBranch, loadBranches } from "./branches.ts";
@@ -11,6 +14,7 @@ import { changedFields, fieldErrors, onRefused, type Errors, useSavedForm } from
 import { FieldNotes, fieldAria, inputClass, labelClass, primaryButton, secondaryButton, textareaClass } from "./Field.tsx";
 import { Modal } from "@/components/ui/Modal.tsx";
 import { GST_STATES, stateText } from "@/shared/gst-states.ts";
+import type { bankAccountsResponse } from "@/shared/cashbook-schemas.ts";
 
 type Values = { name: string; code: string; address: string; phone: string; gstin: string; gstStateCode: string; gstScheme: string };
 type Props = { mode: "create" | "edit"; branch?: BranchRow; onClose: () => void; onSaved: (row: BranchRow | undefined) => void };
@@ -45,12 +49,19 @@ export function BranchModal({ mode, branch, onClose, onSaved }: Props) {
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
+  // Where the branch's UPI and card money goes. Asked only of a branch that exists, and offered when there is a choice.
+  const banks = useGet<z.infer<typeof bankAccountsResponse>>(mode === "edit" ? "/bank-accounts" : null);
+  const [picked, setPicked] = useState<{ upiAccountId?: string; cardAccountId?: string }>({});
+  const storedAccounts = banks.data?.branches?.find((b) => b.id === branch?.id);
+  const accounts = banks.data?.accounts?.filter((a) => !a.archived) ?? [];
+  const changedAccounts = storedAccounts ? changedFields(storedAccounts, picked) : {};
+
   const set = (key: keyof Values) => (value: string) => form.set({ [key]: value } as Partial<Values>);
 
   const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (saving) return;
-    let body: Partial<Values>;
+    let body: Partial<Values> & typeof picked;
     if (mode === "create") {
       const parsed = branchCreateBody.safeParse(values);
       if (!parsed.success) {
@@ -68,7 +79,7 @@ export function BranchModal({ mode, branch, onClose, onSaved }: Props) {
         setErrors(fieldErrors(parsed.error));
         return;
       }
-      body = changedFields(stored, parsed.data);
+      body = { ...changedFields(stored, parsed.data), ...changedAccounts };
       if (Object.keys(body).length === 0) return;
     }
 
@@ -104,7 +115,7 @@ export function BranchModal({ mode, branch, onClose, onSaved }: Props) {
   };
 
   // Spaces at the ends do not count as a change, and the stored values are compared trimmed too.
-  const changed = Object.keys(changedFields(stored, trimValues(values))).length > 0;
+  const changed = Object.keys({ ...changedFields(stored, trimValues(values)), ...changedAccounts }).length > 0;
   const disabled = saving || (mode === "edit" && !changed);
   // Shown when there is something to choose: a GSTIN, or a choice that would otherwise be out of sight.
   const showScheme = values.gstin.trim() !== "" || values.gstScheme === "composition" || branch?.gstScheme === "composition";
@@ -249,6 +260,35 @@ export function BranchModal({ mode, branch, onClose, onSaved }: Props) {
             note="Only the Owner can change the branch code and GST details."
           />
         )}
+
+        {banks.error !== null && <RetryNotice message={`Bank accounts: ${banks.error}`} onRetry={banks.reload} />}
+        {storedAccounts &&
+          accounts.length > 1 &&
+          (["upi", "card"] as const).map((way) => {
+            const key = `${way}AccountId` as const;
+            const value = picked[key] ?? storedAccounts[key];
+            return (
+              <div key={way}>
+                <label htmlFor={`branch-${way}`} className={labelClass}>
+                  {way === "upi" ? "UPI money goes to" : "Card money goes to"}
+                </label>
+                <select
+                  id={`branch-${way}`}
+                  value={value}
+                  onChange={(event) => setPicked((p) => ({ ...p, [key]: event.target.value }))}
+                  className="min-h-11 w-full min-w-0 rounded-xl border-[1.5px] border-line bg-panel px-3 text-[15px] text-ink outline-none focus:border-primary"
+                >
+                  {banks.data!.accounts
+                    .filter((a) => !a.archived || a.id === value)
+                    .map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.name}
+                      </option>
+                    ))}
+                </select>
+              </div>
+            );
+          })}
 
         {formError && (
           <p role="alert" className="rounded-xl border border-danger bg-danger-bg px-3.5 py-2.5 text-[14px] font-semibold text-ink">

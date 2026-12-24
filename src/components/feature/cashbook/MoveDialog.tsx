@@ -1,0 +1,156 @@
+"use client";
+
+import { useState } from "react";
+import { labelClass, FieldNotes, fieldAria } from "@/components/feature/settings/Field.tsx";
+import { withoutKeys, type Errors } from "@/components/feature/settings/form.ts";
+import { selectClass, TextBox } from "@/components/feature/stock/TextBox.tsx";
+import { ActionDialog, typedAmount } from "@/components/feature/customers/PaymentForm.tsx";
+import { useSession } from "@/components/system/SessionProvider.tsx";
+import { useBranch } from "@/lib/branch-store.ts";
+import { useHere, whenFor } from "@/lib/cashbook.ts";
+import { toast } from "@/lib/ui-store.ts";
+import { moveBody } from "@/shared/cashbook-schemas.ts";
+import { formatMoney } from "@/shared/decimal.ts";
+import { CashQuestion } from "./CashQuestion.tsx";
+import { dateProblem, HereLoading, oldestDay, type Written } from "./MoneyDialog.tsx";
+
+type When = "now" | "before";
+// A place in the lists: "d:<branch>" for a drawer, "a:<account>" for a bank account.
+const placeOf = (value: string) => (value.startsWith("d:") ? { branchId: value.slice(2) } : { accountId: value.slice(2) });
+
+// Money from one place to another: this drawer, another of the person's drawers, a bank account.
+export function MoveDialog({ onClose, onSaved, onRefused }: { onClose: () => void; onSaved: (written: Written) => void; onRefused: () => void }) {
+  const { here, error, reload } = useHere();
+  const { me } = useSession();
+  const branchId = useBranch((state) => state.activeBranchId)!;
+  const mine = `d:${branchId}`;
+  const [from, setFrom] = useState(mine);
+  const [to, setTo] = useState<string | null>(null);
+  const [amount, setAmount] = useState("");
+  const [date, setDate] = useState<string | null>(null);
+  const [note, setNote] = useState("");
+  const [picked, setPicked] = useState<{ from?: When; to?: When }>({});
+  const [errors, setErrors] = useState<Errors>({});
+  const forget = (key: string) => setErrors((e) => withoutKeys(e, [key]));
+
+  const accounts = here?.accounts.filter((a) => !a.archived) ?? [];
+  const places: [string, string][] = [
+    [mine, "Drawer"],
+    ...me.branches.filter((b) => b.id !== branchId).map((b): [string, string] => [`d:${b.id}`, `Drawer of ${b.name}`]),
+    ...accounts.map((a): [string, string] => [`a:${a.id}`, a.name]),
+  ];
+  const target = to ?? (accounts[0] ? `a:${accounts[0].id}` : "");
+  const day = date ?? here?.today ?? "";
+  // This drawer's last count is known; another's is not, so it is always asked.
+  const sides = (["from", "to"] as const)
+    .map((side) => ({ side, value: side === "from" ? from : target }))
+    .filter(({ value }) => value.startsWith("d:") && !(value === mine && (here === null || here.lastCountAt === null)));
+  const countOf = (value: string) => (value === mine ? (here?.lastCountAt ?? null) : null);
+  const when = (side: "from" | "to", value: string): When => picked[side] ?? whenFor(day, countOf(value), me.shop.timezone);
+
+  const draft = () => {
+    const problems: Errors = {};
+    if (target === "") problems.to = "Choose where it goes.";
+    else if (target === from) problems.to = "Choose two different places.";
+    const typed = typedAmount(amount);
+    if (typed.problem) problems.amount = typed.problem;
+    const wrong = dateProblem(day, here!.today);
+    if (wrong) problems.date = wrong;
+    setErrors(problems);
+    const first = ["to", "amount", "date"].find((key) => problems[key]);
+    if (first) {
+      document.getElementById(`move-${first}`)?.focus();
+      return null;
+    }
+    const body = {
+      from: placeOf(from),
+      to: placeOf(target),
+      amount: formatMoney(typed.paise!),
+      date: day,
+      note: note.trim(),
+      ...Object.fromEntries(sides.map(({ side, value }) => [side === "from" ? "cashFrom" : "cashTo", when(side, value)])),
+    };
+    const parsed = moveBody.safeParse({ requestKey: crypto.randomUUID(), ...body });
+    if (!parsed.success) return (setErrors({ amount: parsed.error.issues[0]!.message }), null);
+    return body;
+  };
+
+  const select = (id: string, label: string, value: string, choose: (v: string) => void, problem?: string) => (
+    <div className="min-w-0">
+      <label htmlFor={id} className={labelClass}>
+        {label}
+      </label>
+      <select id={id} value={value} onChange={(event) => choose(event.target.value)} className={selectClass} {...fieldAria(id, { error: problem })}>
+        {value === "" && <option value="">Choose…</option>}
+        {places.map(([v, text]) => (
+          <option key={v} value={v}>
+            {text}
+          </option>
+        ))}
+      </select>
+      <FieldNotes id={id} error={problem} />
+    </div>
+  );
+  const nameOf = (value: string) => (value === mine ? "this drawer" : `the drawer of ${me.branches.find((b) => `d:${b.id}` === value)?.name}`);
+
+  return (
+    <ActionDialog<Written>
+      title="Move money"
+      path="/cashbook/moves"
+      keyed
+      submit={here === null ? null : "Move"}
+      check="the cash book"
+      dirty={amount !== "" || note !== "" || from !== mine || to !== null || date !== null}
+      draft={draft}
+      onClose={onClose}
+      onRefused={onRefused}
+      onSaved={(written) => {
+        if (!written?.lines) throw new Error("no lines");
+        toast("Money moved", "success");
+        onSaved(written);
+      }}
+    >
+      {here === null && <HereLoading error={error} onRetry={reload} />}
+      {select("move-from", "From", from, (v) => (setFrom(v), forget("to")))}
+      {select("move-to", "To", target, (v) => (setTo(v), forget("to")), errors.to)}
+      <TextBox
+        id="move-amount"
+        label="Amount"
+        inputMode="decimal"
+        autoComplete="off"
+        value={amount}
+        frozen={false}
+        onChange={(text) => {
+          setAmount(text);
+          forget("amount");
+        }}
+        error={errors.amount}
+      />
+      <TextBox
+        id="move-date"
+        label="Date"
+        type="date"
+        min={here ? oldestDay(here.today) : undefined}
+        max={here?.today}
+        value={day}
+        frozen={false}
+        onChange={(text) => {
+          setDate(text);
+          forget("date");
+        }}
+        error={errors.date}
+      />
+      <TextBox id="move-note" label="Note (optional)" maxLength={200} autoComplete="off" value={note} frozen={false} onChange={setNote} />
+      {sides.map(({ side, value }) => (
+        <CashQuestion
+          key={side}
+          kind="late"
+          lastCountAt={countOf(value)}
+          legend={sides.length > 1 || value !== mine ? `When did the cash ${side === "from" ? "leave" : "reach"} ${nameOf(value)}?` : undefined}
+          value={when(side, value)}
+          onChange={(next) => setPicked((p) => ({ ...p, [side]: next }))}
+        />
+      ))}
+    </ActionDialog>
+  );
+}

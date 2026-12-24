@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Loader2 } from "lucide-react";
 import type { z } from "zod";
+import { CashQuestion } from "@/components/feature/cashbook/CashQuestion.tsx";
 import { PrintBar } from "@/components/feature/bills/PrintBar.tsx";
 import { PaymentReceipt } from "@/components/feature/bills/Receipt.tsx";
 import { primaryButton, secondaryButton } from "@/components/feature/settings/Field.tsx";
@@ -14,6 +15,7 @@ import { useSession } from "@/components/system/SessionProvider.tsx";
 import { Modal } from "@/components/ui/Modal.tsx";
 import { ApiError, api, messageOf, sessionHasEnded } from "@/lib/api.ts";
 import { useBranch } from "@/lib/branch-store.ts";
+import { useHere } from "@/lib/cashbook.ts";
 import { METHOD_KEY, lastMethod } from "@/lib/payment.ts";
 import { money, type PaymentEntry } from "@/lib/receipt-text.ts";
 import { lostAnswer } from "@/lib/stock-form.ts";
@@ -49,7 +51,7 @@ export function typedAmount(text: string): { paise: bigint; problem?: never } | 
 }
 
 // Refusals the API gives only after it has looked for the request's key, so an earlier try was not saved.
-const AFTER_KEY_CHECK = ["VALIDATION", "NOT_FOUND", "RETURN_CHANGED", "RETURN_NOT_ALLOWED"];
+const AFTER_KEY_CHECK = ["VALIDATION", "NOT_FOUND", "RETURN_CHANGED", "RETURN_NOT_ALLOWED", "CASH_QUESTION"];
 const UNSURE = (label: string) => `The connection dropped, so this may or may not have been saved. Press ${label} again to make sure.`;
 const lostClose = (check: string) => `Your last try may have gone through. Close and check ${check} before you enter it again.`;
 
@@ -322,6 +324,10 @@ export function PaymentForm({ person, onClose, onDone }: { person: Person; onClo
   const [method, setMethod] = useState<Method>(first);
   const [errors, setErrors] = useState<Errors>({});
   const [done, setDone] = useState<z.infer<typeof receiptResponse> | null>(null);
+  // Cash taken before the drawer's last count is already in what was counted. Asked only where that can be.
+  const { here } = useHere(method === "cash");
+  const lastCountAt = method === "cash" ? (here?.lastCountAt ?? null) : null;
+  const [when, setWhen] = useState<"now" | "before">("now");
 
   const typed = typedAmount(amount);
   const tooMuch = `Only ${money(formatMoney(owed > 0n ? owed : 0n), currency)} is owed. Enter that or less.`;
@@ -335,7 +341,7 @@ export function PaymentForm({ person, onClose, onDone }: { person: Person; onClo
       path={`/customers/${person.id}/payments`}
       keyed
       submit="Receive"
-      dirty={amount !== suggested || method !== first}
+      dirty={amount !== suggested || method !== first || when !== "now"}
       draft={() => {
         const problem = typed.problem ?? (typed.paise! > owed ? tooMuch : undefined);
         if (problem) {
@@ -344,7 +350,7 @@ export function PaymentForm({ person, onClose, onDone }: { person: Person; onClo
           return null;
         }
         // The checks above passed, so the schema only tidies the amount.
-        return { amount: paymentBody.shape.amount.parse(amount), method };
+        return { amount: paymentBody.shape.amount.parse(amount), method, ...(lastCountAt !== null && when === "before" && { cash: when }) };
       }}
       onClose={onClose}
       onRefused={onDone}
@@ -381,6 +387,14 @@ export function PaymentForm({ person, onClose, onDone }: { person: Person; onClo
         error={errors.amount}
       />
       <MethodChoice legend="Paid by" value={method} onChange={setMethod} />
+      {lastCountAt !== null && (
+        <details>
+          <summary className="flex min-h-11 cursor-pointer items-center text-[14px] font-bold text-ink-muted">
+            {when === "before" ? "Taken before the last count: yes" : "Taken before the last count?"}
+          </summary>
+          <CashQuestion kind="late" lastCountAt={lastCountAt} value={when} onChange={setWhen} />
+        </details>
+      )}
     </ActionDialog>
   );
 }

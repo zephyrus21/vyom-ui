@@ -2,14 +2,15 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Package, ReceiptText, ScrollText, Settings, Users, type LucideIcon } from "lucide-react";
+import { Package, ReceiptText, ScrollText, Settings, Users, Wallet, Banknote, type LucideIcon } from "lucide-react";
 import { SignOutButton } from "@/components/system/SignOutButton.tsx";
 import { ShopMark } from "@/components/system/ShopMark.tsx";
+import { useWaiting, useWaitingWatch } from "@/components/feature/expenses/waiting.ts";
 import { useSession } from "@/components/system/SessionProvider.tsx";
 import { navItems } from "@/lib/nav.ts";
 import { roleLabel } from "@/shared/permissions.ts";
 
-export const ICONS: Record<string, LucideIcon> = { billing: ReceiptText, bills: ScrollText, customers: Users, stock: Package, settings: Settings };
+export const ICONS: Record<string, LucideIcon> = { billing: ReceiptText, bills: ScrollText, customers: Users, cashbook: Wallet, expenses: Banknote, stock: Package, settings: Settings };
 
 function initials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -21,6 +22,8 @@ function initials(name: string): string {
 export function Sidebar() {
   const { me } = useSession();
   const pathname = usePathname();
+  useWaitingWatch();
+  const waiting = useWaiting();
 
   return (
     <aside className="sticky top-0 hidden h-screen w-[244px] shrink-0 flex-col gap-1 border-r border-line bg-panel p-4 lg:flex">
@@ -47,6 +50,11 @@ export function Sidebar() {
             >
               {Icon && <Icon size={20} strokeWidth={1.8} aria-hidden />}
               {item.label}
+              {item.key === "expenses" && waiting > 0 && (
+                <span aria-label={`${waiting} waiting for approval`} className="num ml-auto rounded-full bg-warn-bg px-2 py-0.5 text-[12px] font-bold text-warn">
+                  {waiting}
+                </span>
+              )}
             </Link>
           );
         })}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ALL_PERMISSIONS, ROLE_PRESETS, type Access } from "@/shared/permissions.ts";
+import { ALL_PERMISSIONS, AVAILABLE_PERMISSIONS, ROLE_PRESETS, type Access } from "@/shared/permissions.ts";
 import type { BranchRow, Me } from "@/shared/schemas.ts";
 import { checklistFor, hiddenPermissions, presetChoices, togglePermission } from "./staff-form.ts";
 import { makeMe, branchRow, B1, B2 } from "@/test/dom.tsx";
@@ -22,7 +22,9 @@ describe("presetChoices", () => {
 
 describe("hiddenPermissions", () => {
   it("returns what a preset holds for features that have no checkbox yet", () => {
-    expect(hiddenPermissions(ROLE_PRESETS.Cashier)).toEqual(["cashbook.view", "cashbook.close", "expense.view", "expense.create"]);
+    expect(hiddenPermissions(ROLE_PRESETS.Manager)).toEqual(ROLE_PRESETS.Manager.filter((key) => !AVAILABLE_PERMISSIONS.includes(key)));
+    expect(hiddenPermissions(ROLE_PRESETS.Manager)).toContain("cashbook.reports");
+    expect(hiddenPermissions(ROLE_PRESETS.Cashier)).toEqual([]);
   });
 
   it("leaves out the permissions that are on screen", () => {

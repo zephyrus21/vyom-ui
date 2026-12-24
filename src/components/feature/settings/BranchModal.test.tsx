@@ -60,7 +60,8 @@ describe("BranchModal for staff", () => {
     renderModal(staff);
     typeInto(field(document.body, "Branch name"), "Main Street");
     await act(async () => button(document.body, "Save branch").click());
-    expect((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].body).toBe(JSON.stringify({ name: "Main Street" }));
+    const calls = fetchMock.mock.calls as unknown as [string, RequestInit][];
+    expect(calls.find(([, init]) => init.method === "PATCH")![1].body).toBe(JSON.stringify({ name: "Main Street" }));
   });
 });
 
@@ -176,7 +177,7 @@ describe("BranchModal types in every field", () => {
 });
 
 describe("BranchModal GST scheme", () => {
-  const sentBody = (fetchMock: ReturnType<typeof vi.fn>) => JSON.parse((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].body as string);
+  const sentBody = (fetchMock: ReturnType<typeof vi.fn>) => JSON.parse((fetchMock.mock.calls as unknown as [string, RequestInit][]).find(([, init]) => init.body)![1].body as string);
   const owner = makeMe({ role: "Owner" });
   const scheme = () => document.querySelector<HTMLSelectElement>("#branch-scheme");
 
@@ -207,5 +208,39 @@ describe("BranchModal GST scheme", () => {
     typeInto(field(document.body, "Branch name"), "Main Street");
     await act(async () => button(document.body, "Save branch").click());
     expect(sentBody(fetchMock)).toEqual({ name: "Main Street" });
+  });
+});
+
+describe("BranchModal bank accounts", () => {
+  const A = "11111111-1111-4111-8111-111111111111";
+  const C = "22222222-2222-4222-8222-222222222222";
+  const serve = (names: string[]) => {
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) =>
+      init?.method === "PATCH"
+        ? json(200, stored)
+        : json(200, {
+            accounts: names.map((name, i) => ({ id: [A, C][i]!, name, archived: false, inUse: true })),
+            branches: [{ id: B1, name: "Main", upiAccountId: A, cardAccountId: A }],
+          }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    return fetchMock;
+  };
+
+  it("offers no accounts when there is only one", async () => {
+    serve(["Bank"]);
+    renderModal(staff);
+    await act(async () => {});
+    expect(document.body.textContent).not.toContain("UPI money goes to");
+  });
+
+  it("sends the account chosen, when there are several", async () => {
+    const fetchMock = serve(["Bank", "Paytm"]);
+    renderModal(staff);
+    await act(async () => {});
+    choose(field(document.body, "UPI money goes to"), C);
+    await act(async () => button(document.body, "Save branch").click());
+    const patch = (fetchMock.mock.calls as unknown as [string, RequestInit][]).find(([, init]) => init.method === "PATCH")!;
+    expect(patch[1].body).toBe(JSON.stringify({ upiAccountId: C }));
   });
 });

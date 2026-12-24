@@ -677,3 +677,30 @@ describe("cancelling a bill with points", () => {
     expect(text()).not.toMatch(/point|offer|birthday|anniversary/i);
   });
 });
+
+describe("cancelling after the drawer was counted", () => {
+  it("asks what happened to the cash, keeps what was typed and sends again", async () => {
+    let n = 0;
+    await show({
+      of: bill({ payments: [{ method: "cash", amount: "500.00" }] }),
+      figures: preview({ account: null, balance: null, balanceIfGiven: null, balanceIfKept: null }),
+      routes: {
+        [`POST /bills/${ID}/cancel`]: () =>
+          n++ === 0
+            ? Response.json({ error: { code: "CASH_QUESTION", message: "The drawer was counted.", details: { lastCountAt: "2026-12-24T15:30:00.000Z" } } }, { status: 409 })
+            : Response.json(done()),
+      },
+    });
+    await open();
+    reason("Wrong item");
+    await click(confirm());
+    expect(text()).toContain("Was the cash handed over now?");
+    expect((field(body(), "Reason for cancelling") as HTMLTextAreaElement).value).toBe("Wrong item");
+    await click(confirm());
+    expect(posts()).toHaveLength(1);
+    expect(text()).toContain("Say whether the cash was handed over now.");
+    await click(radio(/^No, it was entered wrong/));
+    await click(confirm());
+    expect(posts()[1]!.body).toMatchObject({ reason: "Wrong item", method: "cash", cashBack: "wrong" });
+  });
+});

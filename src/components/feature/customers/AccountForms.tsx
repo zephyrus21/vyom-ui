@@ -2,6 +2,7 @@
 
 // Everything that changes a customer or their account, other than receiving a payment.
 import { useState } from "react";
+import { CashQuestion } from "@/components/feature/cashbook/CashQuestion.tsx";
 import { secondaryButton, labelClass } from "@/components/feature/settings/Field.tsx";
 import { changedFields, fieldErrors, useSavedForm, withoutKeys, type Errors } from "@/components/feature/settings/form.ts";
 import { selectClass, TextBox } from "@/components/feature/stock/TextBox.tsx";
@@ -120,6 +121,10 @@ export function UndoForm({ person, entry, what, onClose, onDone }: { person: Per
   const currency = me.shop.currency;
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string>();
+  // Set when the API asks what happened to the cash: a count already covered it.
+  const [asked, setAsked] = useState<{ lastCountAt: string | null } | null>(null);
+  const [cashBack, setCashBack] = useState<"now" | "wrong" | null>(null);
+  const [unanswered, setUnanswered] = useState(false);
   const left = parseMoney(entry.reversible);
   const after = paiseOf(person.balance) + (entry.amount.startsWith("-") ? left : -left);
   const shown = money(entry.reversible, currency);
@@ -131,14 +136,19 @@ export function UndoForm({ person, entry, what, onClose, onDone }: { person: Per
       submit={`Undo ${shown}`}
       confirm={`Undo the ${what} of ${shown}? ${nameOf(person)} ${will(after, currency)}. The account keeps both.`}
       draft={() => {
-        const parsed = reverseBody.safeParse({ requestKey: KEY, reason });
+        if (asked && cashBack === null) return (setUnanswered(true), null);
+        const parsed = reverseBody.safeParse({ requestKey: KEY, reason, ...(asked && { cashBack }) });
         if (parsed.success) return unkeyed(parsed.data);
         setError(fieldErrors(parsed.error).reason);
         return null;
       }}
-      dirty={reason !== ""}
+      dirty={reason !== "" || cashBack !== null}
       onClose={onClose}
-      onRefused={onDone}
+      onRefused={(failure) => {
+        if (failure.code === "CASH_QUESTION") setAsked({ lastCountAt: (failure.details?.lastCountAt as string | undefined) ?? null });
+        else onDone();
+      }}
+      say={(failure) => (failure.code === "CASH_QUESTION" ? "The drawer was counted after this was recorded. Answer the question above, then continue." : undefined)}
       onSaved={() => {
         toast(`${shown} undone`, "success");
         onDone();
@@ -158,6 +168,22 @@ export function UndoForm({ person, entry, what, onClose, onDone }: { person: Per
         }}
         error={error}
       />
+      {asked !== null && (
+        <CashQuestion
+          kind="undo"
+          lastCountAt={asked.lastCountAt}
+          value={cashBack}
+          onChange={(value) => {
+            setCashBack(value);
+            setUnanswered(false);
+          }}
+        />
+      )}
+      {unanswered && (
+        <p role="alert" className="text-[13px] font-semibold text-ink">
+          Say whether the cash was handed over now.
+        </p>
+      )}
     </ActionDialog>
   );
 }

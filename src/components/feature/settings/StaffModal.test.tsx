@@ -2,7 +2,7 @@
 import { act, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SessionProvider } from "@/components/system/SessionProvider.tsx";
-import { ROLE_PRESETS, type PermissionKey } from "@/shared/permissions.ts";
+import { AVAILABLE_PERMISSIONS, ROLE_PRESETS, type PermissionKey } from "@/shared/permissions.ts";
 import type { BranchRow, StaffRow } from "@/shared/schemas.ts";
 import { B1, B2, apiError, branchRow, button, errorFor, field, json, makeMe, mount, typeInto } from "@/test/dom.tsx";
 import { toast } from "@/lib/ui-store.ts";
@@ -139,9 +139,20 @@ describe("StaffModal create", () => {
 
   it("says that a preset includes permissions for later features", async () => {
     await open();
-    await press(button(dialog(), "Cashier"));
-    // Two cash book and two expense keys: the Cashier preset's keys without a checkbox.
-    expect(dialog().textContent).toContain("Also includes 4 permissions for features that are coming later.");
+    await press(button(dialog(), "Manager"));
+    const later = ROLE_PRESETS.Manager.filter((key) => !AVAILABLE_PERMISSIONS.includes(key)).length;
+    expect(later).toBeGreaterThan(0);
+    expect(dialog().textContent).toContain(`Also includes ${later} permissions for features that are coming later.`);
+  });
+
+  it("shows the cash book and expense rights, with no reopening and no reports", async () => {
+    await open();
+    for (const key of ["cashbook.view", "cashbook.entry", "cashbook.close", "cashbook.bank", "expense.view", "expense.create", "expense.pay", "expense.cancel"]) {
+      expect(box(key), key).not.toBeNull();
+    }
+    expect(box("cashbook.reopen")).toBeNull();
+    expect(box("cashbook.reports")).toBeNull();
+    expect(dialog().textContent).toContain("Count the cash and see whether any is missing or extra");
   });
 
   it("disables a visible permission the manager cannot give", async () => {

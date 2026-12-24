@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
 import type { z } from "zod";
+import { CashQuestion } from "@/components/feature/cashbook/CashQuestion.tsx";
 import { useSession } from "@/components/system/SessionProvider.tsx";
 import { labelClass, primaryButton, secondaryButton, textareaClass, fieldAria, FieldNotes } from "@/components/feature/settings/Field.tsx";
 import { onRefused } from "@/components/feature/settings/form.ts";
@@ -21,7 +22,7 @@ import { formatMoney, parseMoney } from "@/shared/decimal.ts";
 export type Cancelled = z.infer<typeof billCancelResponse>;
 type Money = "give_back" | "keep";
 type Way = "cash" | "upi" | "card";
-type Errors = { reason?: string; money?: string; method?: string; phone?: string };
+type Errors = { reason?: string; money?: string; method?: string; phone?: string; cashBack?: string };
 
 const WAYS: [Way, string, string][] = [
   ["cash", "Cash", "in cash"],
@@ -30,7 +31,7 @@ const WAYS: [Way, string, string][] = [
 ];
 const CLOSE_WARNING = "The bill may already be cancelled. Close, then look at it: a cancelled bill says what was given back.";
 // Refusals the API gives after it has looked for the request's key: a saved first try would have answered with success.
-const AFTER_KEY_CHECK = ["NOT_FOUND", "VALIDATION", "ALREADY_CANCELLED", "CANCEL_CHANGED", "HAS_RETURN"];
+const AFTER_KEY_CHECK = ["NOT_FOUND", "VALIDATION", "ALREADY_CANCELLED", "CANCEL_CHANGED", "HAS_RETURN", "CASH_QUESTION"];
 const box = "rounded-xl border border-danger bg-danger-bg px-3.5 py-2.5 text-[14px] font-semibold text-ink [overflow-wrap:anywhere]";
 const card = "space-y-1.5 rounded-xl border border-line bg-surface px-3.5 py-2.5 text-[14px] text-ink [overflow-wrap:anywhere]";
 const radioRow = "flex min-h-11 cursor-pointer items-start gap-3 rounded-xl border border-line bg-panel px-3.5 py-2.5";
@@ -70,6 +71,9 @@ export function CancelDialog({
   // A bill paid in one way only starts on that way.
   const [method, setMethod] = useState<Way | null>(() => (bill.payments.length === 1 ? (WAYS.find(([w]) => w === bill.payments[0]!.method)?.[0] ?? null) : null));
   const [errors, setErrors] = useState<Errors>({});
+  // Set when the API asks what happened to the cash: a count already covered it.
+  const [asked, setAsked] = useState<{ lastCountAt: string | null } | null>(null);
+  const [cashBack, setCashBack] = useState<"now" | "wrong" | null>(null);
   // Who keeps the credit where the bill has no account; a walk-in's typed name and number are on the bill.
   const [phone, setPhone] = useState<string | null>(null);
   const [name, setName] = useState<string | null>(null);
@@ -140,6 +144,7 @@ export function CancelDialog({
   const typedPhone = phone ?? walkIn?.phone ?? "";
   const typedName = name ?? walkIn?.name ?? "";
   const way = WAYS.find(([w]) => w === method);
+  const asksCash = asked !== null && needsWay && method === "cash";
 
   const consequence = () => {
     if (preview === null) return "Cancel bill";
@@ -176,7 +181,8 @@ export function CancelDialog({
       if (failure instanceof ApiError && code === "CANCEL_CHANGED") {
         const figures = failure.details as unknown as CancelPreview;
         setPreview(figures);
-      } else if (code === "VALIDATION") setAttempt((n) => n + 1);
+      } else if (code === "CASH_QUESTION") setAsked({ lastCountAt: ((failure as ApiError).details?.lastCountAt as string | undefined) ?? null });
+      else if (code === "VALIDATION") setAttempt((n) => n + 1);
       else onRefused(failure, refresh);
       setFormError(messageOf(failure));
     } finally {
@@ -193,7 +199,9 @@ export function CancelDialog({
     if (needsWay && method === null) problems.method = "Choose how you give the money back: cash, UPI or card.";
     const number = needsPhone ? phoneInput.safeParse(typedPhone) : null;
     if (number && !number.success) problems.phone = typedPhone.trim() === "" ? "Type the phone number of the customer who keeps the credit." : number.error.issues[0]!.message;
+    if (asksCash && cashBack === null) problems.cashBack = "Say whether the cash was handed over now.";
     setErrors(problems);
+    if (problems.cashBack && Object.keys(problems).length === 1) return;
     const first = problems.reason ? "cancel-reason" : problems.money ? "money-give_back" : problems.method ? "way-cash" : problems.phone ? "cancel-phone" : null;
     if (first !== null) return document.getElementById(first)?.focus();
     const body = billCancelBody.safeParse({
@@ -201,6 +209,7 @@ export function CancelDialog({
       reason,
       money: picked,
       ...(needsWay ? { method } : {}),
+      ...(asksCash && { cashBack }),
       seenGiveBack: preview.giveBack,
       ...(must > 0n && { seenMustKeep: preview.mustKeep }),
       ...(number && { customer: { phone: number.data, name: typedName.trim() } }),
@@ -356,6 +365,20 @@ export function CancelDialog({
               </p>
             )}
             {ways}
+            {asksCash && (
+              <div>
+                <CashQuestion
+                  kind="undo"
+                  lastCountAt={asked.lastCountAt}
+                  value={cashBack}
+                  onChange={(value) => {
+                    setCashBack(value);
+                    setErrors((e) => ({ ...e, cashBack: undefined }));
+                  }}
+                />
+                <FieldNotes id="cash-back" error={errors.cashBack} />
+              </div>
+            )}
             {needsPhone && (
               <div className="space-y-3">
                 <TextBox

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useSession } from "@/components/system/SessionProvider.tsx";
 import { hasPermission } from "@/shared/permissions.ts";
+import { BankAccountsCard } from "./BankAccountsCard.tsx";
 import { BranchesCard } from "./BranchesCard.tsx";
 import { ListsCard } from "./ListsCard.tsx";
 import { LoyaltyCard } from "./LoyaltyCard.tsx";
@@ -65,6 +66,7 @@ export function Settings() {
               <ShopProfileCard />
               <ThemeCard />
               <ReturnsCard />
+              <BankAccountsCard />
             </>
           )}
           {loyaltyAllowed && <LoyaltyCard />}
