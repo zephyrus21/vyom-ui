@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { useSession } from "@/components/system/SessionProvider.tsx";
 import {
   balanceText,
+  billPointsRows,
   billTitle,
   cancelledRows,
   COMPOSITION,
@@ -15,6 +16,8 @@ import {
   paidRows,
   paymentBalance,
   percent,
+  returnedText,
+  returnRows,
   taxNames,
   timeText,
   totalRows,
@@ -23,11 +26,12 @@ import {
 } from "@/lib/receipt-text.ts";
 import type { BillDetail } from "@/shared/billing-schemas.ts";
 import { stateText } from "@/shared/gst-states.ts";
+import { BillBarcode } from "./BillBarcode.tsx";
 
 type Width = 80 | 58;
 
 // The printable width of each roll is less than the paper's.
-function Slip({ width, children }: { width: Width; children: ReactNode }) {
+export function Slip({ width, children }: { width: Width; children: ReactNode }) {
   return (
     <div
       className={`receipt mx-auto box-content bg-white py-[2mm] leading-snug tabular-nums text-black [overflow-wrap:anywhere] ${
@@ -39,13 +43,13 @@ function Slip({ width, children }: { width: Width; children: ReactNode }) {
   );
 }
 
-const Rule = () => <div className="my-1.5 border-t border-dashed border-black" />;
+export const Rule = () => <div className="my-1.5 border-t border-dashed border-black" />;
 const Mark = ({ children }: { children: ReactNode }) => (
   <div className="my-1 border-2 border-black py-0.5 text-center text-[14px] font-extrabold">{children}</div>
 );
 
 // The label wraps; the money never does, and drops to its own line when both don't fit.
-function Row({ label, value, name, strong }: { label: ReactNode; value: ReactNode; name?: string; strong?: boolean }) {
+export function Row({ label, value, name, strong }: { label: ReactNode; value: ReactNode; name?: string; strong?: boolean }) {
   return (
     <div data-row={name} className={`flex flex-wrap justify-between gap-x-2 ${strong ? "text-[14px] font-extrabold" : ""}`}>
       <span className="min-w-0">{label}</span>
@@ -94,6 +98,7 @@ export function Receipt({ bill, width, duplicate = false }: { bill: BillDetail; 
           {bill.kind === "supply" && line.hsn && <div>{`HSN ${line.hsn}`}</div>}
           <Row label={`${line.qty} ${line.unitName} × ${money(line.price, cur)}`} value={<span data-amount>{money(line.amount, cur)}</span>} />
           {line.lineDiscount !== "0.00" && <div>{`Item discount: ${money(line.lineDiscount, cur)}`}</div>}
+          {returnedText(line) && <div className="font-bold">{returnedText(line)}</div>}
         </div>
       ))}
       <Rule />
@@ -133,12 +138,25 @@ export function Receipt({ bill, width, duplicate = false }: { bill: BillDetail; 
         ])}
       </div>
       {balance && <div className="mt-1 font-extrabold">{balance}</div>}
+      {billPointsRows(bill).map((text) => (
+        <div key={text} className="mt-1">
+          {text}
+        </div>
+      ))}
+      {returnRows(bill).map((text) => (
+        <div key={text} className="mt-1 font-bold">
+          {text}
+        </div>
+      ))}
       {bill.footer && (
         <>
           <Rule />
           <div className="whitespace-pre-wrap text-center">{bill.footer}</div>
         </>
       )}
+      <Rule />
+      {/* 2 and 3 printer dots. */}
+      <BillBarcode number={bill.number} module={width === 80 ? 0.375 : 0.25} />
     </Slip>
   );
 }

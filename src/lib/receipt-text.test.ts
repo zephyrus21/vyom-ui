@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { makeBill } from "@/test/bill-detail.ts";
-import { billText, paymentText, reminderText, whatsAppUrl } from "./receipt-text.ts";
+import { makeReturn } from "@/test/return-detail.ts";
+import { billText, keptText, paymentText, reminderText, returnBalance, returnText, wentRows, whatsAppUrl } from "./receipt-text.ts";
 
 const TZ = "Asia/Kolkata";
 
@@ -61,6 +62,23 @@ describe("billText", () => {
   });
 });
 
+describe("billText after returns", () => {
+  it("says how much of a line came back and names the returns", () => {
+    const bill = makeBill({ lines: [{ price: "100", qty: "3" }], returns: [{ id: "1", number: "MN/NC2627/0001", date: "2026-12-26", value: "200.00" }] });
+    bill.lines[0]!.returned = "2";
+    const text = billText(bill, TZ);
+    expect(text).toContain("2 of 3 pc returned");
+    expect(text).toContain("Return MN/NC2627/0001, 26 Dec 2026");
+    expect(billText(makeBill(), TZ)).not.toMatch(/returned|Return /);
+  });
+
+  it("names the return an exchange is for", () => {
+    const text = billText(makeBill({ exchangeOf: { returnId: "1", number: "MN/NC2627/0001" }, payments: [{ method: "exchange", amount: "100.00" }] }), TZ);
+    expect(text).toContain("Exchange for return MN/NC2627/0001");
+    expect(text).toContain("Exchange: ₹100");
+  });
+});
+
 describe("whatsAppUrl", () => {
   it("puts 91 before a 10-digit number and works without one", () => {
     expect(whatsAppUrl("98765 43210", "a & b #1")).toBe("https://wa.me/919876543210?text=a%20%26%20b%20%231");
@@ -114,5 +132,23 @@ describe("a long bill on WhatsApp", () => {
 
   it("names the states", () => {
     expect(billText(makeBill({ kind: "gst", interstate: true, placeOfSupply: "27" }), TZ)).toContain("Place of supply: 27 Maharashtra");
+  });
+});
+
+describe("credit kept by someone who is not the bill's customer", () => {
+  const note = makeReturn({ kept: "100.00", given: "0.00", givenMethod: null, balanceAfter: "-100.00", keptBy: { name: "Meena *K*", phone: "9876543210" }, customer: { id: null, name: "Walk In", phone: "", gstin: "", address: "" } });
+
+  it("says who holds it, and leaves the buyer as the customer", () => {
+    expect(wentRows(note)).toContainEqual({ label: "Kept as credit for Meena *K* (9876543210)", value: "₹100" });
+    expect(returnBalance(note)).toBe("The shop holds ₹100 for Meena *K* (9876543210)");
+    const text = returnText(note, "Asia/Kolkata");
+    expect(text).toContain("Kept as credit for Meena \u200B*\u200BK\u200B*\u200B (9876543210): ₹100");
+    expect(text).toContain(`Customer: ${note.customer!.name}`);
+  });
+
+  it("is said with what to hand over", () => {
+    expect(keptText(note)).toBe("₹100 is kept as credit on the account of Meena *K* (9876543210).");
+    expect(keptText({ ...note, keptBy: { name: "", phone: "9876543210" } })).toBe("₹100 is kept as credit on the account of 9876543210.");
+    expect(keptText({ ...note, keptBy: null })).toBe("₹100 is kept as credit on the customer's account.");
   });
 });

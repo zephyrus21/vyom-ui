@@ -103,3 +103,12 @@ describe("stock that isn't counted, and a price asked when billing", () => {
     expect(toBody({ ...draft, countsStock: true }, { mode: "update", cost: false, version: 1 })).toMatchObject({ countsStock: true, asksPrice: false });
   });
 });
+
+describe("a product that can't be returned", () => {
+  const draft = blankDraft("22222222-2222-4222-8222-222222222222");
+  it("starts as returnable and sends the mark both ways", () => {
+    expect(draft.returnable).toBe(true);
+    expect(toBody({ ...draft, returnable: false }, { mode: "update", cost: false, version: 1 })).toMatchObject({ returnable: false });
+    expect(toBody(draft, { mode: "create", cost: false, opening: false, requestKey: "k" })).toMatchObject({ returnable: true });
+  });
+});

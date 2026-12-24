@@ -4,8 +4,10 @@ import type { z } from "zod";
 import { hsnSummary } from "@/shared/bill-math.ts";
 import type { BillDetail } from "@/shared/billing-schemas.ts";
 import type { receiptResponse } from "@/shared/customer-schemas.ts";
-import { formatMoney, parseMoney } from "@/shared/decimal.ts";
+import { formatMoney, formatSignedMoney, parseMoney, parseQty } from "@/shared/decimal.ts";
 import { stateText } from "@/shared/gst-states.ts";
+import type { ReturnDetail } from "@/shared/return-schemas.ts";
+import { OFFER_NAME } from "./loyalty.ts";
 import { moneyText } from "./money.ts";
 
 export type PaymentEntry = z.infer<typeof receiptResponse>;
@@ -13,7 +15,7 @@ export type Row = { label: string; value: string };
 export type Marks = { copy?: boolean; cancelled?: boolean };
 
 export const COMPOSITION = "Composition taxable person, not eligible to collect tax on supplies";
-export const METHOD = { cash: "Cash", upi: "UPI", card: "Card", udhaar: "Udhaar", credit: "Credit used" } as const;
+export const METHOD = { cash: "Cash", upi: "UPI", card: "Card", udhaar: "Udhaar", credit: "Credit used", exchange: "Exchange" } as const;
 
 const isZero = (amount: string) => !/[1-9]/.test(amount);
 const below = (amount: string) => amount.startsWith("-") && !isZero(amount);
@@ -33,7 +35,7 @@ export const billTitle = (kind: BillDetail["kind"]) => (kind === "gst" ? "Tax in
 /** '18.00' -> '18%', '2.50' -> '2.5%'. */
 export const percent = (rate: string) => `${rate.includes(".") ? rate.replace(/\.?0+$/, "") : rate}%`;
 
-export const taxNames = (bill: BillDetail) => (bill.interstate ? (["igst"] as const) : (["cgst", "sgst"] as const));
+export const taxNames = (bill: { interstate: boolean }) => (bill.interstate ? (["igst"] as const) : (["cgst", "sgst"] as const));
 
 /**
  * The sum a customer can follow: the first row, everything added to it, and the Total last. "Taxable value" after a
@@ -46,10 +48,16 @@ export function totalRows(bill: BillDetail): Row[] {
   const rows: Row[] = [];
   const add = (label: string, value: string) => rows.push({ label, value: money(value, cur) });
   if (!isZero(bill.discount) || (!taxAdded && !isZero(bill.roundOff))) add("Subtotal", bill.subtotal);
-  if (!isZero(bill.discount)) {
+  // The offer and the points are part of the discount, each with its own line.
+  const offer = bill.loyalty?.offer;
+  const spent = bill.loyalty && !isZero(bill.loyalty.value) ? bill.loyalty : null;
+  const other = parseMoney(bill.discount) - parseMoney(offer?.amount ?? "0") - parseMoney(spent?.value ?? "0");
+  if (other > 0n) {
     const typed = bill.billDiscount?.kind === "percent" && bill.lines.every((l) => isZero(l.lineDiscount));
-    rows.push({ label: typed ? `Discount (${percent(bill.billDiscount!.value)})` : "Discount", value: money(`-${bill.discount}`, cur) });
+    rows.push({ label: typed ? `Discount (${percent(bill.billDiscount!.value)})` : "Discount", value: money(`-${formatMoney(other)}`, cur) });
   }
+  if (offer && !isZero(offer.amount)) rows.push({ label: OFFER_NAME[offer.kind], value: money(`-${offer.amount}`, cur) });
+  if (spent) rows.push({ label: `Points used (${spent.used})`, value: money(`-${spent.value}`, cur) });
   if (taxAdded) {
     add("Taxable value", bill.taxable);
     for (const t of taxNames(bill)) add(t.toUpperCase(), bill[t]);
@@ -86,6 +94,16 @@ export function balanceText(bill: BillDetail): string | null {
     : `Balance owed after this bill: ${money(balance, bill.seller.currency)}`;
 }
 
+const signedPoints = (n: number) => (n < 0 ? `−${-n}` : String(n));
+
+// What the bill earned and the customer's points just after it. Nothing while loyalty is off (the server leaves it out),
+// on a cancelled bill, and where no point is anywhere.
+export function billPointsRows(bill: BillDetail): string[] {
+  const l = bill.loyalty;
+  if (!l || bill.cancelled || (l.earned === 0 && l.used === 0 && l.balance === 0)) return [];
+  return [...(l.earned > 0 ? [`Points earned on this bill: ${l.earned}`] : []), `Points after this bill: ${signedPoints(l.balance)}`];
+}
+
 export function cancelledRows(bill: BillDetail, timeZone: string): string[] {
   const c = bill.cancelled;
   if (!c) return [];
@@ -97,19 +115,22 @@ export function cancelledRows(bill: BillDetail, timeZone: string): string[] {
   return rows;
 }
 
+type TaxedLine = { hsn: string; gstRate: string; taxable: string; cgst: string; sgst: string; igst: string };
+
 /** One row per HSN and rate, with money as decimal text. */
-export function hsnRows(bill: BillDetail) {
-  const lines = bill.lines.map((l) => ({
+export function hsnRows(doc: { lines: TaxedLine[] }) {
+  const lines = doc.lines.map((l) => ({
     hsn: l.hsn,
     gstRate: parseMoney(l.gstRate),
-    amount: parseMoney(l.amount),
-    lineDiscount: parseMoney(l.lineDiscount),
-    billDiscount: parseMoney(l.billDiscount),
+    // The summary reads the taxable value and the taxes only.
+    amount: 0n,
+    lineDiscount: 0n,
+    billDiscount: 0n,
+    total: 0n,
     taxable: parseMoney(l.taxable),
     cgst: parseMoney(l.cgst),
     sgst: parseMoney(l.sgst),
     igst: parseMoney(l.igst),
-    total: parseMoney(l.total),
   }));
   return hsnSummary(lines).map((r) => ({
     hsn: r.hsn,
@@ -119,6 +140,108 @@ export function hsnRows(bill: BillDetail) {
     sgst: formatMoney(r.sgst),
     igst: formatMoney(r.igst),
   }));
+}
+
+// ─── What came back ─────────────────────────────────────────────────────────
+
+/** '2 of 3 pcs returned', or null when nothing of the line came back. */
+export const returnedText = (line: BillDetail["lines"][number]): string | null => (isZero(line.returned) ? null : `${line.returned} of ${line.qty} ${line.unitName} returned`);
+
+/** The returns made of a bill, and for an exchange's new bill the return it is for. */
+export const returnRows = (bill: BillDetail): string[] => [
+  ...(bill.exchangeOf ? [`Exchange for return ${bill.exchangeOf.number}`] : []),
+  ...bill.returns.map((r) => `Return ${r.number}, ${dayText(r.date)}`),
+];
+
+// ─── The return slip ────────────────────────────────────────────────────────
+
+export const returnTitle = (kind: ReturnDetail["kind"]) => (kind === "normal" ? "Return" : "Credit note");
+
+export const againstText = (note: ReturnDetail) =>
+  `Against ${note.kind === "gst" ? "invoice" : note.kind === "supply" ? "bill of supply" : "bill"} ${note.billNumber} of ${dayText(note.billDate)}`;
+
+const taxAddedTo = (note: ReturnDetail) => note.kind === "gst" && !note.pricesIncludeGst;
+
+/** What one line adds to the first row of `returnTotals`. */
+export const returnAmount = (note: ReturnDetail, line: ReturnDetail["lines"][number]) => (taxAddedTo(note) ? line.taxable : line.total);
+
+/**
+ * What stands between a line's quantity and its worth: the price only where the two multiply to the worth, so that no
+ * line reads as a wrong sum. A paisa or two on part of a line is rounding; more than that is a discount.
+ */
+export function returnPrice(note: ReturnDetail, line: ReturnDetail["lines"][number]): string {
+  // Paise times thousandths.
+  const less = parseMoney(line.price) * parseQty(line.qty) - parseMoney(returnAmount(note, line)) * 1000n;
+  return less === 0n ? `price ${money(line.price, note.seller.currency)}` : less > 2000n ? "after discount" : "";
+}
+
+/** As `totalRows`: the first row, everything added to it, and the Total (what the return is worth) last. */
+export function returnTotals(note: ReturnDetail): Row[] {
+  const cur = note.seller.currency;
+  const rows: Row[] = [];
+  const add = (label: string, value: string) => rows.push({ label, value: money(value, cur) });
+  // Part of the bill that was let go is not worth anything when it comes back.
+  const goods = parseMoney(note.goods);
+  const cut = goods - parseMoney(note.value);
+  const roundOff = !isZero(note.roundOff);
+  if (taxAddedTo(note)) {
+    add("Taxable value", note.taxable);
+    for (const t of taxNames(note)) add(t.toUpperCase(), note[t]);
+  } else if (roundOff || cut !== 0n) {
+    const before = note.roundOff.startsWith("-") ? goods + parseMoney(note.roundOff.slice(1)) : goods - parseMoney(note.roundOff);
+    add("Subtotal", formatSignedMoney(before));
+  }
+  if (roundOff) rows.push({ label: "Round off", value: `${below(note.roundOff) ? "" : "+"}${money(note.roundOff, cur)}` });
+  if (cut !== 0n) add("Let go on the bill", formatSignedMoney(-cut));
+  add("Total", note.value);
+  return rows;
+}
+
+// Who holds the credit where it is not the bill's own customer account: the number typed at the return.
+export const keeperOf = ({ keptBy }: ReturnDetail): string | null => (keptBy === null ? null : keptBy.name ? `${keptBy.name} (${keptBy.phone})` : keptBy.phone);
+
+/** What staff are told beside what to hand over. */
+export function keptText(note: ReturnDetail): string {
+  const keeper = keeperOf(note);
+  return `${money(note.kept, note.seller.currency)} is kept as credit on the ${keeper === null ? "customer's account" : `account of ${keeper}`}.`;
+}
+
+/** Where the value went, only the parts that are not zero: they add up to the Total. */
+export function wentRows(note: ReturnDetail): Row[] {
+  const parts: [string, string][] = [
+    ["Taken off what you owed on this bill", note.lowered],
+    [note.exchangeBill ? `Used for the exchange, bill ${note.exchangeBill.number}` : "Used for the exchange", note.exchanged],
+    [note.givenMethod ? `Given back (${METHOD[note.givenMethod]})` : "Given back", note.given],
+    [`Kept as credit for ${keeperOf(note) ?? "you"}`, note.kept],
+    ["Taken off what you owed on other bills", note.covered],
+    ["Not given back: written off or let go", note.lost],
+  ];
+  return parts.filter(([, value]) => !isZero(value)).map(([label, value]) => ({ label, value: money(value, note.seller.currency) }));
+}
+
+// What a return did to the points. An exchange's balance is on its new bill.
+export function returnPointsRows(note: ReturnDetail): string[] {
+  const l = note.loyalty;
+  if (!l || (l.back === 0 && l.taken === 0)) return [];
+  return [
+    ...(l.back !== 0 ? [`Points used on the bill, given back: ${l.back}`] : []),
+    ...(l.taken !== 0 ? [`Points taken back: ${l.taken}`] : []),
+    note.exchangeBill ? `Your points now are on bill ${note.exchangeBill.number}.` : `Points after this return: ${signedPoints(l.balance)}`,
+  ];
+}
+
+// Null without an account, and when nothing is owed or held and the return did not touch what was owed. An exchange's
+// slip says no balance: the same save may have put udhaar on the new bill, whose paper has it. It names that bill.
+export function returnBalance(note: ReturnDetail): string | null {
+  // `wentRows` names it already where the goods paid for part of it.
+  if (note.exchangeBill) return isZero(note.exchanged) ? `Exchanged: see bill ${note.exchangeBill.number}` : null;
+  const balance = note.balanceAfter;
+  if (balance === null || (isZero(balance) && [note.lowered, note.kept, note.covered].every(isZero))) return null;
+  // The balance is the account's that keeps the credit.
+  const keeper = keeperOf(note);
+  return below(balance)
+    ? `The shop holds ${money(balance.slice(1), note.seller.currency)} for ${keeper ?? "you"}`
+    : `Balance owed after this return${keeper === null ? "" : ` by ${keeper}`}: ${money(balance, note.seller.currency)}`;
 }
 
 export function paymentBalance(entry: PaymentEntry): string {
@@ -141,12 +264,68 @@ const LINK_TEXT_LIMIT = 3_950;
 
 // The bill as text. One too long for a link keeps its head, its totals and as many first items as fit.
 export function billText(bill: BillDetail, timeZone: string, duplicate = false): string {
+  return fitted(bill.lines.length, (shown, byHsn) => textWith(bill, timeZone, duplicate, shown, byHsn));
+}
+
+function fitted(count: number, write: (shown: number, byHsn: boolean) => string): string {
   const fits = (text: string) => encodeURIComponent(text).length <= LINK_TEXT_LIMIT;
-  let shown = bill.lines.length;
-  let text = textWith(bill, timeZone, duplicate, shown, true);
-  while (shown > 0 && !fits(text)) text = textWith(bill, timeZone, duplicate, --shown, true);
+  let shown = count;
+  let text = write(shown, true);
+  while (shown > 0 && !fits(text)) text = write(--shown, true);
   // Very many different HSN codes: their rows go too, the tax totals stay.
-  return fits(text) ? text : textWith(bill, timeZone, duplicate, 0, false);
+  return fits(text) ? text : write(0, false);
+}
+
+export function returnText(note: ReturnDetail, timeZone: string): string {
+  const { seller, customer } = note;
+  const cur = seller.currency;
+  const gst = note.kind === "gst";
+  const taxed = note.kind !== "normal";
+  return fitted(note.lines.length, (shown, byHsn) => {
+    const more = note.lines.length - shown;
+    return joined([
+      plain(seller.name),
+      !!seller.address && plain(seller.address),
+      !!seller.phone && `Phone: ${seller.phone}`,
+      taxed && !!seller.gstin && `GSTIN: ${seller.gstin}`,
+      "",
+      returnTitle(note.kind),
+      note.kind === "supply" && COMPOSITION,
+      `No. ${note.number}`,
+      `${dayText(note.date)}, ${timeText(note.at, timeZone)}`,
+      againstText(note),
+      `Served by: ${plain(note.staffName)}`,
+      !!customer?.name && `Customer: ${plain(customer.name)}`,
+      taxed && !!customer?.gstin && `Customer GSTIN: ${customer.gstin}`,
+      taxed && !!customer?.address && `Address: ${plain(customer.address)}`,
+      gst && !!note.placeOfSupply && `Place of supply: ${stateText(note.placeOfSupply)}`,
+      "",
+      ...note.lines.slice(0, shown).flatMap((l) => [
+        plain(l.name),
+        gst ? `HSN ${l.hsn} · GST ${percent(l.gstRate)}` : taxed && !!l.hsn && `HSN ${l.hsn}`,
+        `  ${[`${l.qty} ${l.unitName}`, returnPrice(note, l)].filter(Boolean).join(" · ")}: ${money(returnAmount(note, l), cur)}`,
+      ]),
+      more > 0 && `and ${more} more ${more === 1 ? "item" : "items"}`,
+      "",
+      ...returnTotals(note).map((r) => `${r.label}: ${r.value}`),
+      ...(gst
+        ? [
+            "",
+            note.pricesIncludeGst ? "GST included in the prices" : "GST summary",
+            ...(byHsn ? hsnRows(note) : []).map(
+              (r) => `HSN ${r.hsn} @ ${r.rate}: taxable ${money(r.taxable, cur)}, ${taxNames(note).map((t) => `${t.toUpperCase()} ${money(r[t], cur)}`).join(", ")}`,
+            ),
+            `Taxable value: ${money(note.taxable, cur)}`,
+            ...taxNames(note).map((t) => `${t.toUpperCase()}: ${money(note[t], cur)}`),
+          ]
+        : []),
+      "",
+      ...wentRows(note).map((r) => `${plain(r.label)}: ${r.value}`),
+      plain(returnBalance(note) ?? "") || null,
+      ...returnPointsRows(note),
+      !!note.footer && `\n${plain(note.footer)}`,
+    ]);
+  });
 }
 
 function textWith(bill: BillDetail, timeZone: string, duplicate: boolean, shown: number, byHsn: boolean): string {
@@ -177,6 +356,7 @@ function textWith(bill: BillDetail, timeZone: string, duplicate: boolean, shown:
       gst ? `HSN ${l.hsn} · GST ${percent(l.gstRate)}` : taxed && !!l.hsn && `HSN ${l.hsn}`,
       `  ${l.qty} ${l.unitName} × ${money(l.price, cur)} = ${money(l.amount, cur)}`,
       !isZero(l.lineDiscount) && `  Item discount: ${money(l.lineDiscount, cur)}`,
+      !!returnedText(l) && `  ${returnedText(l)}`,
     ]),
     more > 0 && `and ${more} more ${more === 1 ? "item" : "items"}`,
     "",
@@ -195,6 +375,8 @@ function textWith(bill: BillDetail, timeZone: string, duplicate: boolean, shown:
     "",
     ...paidRows(bill).flatMap((r) => [`${r.label}: ${r.value}`, ...r.notes.map((n) => `${n.label}: ${n.value}`)]),
     balanceText(bill),
+    ...billPointsRows(bill),
+    ...returnRows(bill),
     !!bill.footer && `\n${plain(bill.footer)}`,
   ]);
 }

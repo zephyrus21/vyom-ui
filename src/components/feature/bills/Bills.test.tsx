@@ -2,13 +2,22 @@
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import BillsPage from "@/app/(app)/bills/page.tsx";
-import { button, field, typeInto } from "@/test/dom.tsx";
+import { apiError, button, field, typeInto } from "@/test/dom.tsx";
 import { makeBill } from "@/test/bill-detail.ts";
+import { returnState } from "@/test/returns.ts";
 import { billId, found, preview, row, summary, type Summary } from "@/test/bills.ts";
 import type { Reply } from "@/test/products.tsx";
-import { B1, B2, held, makeMe, pick, renderStock, server, settle, switchBranch } from "@/test/stock.tsx";
+import { B1, B2, held, key, makeMe, pick, renderStock, scan, server, settle, switchBranch } from "@/test/stock.tsx";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }), usePathname: () => "/bills" }));
+vi.mock("@/components/feature/returns/ReturnView.tsx", () => ({
+  ReturnView: ({ returnId, onClose }: { returnId: string; onClose: () => void }) => (
+    <div role="dialog">
+      <p>{`slip ${returnId}`}</p>
+      <button onClick={onClose}>Close slip</button>
+    </div>
+  ),
+}));
 
 let view: ReturnType<typeof renderStock> | null = null;
 let sent: ReturnType<typeof server>["sent"] = [];
@@ -56,6 +65,7 @@ describe("day totals", () => {
     udhaarReversed: { cash: "25.00", upi: "0.00", card: "0.00" },
     cancelReturns: { cash: "500.00", upi: "900.00", card: "0.00" },
     creditHandedBack: { cash: "10.00", upi: "0.00", card: "0.00" },
+    returnsGiven: { cash: "0.00", upi: "150.00", card: "0.00" },
     net: { cash: "950465.50", upi: "-700.00", card: "0.00" },
   });
   const way = (name: string) => page().querySelector(`[aria-label="${name}"]`)!.textContent!;
@@ -68,6 +78,9 @@ describe("day totals", () => {
     expect(way("Cash")).toContain("Udhaar payments reversed− ₹25");
     expect(way("Cash")).toContain("Given back for cancelled bills− ₹500");
     expect(way("Cash")).toContain("Credit handed back− ₹10");
+    expect(way("UPI")).toContain("Given back for returns− ₹150");
+    // Only where something was given back; what came back in an exchange is not money and is in no figure.
+    expect(way("Cash")).not.toContain("returns");
     expect(way("Cash")).toContain("Net for the day₹9,50,465.50");
     expect(way("Cash")).toContain("The drawer should hold ₹9,50,465.50 more than at the start of the day");
     // Rows that are zero and not one of the three always shown are left out.
@@ -228,6 +241,25 @@ describe("list", () => {
     expect(searches()).toHaveLength(1);
   });
 
+  it("does not mark a row cancelled after a return", async () => {
+    let returned = false;
+    const made = { id: billId(50), number: "MN/NC2627/0001", date: "2026-12-24", value: "100.00" };
+    await show({
+      "GET /bills/:id": () => Response.json(makeBill({ id: billId(1), branchId: B1, returns: returned ? [made] : [] })),
+      [`GET /bills/${billId(1)}/return`]: Response.json(returnState({ billId: billId(1) })),
+      [`POST /bills/${billId(1)}/returns`]: () => ((returned = true), Response.json({ id: billId(50), number: made.number, given: "500.00", givenMethod: "cash", kept: "0.00", lowered: "0.00" })),
+    });
+    await click(rowButton(1));
+    await click(button(document.body, "Return items"));
+    await click(button(document.body, "One more Running shoe"));
+    act(() => document.querySelector<HTMLInputElement>("#return-give-money")!.click());
+    await click(document.querySelector<HTMLElement>('[role="dialog"] button[type="submit"]')!);
+    await click(button(document.body, "Close slip"));
+    await click(button(document.body, "Close"));
+    expect(rowButton(1).textContent).not.toContain("Cancelled");
+    expect(sent.filter((s) => s.path.startsWith("/bills/summary"))).toHaveLength(2);
+  });
+
   it("opens a bill, and the focus comes back to its row", async () => {
     await show();
     rowButton(1).focus();
@@ -244,5 +276,91 @@ describe("rights", () => {
     await show({}, makeMe({ role: "Staff", permissions: ["bill.create"] }));
     expect(text()).toContain("don't have permission");
     expect(sent).toEqual([]);
+  });
+});
+
+describe("returns", () => {
+  const given = { id: billId(50), number: "MN/NC2627/0001", kind: "normal", date: "2026-12-24", at: "2026-12-24T09:30:00.000Z", billId: billId(1), billNumber: "MN/N2627/0001", customerName: "Meena", customerPhone: "", value: "500.00", given: "500.00", staffName: "Asha" };
+  const views = (name: string) => click(button(page(), name));
+
+  it("filters bills with a return, and without", async () => {
+    await show();
+    pick(select("Returns"), "yes");
+    await settle();
+    expect(searches().at(-1)!.body).toEqual({ returned: true });
+    pick(select("Returns"), "no");
+    await settle();
+    expect(searches().at(-1)!.body).toEqual({ returned: false });
+  });
+
+  it("lists the returns with their own search and dates, and opens a slip", async () => {
+    await show({ "POST /returns/search": Response.json({ items: [given], next: null }) });
+    pick(select("Cancelled"), "yes");
+    await views("Returns");
+    for (const part of ["MN/NC2627/0001", "Bill MN/N2627/0001", "Meena", "₹500", "Asha", "24 Dec 2026"]) expect(text()).toContain(part);
+    expect(() => field(page(), "Cancelled")).toThrow();
+    act(() => typeInto(field(page(), "From") as HTMLInputElement, "2026-12-01"));
+    act(() => typeInto(field(page(), "Search by number, name or phone") as HTMLInputElement, "meena"));
+    await wait();
+    await settle();
+    expect(sent.filter((s) => s.path === "/returns/search").at(-1)!.body).toEqual({ search: "meena", from: "2026-12-01" });
+    await click([...page().querySelectorAll("button")].find((b) => b.textContent!.includes("MN/NC2627/0001"))!);
+    expect(document.querySelector('[role="dialog"]')!.textContent).toContain(`slip ${billId(50)}`);
+    await click(button(document.body, "Close slip"));
+    await views("Bills");
+    expect(rowButton(1)).toBeTruthy();
+  });
+
+  it("says when there are no returns", async () => {
+    await show({ "POST /returns/search": Response.json({ items: [], next: null }) });
+    await views("Returns");
+    expect(text()).toContain("No returns yet in this branch.");
+  });
+});
+
+describe("a receipt", () => {
+  const CODE = "MN/N26270001";
+  const found1 = { "GET /bills/by-number": Response.json({ id: billId(1) }) };
+  const box = () => field(page(), "Search by number, name or phone") as HTMLInputElement;
+  const asked = () => sent.filter((s) => s.path.startsWith("/bills/by-number"));
+  const opened = () => document.querySelector('[role="dialog"]')?.textContent ?? "";
+
+  it("opens its bill when scanned anywhere on the screen, and leaves the box empty", async () => {
+    await show(found1);
+    rowButton(1).focus();
+    scan(CODE);
+    await settle();
+    expect(asked().map((s) => s.path)).toEqual([`/bills/by-number?number=${encodeURIComponent(CODE)}`]);
+    expect(opened()).toContain("MN/N2627/0001");
+    expect(box().value).toBe("");
+  });
+
+  it("opens the bill for a number typed in the box, on Enter only", async () => {
+    await show(found1);
+    act(() => box().focus());
+    act(() => typeInto(box(), "mn/n2627/0001"));
+    await wait();
+    expect(asked()).toHaveLength(0);
+    key("Enter");
+    await settle();
+    expect(opened()).toContain("MN/N2627/0001");
+  });
+
+  it("says when no bill has that number", async () => {
+    await show({ "GET /bills/by-number": apiError(404, "NOT_FOUND", "We couldn't find a bill with that number.") });
+    scan(CODE);
+    await settle();
+    expect(document.querySelector('[role="alert"]')!.textContent).toBe(`${CODE}: We couldn't find a bill with that number.`);
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+  });
+
+  it("searches as before for anything else", async () => {
+    await show();
+    act(() => box().focus());
+    act(() => typeInto(box(), "meena"));
+    key("Enter");
+    await settle();
+    expect(asked()).toHaveLength(0);
+    expect(searches().at(-1)!.body).toEqual({ search: "meena" });
   });
 });

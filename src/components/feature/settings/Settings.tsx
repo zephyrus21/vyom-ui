@@ -5,7 +5,9 @@ import { useSession } from "@/components/system/SessionProvider.tsx";
 import { hasPermission } from "@/shared/permissions.ts";
 import { BranchesCard } from "./BranchesCard.tsx";
 import { ListsCard } from "./ListsCard.tsx";
+import { LoyaltyCard } from "./LoyaltyCard.tsx";
 import { MyAccount } from "./MyAccount.tsx";
+import { ReturnsCard } from "./ReturnsCard.tsx";
 import { ShopProfileCard } from "./ShopProfileCard.tsx";
 import { StaffList } from "./StaffList.tsx";
 import { StockSettingsCard } from "./StockSettingsCard.tsx";
@@ -13,7 +15,7 @@ import { ThemeCard } from "./ThemeCard.tsx";
 
 type TabKey = "shop" | "branches" | "products" | "staff" | "account";
 
-// Shop and Branches need store.settings, Products needs store.lists or store.settings (each card needs its own), Staff needs
+// Shop and Branches need store.settings (the Shop tab also shows with loyalty.settings, for that card alone), Products needs store.lists or store.settings (each card needs its own), Staff needs
 // staff.manage, and all of them need a branch to act on (the Owner always has one to add). My account is for everyone.
 // Staff with no branch see only My account, so there is no tab bar.
 export function Settings() {
@@ -22,15 +24,12 @@ export function Settings() {
   const storeTabs = hasBranch && hasPermission(me.user, "store.settings");
   const listsAllowed = hasPermission(me.user, "store.lists");
   const settingsAllowed = hasPermission(me.user, "store.settings");
+  const loyaltyAllowed = hasBranch && hasPermission(me.user, "loyalty.settings");
   const productsTab = hasBranch && (listsAllowed || settingsAllowed);
   const staffTab = hasBranch && hasPermission(me.user, "staff.manage");
   const tabs: { key: TabKey; label: string }[] = [
-    ...(storeTabs
-      ? [
-          { key: "shop" as const, label: "Shop" },
-          { key: "branches" as const, label: "Branches" },
-        ]
-      : []),
+    ...(storeTabs || loyaltyAllowed ? [{ key: "shop" as const, label: "Shop" }] : []),
+    ...(storeTabs ? [{ key: "branches" as const, label: "Branches" }] : []),
     ...(productsTab ? [{ key: "products" as const, label: "Products" }] : []),
     ...(staffTab ? [{ key: "staff" as const, label: "Staff" }] : []),
     { key: "account", label: "My account" },
@@ -61,8 +60,14 @@ export function Settings() {
 
       {current === "shop" && (
         <div className="grid items-start gap-5 lg:grid-cols-2">
-          <ShopProfileCard />
-          <ThemeCard />
+          {storeTabs && (
+            <>
+              <ShopProfileCard />
+              <ThemeCard />
+              <ReturnsCard />
+            </>
+          )}
+          {loyaltyAllowed && <LoyaltyCard />}
         </div>
       )}
       {current === "branches" && <BranchesCard />}

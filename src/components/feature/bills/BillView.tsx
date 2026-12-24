@@ -1,19 +1,35 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
+import type { z } from "zod";
+import { ReturnDialog } from "@/components/feature/returns/ReturnDialog.tsx";
+import { ReturnView } from "@/components/feature/returns/ReturnView.tsx";
 import { useSession } from "@/components/system/SessionProvider.tsx";
 import { secondaryButton } from "@/components/feature/settings/Field.tsx";
 import { RetryNotice } from "@/components/feature/stock/RetryNotice.tsx";
 import { Modal } from "@/components/ui/Modal.tsx";
 import { api, messageOf } from "@/lib/api.ts";
 import { useBranch } from "@/lib/branch-store.ts";
-import { dayOf, money, timeText } from "@/lib/receipt-text.ts";
+import { startExchange } from "@/lib/held-bills.ts";
+import { dayOf, dayText, keptText, money, timeText } from "@/lib/receipt-text.ts";
 import type { BillDetail, CancelPreview } from "@/shared/billing-schemas.ts";
+import { parseQty } from "@/shared/decimal.ts";
+import { ERROR_MESSAGES } from "@/shared/errors.ts";
 import { hasPermission } from "@/shared/permissions.ts";
+import type { settingsResponse } from "@/shared/product-schemas.ts";
+import type { ReturnDetail } from "@/shared/return-schemas.ts";
 import { CancelDialog, type Cancelled } from "./CancelDialog.tsx";
 import { PrintBar } from "./PrintBar.tsx";
 import { Receipt } from "./Receipt.tsx";
+
+const NO_EXCHANGE = {
+  full: "20 bills are already held, so the bill you are making can't be held. Take one back or delete one on Billing first.",
+  open: "An exchange is already open on Billing. Finish or leave it first.",
+  pending: "What was last sent from Billing got no answer. Open Billing and settle it first.",
+  failed: "The bill you are making couldn't be held on this device, so the exchange was not started.",
+} as const;
 
 const BY = { cash: "in cash", upi: "by UPI", card: "by card" } as const;
 const note = "rounded-xl border border-line bg-surface px-3.5 py-2.5 text-[14px] font-semibold text-ink [overflow-wrap:anywhere]";
@@ -28,7 +44,8 @@ function DoneNotice({ result, preview, choice }: Outcome) {
     <div data-testid="cancel-done" data-modal-initial role="status" tabIndex={-1} className="space-y-1.5 rounded-xl border border-success bg-success-bg px-3.5 py-2.5 text-[14px] font-semibold text-ink [overflow-wrap:anywhere]">
       <p className="text-[15px] font-extrabold">Bill cancelled.</p>
       {c?.returnedMethod && /[1-9]/.test(c.returnedAmount) && <p>{`Give the customer ${money(c.returnedAmount, currency)} ${BY[c.returnedMethod]}.`}</p>}
-      {choice === "keep" && /[1-9]/.test(preview.giveBack) && <p>{`${money(preview.giveBack, currency)} is kept as credit on the customer's account.`}</p>}
+      {/* Kept: all of it by choice, otherwise what an exchange had to keep. */}
+      {/[1-9]/.test(choice === "keep" ? preview.giveBack : preview.mustKeep) && <p>{`${money(choice === "keep" ? preview.giveBack : preview.mustKeep, currency)} is kept as credit on the customer's account.`}</p>}
       {result.notReturned.length > 0 && (
         <>
           <p>Stock did not go back for these. Check their count and enter it by hand if needed:</p>
@@ -44,15 +61,48 @@ function DoneNotice({ result, preview, choice }: Outcome) {
   );
 }
 
-// One bill: its slip, printing, and cancelling it from the active branch. The cancel dialog takes this dialog's place,
-// so there is never one dialog over another.
-export function BillView({ billId, onClose, onChanged }: { billId: string; onClose: () => void; onChanged?: (bill: BillDetail) => void }) {
+// What a return just did: what to hand over, after its slip was looked at.
+function ReturnedNotice({ made, currency }: { made: ReturnDetail; currency: string }) {
+  return (
+    <div data-modal-initial role="status" tabIndex={-1} className="space-y-1.5 rounded-xl border border-success bg-success-bg px-3.5 py-2.5 text-[14px] font-semibold text-ink [overflow-wrap:anywhere]">
+      <p className="text-[15px] font-extrabold">{`Return ${made.number} saved.`}</p>
+      {made.givenMethod && /[1-9]/.test(made.given) && <p>{`Give the customer ${money(made.given, currency)} ${BY[made.givenMethod]}.`}</p>}
+      {/[1-9]/.test(made.kept) && <p>{keptText(made)}</p>}
+      {/[1-9]/.test(made.lowered) && <p>{`${money(made.lowered, currency)} came off udhaar.`}</p>}
+    </div>
+  );
+}
+
+// One bill: its slip, printing, returns, and cancelling it from the active branch. The cancel and return dialogs take
+// this dialog's place, so there is never one dialog over another.
+export function BillView({
+  billId: opened,
+  onClose,
+  onChanged,
+  onExchange,
+}: {
+  billId: string;
+  onClose: () => void;
+  onChanged?: (bill: BillDetail) => void;
+  // An exchange was put on the Billing screen.
+  onExchange?: () => void;
+}) {
   const { me } = useSession();
+  const router = useRouter();
   const activeBranchId = useBranch((state) => state.activeBranchId);
   const [bill, setBill] = useState<BillDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
+  // Another bill than the one opened, reached from a return's slip.
+  const [billId, setBillId] = useState(opened);
   const [cancelling, setCancelling] = useState(false);
+  const [returning, setReturning] = useState(false);
+  const [slip, setSlip] = useState<string | null>(null);
+  const [made, setMade] = useState<ReturnDetail | null>(null);
+  // The button that opened the dialog just closed: the focus goes back to it.
+  const [from, setFrom] = useState<string | null>(null);
+  // Whether the shop takes anything back; null until it is known.
+  const [takes, setTakes] = useState<boolean | null>(null);
   const [done, setDone] = useState<Outcome | null>(null);
   const [said, setSaid] = useState<string | null>(null);
   // The bill is being read again because it may have been cancelled.
@@ -65,7 +115,7 @@ export function BillView({ billId, onClose, onChanged }: { billId: string; onClo
         if (!newest) return;
         setBill(read);
         setError(null);
-        if (tell.current && read.cancelled) onChanged?.(read);
+        if (tell.current && (read.cancelled || read.returns.length > 0)) onChanged?.(read);
         tell.current = false;
       },
       (failure: unknown) => newest && setError(messageOf(failure)),
@@ -84,6 +134,71 @@ export function BillView({ billId, onClose, onChanged }: { billId: string; onClo
     setAttempt((n) => n + 1);
   };
 
+  const left = bill !== null && bill.lines.some((l) => parseQty(l.qty) > parseQty(l.returned));
+  const returnable = bill !== null && !bill.cancelled && left && hasPermission(me.user, "bill.return");
+  useEffect(() => {
+    if (!returnable) return;
+    let newest = true;
+    api<z.infer<typeof settingsResponse>>("GET", "/shop/settings").then(
+      (s) => newest && setTakes(s.returnMoney || s.returnExchange || s.returnCredit),
+      // Not known: the form itself says what the shop takes back.
+      () => newest && setTakes(true),
+    );
+    return () => {
+      newest = false;
+    };
+  }, [returnable]);
+
+  const history = hasPermission(me.user, "bill.history");
+  const openBill = (id: string) => {
+    setSlip(null);
+    if (id === billId) return;
+    setBill(null);
+    setMade(null);
+    setDone(null);
+    setSaid(null);
+    setFrom(null);
+    setBillId(id);
+  };
+
+  if (slip !== null) {
+    return (
+      <ReturnView
+        returnId={slip}
+        onClose={() => setSlip(null)}
+        onOpenBill={history ? openBill : undefined}
+      />
+    );
+  }
+
+  if (returning && bill !== null) {
+    return (
+      <ReturnDialog
+        bill={bill}
+        onExchange={(state, back, reason, outsideRules) => {
+          const started = startExchange({ shopId: me.shop.id, branchId: bill.branchId }, { state, back, reason, outsideRules });
+          if (started !== "ok") return NO_EXCHANGE[started];
+          onExchange?.();
+          onClose();
+          router.push("/billing");
+          return null;
+        }}
+        onClose={() => {
+          setReturning(false);
+          // A lost answer may have saved it, and a refusal means the bill is not as shown.
+          readAgain();
+        }}
+        onDone={(saved) => {
+          setReturning(false);
+          setMade(saved);
+          setFrom(null);
+          setSlip(saved.id);
+          readAgain();
+        }}
+      />
+    );
+  }
+
   if (cancelling && bill !== null) {
     return (
       <CancelDialog
@@ -98,10 +213,10 @@ export function BillView({ billId, onClose, onChanged }: { billId: string; onClo
           setDone({ result, preview, choice });
           onChanged?.(result);
         }}
-        onAlready={() => {
+        onAlready={(why) => {
           setCancelling(false);
           // The bill below already says who cancelled it and why.
-          setSaid("This bill is already cancelled.");
+          setSaid(why ?? "This bill is already cancelled.");
           readAgain();
         }}
       />
@@ -109,10 +224,32 @@ export function BillView({ billId, onClose, onChanged }: { billId: string; onClo
   }
 
   const branch = me.branches.find((b) => b.id === bill?.branchId);
-  const mayCancel = bill !== null && !bill.cancelled && hasPermission(me.user, "bill.cancel");
+  const canCancel = bill !== null && !bill.cancelled && hasPermission(me.user, "bill.cancel");
+  const mayCancel = canCancel && bill.returns.length === 0;
+  const mayReturn = returnable && takes === true;
   const here = bill?.branchId === activeBranchId;
   const closed = branch !== undefined && !branch.isOpen && me.user.role !== "Owner";
   const c = bill?.cancelled;
+  const either = (cancel: string, take: string) => [mayCancel && cancel, mayReturn && take].filter(Boolean).join(" or ");
+  // Which button the focus starts on.
+  const start = from ?? (done === null && said === null && made === null ? "cancel" : null);
+  // With bill.history a return of any branch can be opened; without it one of the active branch.
+  const slipButton = (id: string, number: string) =>
+    history || (here && hasPermission(me.user, "bill.return")) ? (
+      <button
+        type="button"
+        data-modal-initial={from === id ? true : undefined}
+        onClick={() => {
+          setFrom(id);
+          setSlip(id);
+        }}
+        className="min-h-11 text-left font-bold underline [overflow-wrap:anywhere]"
+      >
+        {number}
+      </button>
+    ) : (
+      <span className="font-bold [overflow-wrap:anywhere]">{number}</span>
+    );
 
   return (
     <Modal title={bill ? `Bill ${bill.number}` : "Bill"} onClose={onClose}>
@@ -123,6 +260,7 @@ export function BillView({ billId, onClose, onChanged }: { billId: string; onClo
           </p>
         )}
         {done !== null && <DoneNotice {...done} />}
+        {made !== null && bill !== null && <ReturnedNotice made={made} currency={bill.seller.currency} />}
         {error !== null && <RetryNotice message={error} onRetry={readAgain} />}
         {bill === null && error === null && (
           <p className="flex items-center gap-2 text-[14px] text-ink-muted">
@@ -137,18 +275,58 @@ export function BillView({ billId, onClose, onChanged }: { billId: string; onClo
                 <p className="whitespace-pre-wrap font-normal">{`Reason: ${c.reason}`}</p>
               </div>
             )}
+            {bill.exchangeOf && (
+              <div className={`${note} flex flex-wrap items-center gap-x-2`}>
+                <span>Exchange for return</span>
+                {slipButton(bill.exchangeOf.returnId, bill.exchangeOf.number)}
+              </div>
+            )}
+            {bill.returns.length > 0 && (
+              <div className={note}>
+                <h3 className="font-extrabold">Returns</h3>
+                <ul>
+                  {bill.returns.map((r) => (
+                    <li key={r.id} className="flex flex-wrap items-center justify-between gap-x-3">
+                      {slipButton(r.id, r.number)}
+                      <span className="font-normal">{`${dayText(r.date)} · ${money(r.value, bill.seller.currency)}`}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
             <div className="overflow-x-auto rounded-xl border border-line bg-white">
               <Receipt bill={bill} width={80} />
             </div>
             <PrintBar bill={bill} duplicate />
-            {mayCancel && !here && <p className={note}>{`This bill is from ${branch?.name ?? bill.seller.branchName}. Switch to that branch to cancel it.`}</p>}
-            {mayCancel && here && closed && <p className={note}>This branch is closed. Ask the owner to cancel the bill, or to open the branch.</p>}
+            {canCancel && !mayCancel && said !== ERROR_MESSAGES.HAS_RETURN && <p className={note}>{ERROR_MESSAGES.HAS_RETURN}</p>}
+            {/* Where a person could look for Return items, why it is not there. */}
+            {!c && left && !hasPermission(me.user, "bill.return") && <p className={note}>{"You can't take returns. Ask someone who can."}</p>}
+            {returnable && takes === false && <p className={note}>{"This shop doesn't take goods back."}</p>}
+            {(mayCancel || mayReturn) && !here && <p className={note}>{`This bill is from ${branch?.name ?? bill.seller.branchName}. Switch to that branch to ${either("cancel it", "take a return")}.`}</p>}
+            {(mayCancel || mayReturn) && here && closed && <p className={note}>{`This branch is closed. Ask the owner to ${either("cancel the bill", "take the return")}, or to open the branch.`}</p>}
+            {mayReturn && here && !closed && (
+              <button
+                type="button"
+                data-modal-initial={start === "return" ? true : undefined}
+                onClick={() => {
+                  setSaid(null);
+                  setMade(null);
+                  setFrom("return");
+                  setReturning(true);
+                }}
+                className={`${secondaryButton} w-full`}
+              >
+                Return items
+              </button>
+            )}
             {mayCancel && here && !closed && (
               <button
                 type="button"
-                data-modal-initial={done === null && said === null ? true : undefined}
+                data-modal-initial={start === "cancel" ? true : undefined}
                 onClick={() => {
                   setSaid(null);
+                  setMade(null);
+                  setFrom("cancel");
                   setCancelling(true);
                 }}
                 className={`${secondaryButton} w-full`}

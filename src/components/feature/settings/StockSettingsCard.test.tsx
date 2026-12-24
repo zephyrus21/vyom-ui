@@ -184,3 +184,34 @@ describe("StockSettingsCard billing settings", () => {
     expect(calls.at(-1)!.body).toEqual({ ...stored, ...billing, sellWithoutStock: false, receiptFooter: "No returns" });
   });
 });
+
+describe("StockSettingsCard and the return rules", () => {
+  it("never sends them back, so it cannot undo what the Returns card saved", async () => {
+    Object.assign(settings, { returnMoney: false, returnExchange: true, returnCredit: true, returnDays: 7 });
+    const { calls } = serve();
+    await renderCard();
+    await act(async () => switchNamed("Expiry dates").click());
+    await act(async () => button(document.body, "Save stock settings").click());
+    expect(Object.keys(calls.at(-1)!.body as object).filter((key) => key.startsWith("return"))).toEqual([]);
+    expect(calls.at(-1)!.body).toMatchObject({ usesExpiry: false });
+  });
+});
+
+describe("StockSettingsCard sends only its own keys", () => {
+  it("leaves out the return rules and the loyalty keys that the same answer carries", async () => {
+    // The whole of GET /shop/settings. With only store.settings, one loyalty key in the body is a 403.
+    Object.assign(settings, {
+      sellWithoutStock: true, showTiles: true, roundBills: true, receiptFooter: "",
+      returnMoney: true, returnExchange: true, returnCredit: true, returnDays: null,
+      loyaltyEnabled: true, earnPoints: 1, earnPer: "100.00", pointsPerRupee: 10, minPoints: 100, offerPercent: "10.00", offerCap: "200.00",
+    });
+    const { calls } = serve();
+    await renderCard();
+    await act(async () => switchNamed("Expiry dates").click());
+    await act(async () => button(document.body, "Save stock settings").click());
+    expect(calls.find((c) => c.method === "PATCH")!.body).toEqual({
+      usesOptions: true, usesExpiry: false, usesPacks: false, pricesIncludeGst: true, lowStockLevel: "5", expiringSoonDays: 7,
+      sellWithoutStock: true, showTiles: true, roundBills: true, receiptFooter: "",
+    });
+  });
+});

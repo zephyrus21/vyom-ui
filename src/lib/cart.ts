@@ -2,10 +2,15 @@
 // comes from shared/bill-math.ts. Money and quantities are bigint here and decimal text where they are stored.
 import { amountProblem, variantLabel } from "@/lib/stock-form.ts";
 import { moneyText } from "@/lib/money.ts";
-import { billTotals, type BillKind, type Discount } from "@/shared/bill-math.ts";
+import { figuresOf } from "@/lib/return-form.ts";
+import { billTotals, type BillKind, type Discount, type LineOut } from "@/shared/bill-math.ts";
 import { kindsFor } from "@/shared/bill-schemas.ts";
 import { MAX_BILL_LINES, type BillBody, type BillingProduct } from "@/shared/billing-schemas.ts";
 import { formatMoney, formatQty, parseMoney, parseQty } from "@/shared/decimal.ts";
+import { pointsFor, pointsValue, returnPoints, type LoyaltySettings, type Occasion } from "@/shared/loyalty.ts";
+import { phoneInput } from "@/shared/customer-schemas.ts";
+import type { ExchangeBody, ReturnBody, ReturnState } from "@/shared/return-schemas.ts";
+import { carriedShort, settle, swapFigures } from "@/shared/returns.ts";
 import { stockText } from "@/shared/stock-rules.ts";
 
 export type CartDiscount = Discount;
@@ -13,12 +18,17 @@ export type CartDiscount = Discount;
 export type CartCustomer = { phone: string; name: string; gstin: string; placeOfSupply: string; address: string; known?: boolean } | null;
 // A bill that was sent and has no answer yet. It is kept with the bill, so that it can only be sent again as it is.
 // `stripped`: its customer was forgotten at sign-out, so it can't be sent again.
-export type Pending = { body: BillBody; at: number; userId: string; userName: string; stripped?: boolean };
+export type Pending = { body: BillBody | ExchangeBody; at: number; userId: string; userName: string; stripped?: boolean };
 // `row` is the product as last seen, holding only this line's variant.
 export type CartLine = { key: string; row: BillingProduct; variantId: string; inPieces: boolean; qty: string; discount: Discount; typedPrice: string | null };
-export type Cart = { lines: CartLine[]; discount: Discount; customer: CartCustomer; kind: BillKind | null; pending?: Pending | null };
+// Goods coming back, whose value pays towards this bill. `heldFirst`: a bill was held to make room for it.
+export type Exchange = { state: ReturnState; back: ReturnBody["lines"]; reason: string; outsideRules: boolean; heldFirst: boolean };
+// What the shop's record of `phone` said of points and offer, and the points typed to be used.
+export type CartLoyalty = { phone: string; points: number; offer: Occasion | null; use: string };
+export type Cart = { lines: CartLine[]; discount: Discount; customer: CartCustomer; kind: BillKind | null; pending?: Pending | null; exchange?: Exchange; loyalty?: CartLoyalty };
 // The shop's and branch's settings a bill is worked out with.
-export type BillSettings = { pricesIncludeGst: boolean; roundBills: boolean; sellWithoutStock: boolean; kinds: BillKind[]; stateCode: string };
+// `loyalty`: the shop's rates, only while it is on.
+export type BillSettings = { pricesIncludeGst: boolean; roundBills: boolean; sellWithoutStock: boolean; kinds: BillKind[]; stateCode: string; loyalty?: LoyaltySettings };
 export type Unit = { name: string; allowsDecimals: boolean };
 
 export const EMPTY_CART: Cart = { lines: [], discount: null, customer: null, kind: null };
@@ -84,38 +94,207 @@ export const lineFor = (c: Cart, variantId: string) => c.lines.find((l) => l.var
 const only = (row: BillingProduct, variantId: string): BillingProduct => ({ ...row, variants: row.variants.filter((v) => v.id === variantId) });
 
 // One more of this variant. The product's lines take the figures just read; the caller says what changed (refresh).
-export function addItem(c: Cart, row: BillingProduct, variantId: string): Cart {
+export function addItem(c: Cart, row: BillingProduct, variantId: string, o: { qty?: string; inPieces?: boolean } = {}): Cart {
+  const { qty = "1", inPieces = false } = o;
   const lines = c.lines.map((l) => (l.row.id === row.id && row.variants.some((v) => v.id === l.variantId) ? { ...l, row: only(row, l.variantId) } : l));
   // A product whose price is typed at billing gets a line of its own each time: each repair has its own price.
-  const same = row.asksPrice ? undefined : lineFor({ ...c, lines }, variantId);
+  const same = row.asksPrice ? undefined : lines.find((l) => l.variantId === variantId && l.inPieces === inPieces);
   if (same) return setLine({ ...c, lines }, same.key, { qty: stepQty(same.qty, 1) });
   if (lines.length >= MAX_BILL_LINES) return c;
-  const line: CartLine = { key: crypto.randomUUID(), row: only(row, variantId), variantId, inPieces: false, qty: "1", discount: null, typedPrice: null };
+  const line: CartLine = { key: crypto.randomUUID(), row: only(row, variantId), variantId, inPieces, qty, discount: null, typedPrice: null };
   return { ...c, lines: [...lines, line] };
 }
 
-export function cartTotals(c: Cart, s: BillSettings): ReturnType<typeof billTotals> {
+// The bill's customer account takes the new bill; a deleted one's name is not offered again. What the old bill says
+// about tax is taken over, so that a swap keeps it.
+export function exchangeCart(exchange: Exchange): Cart {
+  const s = exchange.state;
+  const named = s.account !== "deleted";
+  const customer = {
+    phone: named ? s.customerPhone : "",
+    name: named ? s.customerName : "",
+    gstin: s.customerGstin,
+    placeOfSupply: s.placeOfSupply,
+    address: s.customerAddress,
+    ...(s.account === "live" && s.customerName && { known: true }),
+  };
+  const empty = !customer.phone && !customer.name && !customer.gstin && !customer.placeOfSupply && !customer.address;
+  return { ...EMPTY_CART, kind: s.kind, customer: empty ? null : customer, exchange };
+}
+
+// As the server reads them: an exchange's new bill takes the old bill's where the form leaves them empty, but not for
+// another phone number, which is another person.
+const gstinOf = (c: Cart) => {
+  const old = c.exchange?.state;
+  const same = !old || old.account === "live" || !c.customer?.phone.trim() || c.customer.phone.trim() === old.customerPhone;
+  return c.customer?.gstin.trim().toUpperCase() || (same ? (old?.customerGstin ?? "") : "");
+};
+const placeOf = (c: Cart, s: BillSettings) => c.customer?.placeOfSupply || c.customer?.gstin.slice(0, 2) || c.exchange?.state.placeOfSupply || s.stateCode;
+
+// A line of the request: a line of the screen, or the part of it that is a swap for one line of the old bill.
+export type Part = { line: CartLine; i: number; qty: bigint; swapOf?: number; fixed?: LineOut };
+
+// Which parts of an exchange's bill are swaps: the same product, sold the same way at the price it has today, up to the
+// quantity that came back. They cost what was paid for what came back; the rest goes at today's price.
+export function billParts(c: Cart, s: BillSettings): Part[] {
+  const ex = c.exchange;
   const kind = billKindOf(c, s);
-  const place = c.customer?.placeOfSupply || c.customer?.gstin.slice(0, 2) || s.stateCode;
-  return billTotals(
-    c.lines.map((l) => {
-      const price = linePrice(l);
-      const qty = qtyOf(l);
-      const counted = price !== null && qty !== null;
-      return { price: counted ? price : 0n, qty: counted ? qty : 0n, gstRate: parseMoney(l.row.gstRate), discount: l.discount };
-    }),
-    { kind, pricesIncludeGst: s.pricesIncludeGst, interstate: kind === "gst" && place !== s.stateCode, discount: c.discount, roundOff: s.roundBills },
-  );
+  // A swap copies the old tax, so kind, place of supply and GSTIN must be the old bill's.
+  const same = ex !== undefined && kind === ex.state.kind && (kind !== "gst" || (placeOf(c, s) === ex.state.placeOfSupply && gstinOf(c) === ex.state.customerGstin));
+  const sold = same ? figuresOf(ex.state, []).bill.lines : [];
+  const taken = new Map<number, bigint>();
+  return c.lines.flatMap((line, i) => {
+    const price = linePrice(line);
+    let rest = price === null ? 0n : (qtyOf(line) ?? 0n);
+    const parts: Part[] = [];
+    if (same && !line.row.asksPrice) {
+      for (const b of ex.back) {
+        const n = ex.state.lines.findIndex((l) => l.lineNo === b.lineNo);
+        const old = ex.state.lines[n];
+        if (!old || rest === 0n) continue;
+        // swapPrice is null where the unit, the packs or the GST settings changed since.
+        if (old.productId !== line.row.id || old.inPieces !== line.inPieces) continue;
+        if (old.swapPrice === null || parseMoney(old.swapPrice) !== price) continue;
+        const used = taken.get(b.lineNo) ?? 0n;
+        const free = parseQty(b.qty) - used;
+        const qty = rest < free ? rest : free;
+        if (qty <= 0n) continue;
+        const from = sold[n]!;
+        const fixed = swapFigures({ ...from, back: from.back + used }, { index: n, qty: free }, qty);
+        parts.push({ line, i, qty, swapOf: b.lineNo, fixed });
+        taken.set(b.lineNo, used + qty);
+        rest -= qty;
+      }
+    }
+    if (rest > 0n || parts.length === 0) parts.push({ line, i, qty: rest });
+    return parts;
+  });
+}
+
+const FIGURES = ["amount", "lineDiscount", "billDiscount", "taxable", "cgst", "sgst", "igst", "total"] as const;
+
+// The points that can be used and the offer due on this bill, as the server works them out; null while loyalty is off and
+// for a number without an account. An exchange of an account's bill takes both from the old bill: the points as they will
+// be once the goods are back and the swapped ones have taken their share with them, and the offer that a whole return frees.
+function rewardsOf(c: Cart, s: BillSettings, parts: Part[]) {
+  if (!s.loyalty) return null;
+  const ex = c.exchange;
+  if (ex?.state.account === "live") {
+    const had = ex.state.loyalty;
+    if (!had) return null;
+    const { bill, figures } = figuresOf(ex.state, ex.back.map((b) => ({ lineNo: b.lineNo, qty: parseQty(b.qty) })));
+    const taken = new Map<number, bigint>();
+    for (const p of parts) if (p.swapOf !== undefined) taken.set(p.swapOf, (taken.get(p.swapOf) ?? 0n) + p.qty);
+    const rates = { used: had.used, earned: had.earned, earnPoints: had.earnPoints, earnPer: parseMoney(had.earnPer) };
+    const moved = (less: boolean) =>
+      returnPoints(
+        bill,
+        rates,
+        ex.back
+          .map((b) => ({ index: ex.state.lines.findIndex((l) => l.lineNo === b.lineNo), qty: parseQty(b.qty) - (less ? (taken.get(b.lineNo) ?? 0n) : 0n) }))
+          .filter((l) => l.qty > 0n),
+      );
+    const whole = moved(false);
+    const rest = moved(true);
+    const points = had.points + whole.back - whole.taken - (whole.back - rest.back) + (whole.taken - rest.taken);
+    const offer = figures.everything && taken.size === 0 ? had.offerIfAllBack : had.offer;
+    return { phone: ex.state.customerPhone, points, offer, use: c.loyalty?.use ?? "" };
+  }
+  const own = c.loyalty;
+  return own && phoneInput.safeParse(c.customer?.phone ?? "").data === own.phone ? own : null;
+}
+
+const askedOf = (use: string) => (/^\s*\d{1,9}\s*$/.test(use) ? Number(use) : 0);
+
+function work(c: Cart, s: BillSettings) {
+  const kind = billKindOf(c, s);
+  const parts = billParts(c, s);
+  const lines = parts.map((p) => ({ price: linePrice(p.line) ?? 0n, qty: p.qty, gstRate: parseMoney(p.line.row.gstRate), discount: p.fixed ? null : p.line.discount, fixed: p.fixed }));
+  const options = { kind, pricesIncludeGst: s.pricesIncludeGst, interstate: kind === "gst" && placeOf(c, s) !== s.stateCode, discount: c.discount, roundOff: s.roundBills };
+  const back = c.exchange && figuresOf(c.exchange.state, c.exchange.back.map((b) => ({ lineNo: b.lineNo, qty: parseQty(b.qty) })));
+  const swaps = lines.filter((l) => l.fixed);
+  const against = back && swaps.length > 0 ? { lines: back.figures.lines.reduce((n, l) => n + l.total, 0n), goods: back.figures.goods } : undefined;
+  const who = rewardsOf(c, s, parts);
+  const asked = who ? askedOf(who.use) : 0;
+  const rates = s.loyalty;
+  const offer = who?.offer && rates && rates.offerPercent > 0n && rates.offerCap > 0n ? { percent: rates.offerPercent, cap: rates.offerCap } : undefined;
+  // More than there are take nothing off: the form says so instead.
+  const points = who && rates && asked <= who.points ? pointsValue(asked, rates) : 0n;
+  const rewarded = { ...options, against, offer };
+  return { parts, back, swaps, options, against, who, asked, lines, rewarded, totals: billTotals(lines, { ...rewarded, points }) };
+}
+
+// The bill's figures, with one entry in `lines` for each line of the screen.
+export function cartTotals(c: Cart, s: BillSettings): ReturnType<typeof billTotals> {
+  const { parts, totals } = work(c, s);
+  if (parts.length === c.lines.length) return totals;
+  const lines = c.lines.map((_, i) => {
+    const out = { amount: 0n, lineDiscount: 0n, billDiscount: 0n, taxable: 0n, cgst: 0n, sgst: 0n, igst: 0n, total: 0n };
+    parts.forEach((p, n) => p.i === i && FIGURES.forEach((f) => (out[f] += totals.lines[n]![f])));
+    return out;
+  });
+  return { ...totals, lines };
+}
+
+/**
+ * What the bill says of points and offer, or null. `offer` and `offerAmount`: the one taken off. `used` and `pointsAmount`:
+ * the points taken off. `need`: the most points this bill can take, whatever the customer has.
+ */
+export function loyaltyFigures(c: Cart, s: BillSettings) {
+  const { who, asked, lines, rewarded, totals } = work(c, s);
+  if (!who || !s.loyalty) return null;
+  const all = billTotals(lines, { ...rewarded, points: 10n ** 15n }).points;
+  return {
+    ...who,
+    asked,
+    offer: totals.offer > 0n ? who.offer : null,
+    due: who.offer,
+    offerAmount: totals.offer,
+    used: pointsFor(totals.points, s.loyalty),
+    pointsAmount: totals.points,
+    need: pointsFor(all, s.loyalty),
+  };
+}
+
+/**
+ * Where an exchange stands. `value` came back. Of it, `lowered` comes off the old bill's udhaar and `used` pays towards
+ * the new bill; `onUdhaar` of what came off goes back on the new bill's udhaar where nothing paid covers it, so nobody
+ * owes more than before. `toPay` is what is still to be paid, `give` what is left to hand back or keep.
+ * `short` was let go or written off on what was swapped. `stale`: less can come back now than was chosen.
+ */
+export function exchangeFigures(c: Cart, s: BillSettings) {
+  const { back, swaps, options, against, totals } = work(c, s);
+  if (!c.exchange || !back) return null;
+  const { value } = back.figures;
+  const swapWorth = swaps.length > 0 ? billTotals(swaps, { ...options, discount: null, against }).total : 0n;
+  const short = carriedShort(swapWorth, value, settle(value, back.standing, 0n));
+  const due = totals.total - short;
+  const m = settle(value, back.standing, due);
+  const free = c.exchange.state.account === "live" ? m.lowered : 0n;
+  const onUdhaar = due - m.used < free ? due - m.used : free;
+  const stale = c.exchange.back.some((b) => {
+    const line = c.exchange!.state.lines.find((l) => l.lineNo === b.lineNo);
+    return !line || parseQty(b.qty) > parseQty(line.left);
+  });
+  return { ...m, value, total: totals.total, short, onUdhaar, toPay: due - m.used - onUdhaar, stale };
 }
 
 // What to say on a line that asks for more than there is. The product's earlier lines are counted first, as the server
 // counts them: pieces come from the loose ones, then from opened packs.
-export function lineWarning(l: CartLine, all: CartLine[], s: BillSettings): string | null {
+export function lineWarning(l: CartLine, all: CartLine[], s: BillSettings, exchange?: Exchange): string | null {
   if (!l.row.countsStock) return null;
   const v = variantOf(l);
   const size = l.row.packSize === null ? null : parseQty(l.row.packSize);
   let packs = parseQty(v.packs);
   let loose = parseQty(v.loose);
+  // What comes back in an exchange is in stock again before the new bill takes it.
+  for (const b of exchange?.back ?? []) {
+    const old = exchange!.state.lines.find((x) => x.lineNo === b.lineNo);
+    if (!b.sellable || !old?.counted || old.problem !== null || old.variantId !== l.variantId) continue;
+    if (old.inPieces) loose += parseQty(b.qty);
+    else packs += parseQty(b.qty);
+  }
+  const stock = { ...v, packs: formatQty(packs), loose: formatQty(loose) };
   let short = 0n;
   for (const line of all.filter((x) => x.variantId === l.variantId)) {
     const want = qtyOf(line) ?? 0n;
@@ -136,10 +315,10 @@ export function lineWarning(l: CartLine, all: CartLine[], s: BillSettings): stri
     if (line.key === l.key) break;
   }
   if (short === 0n) return null;
-  const none = parseQty(v.packs) + parseQty(v.loose) === 0n;
+  const none = parseQty(stock.packs) + parseQty(stock.loose) === 0n;
   const refused = s.sellWithoutStock ? "" : " This bill will be refused.";
   if (none && v.expiredOnly) return `The stock in Vyom has expired. Check the date.${refused}`;
-  const have = none ? "None in stock." : `Only ${stockText(v, l.row.unitName, l.row.pieceUnitName)} in stock.`;
+  const have = none ? "None in stock." : `Only ${stockText(stock, l.row.unitName, l.row.pieceUnitName)} in stock.`;
   return refused ? `${have}${refused}` : `${have} ${formatQty(short)} ${lineUnit(l)} will be sold without stock.`;
 }
 

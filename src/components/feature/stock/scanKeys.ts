@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 
 // Where a key goes in a form that takes scans, decided here and nowhere else (the search box only searches on its own
 // Enter). A scanner types a fast row of keys that ends in Enter; only `ignoreFast` has to measure their time:
@@ -18,10 +18,17 @@ export type KeyRules = {
   ignoreFast?: boolean;
   // Only the end of such a scan was read, because it paused: nothing is looked up, and this is to be said.
   onBroken?: (message: string) => void;
+  // For a form a person types into, and which takes no scan: every key reaches its field or list, and only Enter tells.
+  // A row of SCAN_KEYS or more, each as fast as a scanner's and Enter too, was a scan: what was held before the row is
+  // put back and the row goes to `onScan`. Without that Enter nothing is touched.
+  judgeAtEnter?: boolean;
 };
 
 // A scanner sends a character every few milliseconds; nobody types three in a row this fast.
 const FAST_MS = 40;
+
+// With `judgeAtEnter`: nobody types this many so fast and presses Enter as fast again.
+const SCAN_KEYS = 6;
 
 // A scanner that stops for a moment goes on well within this.
 const PAUSE_MS = 300;
@@ -29,10 +36,10 @@ const PAUSE_MS = 300;
 // Keys a person presses and a scanner never does.
 const BY_HAND = ["Backspace", "Delete", "Tab", "Escape", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"];
 
-// Puts text into a field the way typing does, so that React hears of it.
-function setValue(input: HTMLInputElement, value: string) {
-  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
-  input.dispatchEvent(new Event("input", { bubbles: true }));
+// Puts text into a field or a list the way a person does, so that React hears of it.
+function setValue(input: Box, value: string) {
+  Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), "value")!.set!.call(input, value);
+  input.dispatchEvent(new Event(input instanceof HTMLSelectElement ? "change" : "input", { bubbles: true }));
 }
 
 // A short low tone for a scan that went wrong. Where the browser has no sound, the words say it alone.
@@ -51,8 +58,9 @@ export function beep(): void {
 }
 
 // What a field held before a row of keys; `at` is the time of the row's latest key.
-type Start = { at: number; field: HTMLInputElement; before: string };
-const NO_RUN = { at: 0, field: null as HTMLInputElement | null, before: "", text: "", n: 0, prior: null as Start | null };
+type Box = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+type Start = { at: number; field: Box; before: string };
+const NO_RUN = { at: 0, field: null as Box | null, before: "", text: "", n: 0, prior: null as Start | null };
 
 export function useScanKeys(rules: KeyRules) {
   const buffer = useRef("");
@@ -79,7 +87,7 @@ export function useScanKeys(rules: KeyRules) {
     };
     const onKey = (event: KeyboardEvent) => {
       if (event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return;
-      const { held, onScan, onFieldEnter, off, ignoreFast, onBroken } = latest.current;
+      const { held, onScan, onFieldEnter, off, ignoreFast, onBroken, judgeAtEnter } = latest.current;
       if (off) return;
       const printable = event.key.length === 1;
       const stop = () => {
@@ -106,6 +114,21 @@ export function useScanKeys(rules: KeyRules) {
       }
 
       const at = document.activeElement;
+      // A list is judged this way under `ignoreFast` too: what its type-ahead takes can't be held back key by key.
+      if ((judgeAtEnter && (at instanceof HTMLInputElement || at instanceof HTMLTextAreaElement || at instanceof HTMLSelectElement)) || (ignoreFast && at instanceof HTMLSelectElement)) {
+        const now = event.timeStamp;
+        const r = run.current;
+        const quick = r.field === at && now - r.at < FAST_MS;
+        if (printable) {
+          run.current = quick ? { ...r, at: now, text: r.text + event.key, n: r.n + 1 } : { at: now, field: at, before: at.value, text: event.key, n: 1, prior: null };
+        } else if (event.key === "Enter" && quick && r.n >= SCAN_KEYS) {
+          stop();
+          endRow();
+          setValue(at, r.before);
+          onScan(r.text);
+          return;
+        }
+      }
       // Enter ends a row of keys, and so does a key only a person presses.
       if (event.key === "Enter" || BY_HAND.includes(event.key)) endRow();
       if (ignoreFast && printable && at instanceof HTMLInputElement) {
@@ -170,4 +193,22 @@ export function useScanKeys(rules: KeyRules) {
       return text;
     },
   };
+}
+
+const TYPED = 'input:not([type="radio"], [type="checkbox"]), textarea, select';
+const SCANNED = "A barcode was scanned. It was not used here.";
+
+// A form that takes no scan at all (a return, a cancel, a customer's account): a scanner's Enter is never a press of
+// Save, on whatever has the focus, and what it typed into a field is taken out again. Nothing a person types is held
+// back. Their Enter still works; in a field it goes on to what comes next.
+export function useNoScanForm(form: RefObject<HTMLFormElement | null>, busy: boolean, say: (message: string) => void) {
+  useScanKeys({
+    held: () => busy || !document.activeElement?.matches(TYPED),
+    onScan: () => say(SCANNED),
+    onFieldEnter: (field) => {
+      const stops = [...form.current!.querySelectorAll<HTMLElement>('input, textarea, select, button[type="submit"]')].filter((e) => !e.matches(":disabled"));
+      stops[stops.indexOf(field) + 1]?.focus();
+    },
+    judgeAtEnter: true,
+  });
 }

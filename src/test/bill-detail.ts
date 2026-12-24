@@ -57,6 +57,8 @@ export function makeBill(spec: BillSpec = {}): BillDetail {
         sgst: money(o.sgst),
         igst: money(o.igst),
         total: money(o.total),
+        returned: "0",
+        swap: false,
       };
     }),
     billDiscount: billDiscount ? { kind: billDiscount.kind, value: money(parseMoney(billDiscount.value)) } : null,
@@ -76,6 +78,8 @@ export function makeBill(spec: BillSpec = {}): BillDetail {
     udhaar: "0.00",
     balanceAfter: null,
     cancelled: null,
+    returns: [],
+    exchangeOf: null,
     ...rest,
   };
 }

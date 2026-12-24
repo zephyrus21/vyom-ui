@@ -5,7 +5,9 @@ import { z } from "zod";
 import { billKind, discountKind } from "@/shared/bill-schemas.ts";
 import { billingProduct, MAX_BILL_LINES, type BillBody } from "@/shared/billing-schemas.ts";
 import { formatMoney, parseMoney } from "@/shared/decimal.ts";
-import { EMPTY_CART, type Cart } from "./cart.ts";
+import { returnBody, returnState, type ExchangeBody } from "@/shared/return-schemas.ts";
+import { occasion } from "@/shared/customer-schemas.ts";
+import { EMPTY_CART, exchangeCart, type Cart, type Exchange } from "./cart.ts";
 
 export const MAX_HELD = 20;
 const PREFIX = "vyom-bill:";
@@ -35,10 +37,12 @@ const cartShape = z.object({
   discount,
   customer: z.object({ phone: z.string(), name: z.string(), gstin: z.string(), placeOfSupply: z.string(), address: z.string(), known: z.boolean().optional() }).nullable(),
   kind: billKind.nullable(),
+  loyalty: z.object({ phone: z.string(), points: z.int(), offer: occasion.nullable(), use: z.string() }).optional(),
+  exchange: z.object({ state: returnState, back: returnBody.shape.lines, reason: z.string(), outsideRules: z.boolean(), heldFirst: z.boolean() }).optional(),
   // Kept word for word: it must be sent again exactly as it was.
   pending: z
     .object({
-      body: z.custom<BillBody>((b) => typeof (b as { requestKey?: unknown } | null)?.requestKey === "string"),
+      body: z.custom<BillBody | ExchangeBody>((b) => typeof (b as { requestKey?: unknown } | null)?.requestKey === "string"),
       at: z.number(),
       userId: z.string(),
       userName: z.string(),
@@ -148,6 +152,25 @@ export function changeBill(w: Where, change: (cart: Cart) => Cart): boolean {
 }
 
 /**
+ * Puts an exchange on the screen of `where`, holding the bill in progress first. Nothing changes unless it says "ok".
+ * "open": an exchange is there already. "pending": a payment got no answer. "full": no more bills can be held.
+ */
+export function startExchange(w: Where, exchange: Omit<Exchange, "heldFirst">): "ok" | "open" | "pending" | "full" | "failed" {
+  syncBill(w);
+  const before = useBills.getState().bills[keyOf(w)]!;
+  if (before.pending) return "pending";
+  if (before.exchange) return "open";
+  const busy = before.lines.length > 0 || before.customer !== null;
+  if (busy) {
+    const held = heldBills.hold(w, before);
+    if (held !== "ok") return held;
+  }
+  // Unstored, it stays in memory and the screen says so.
+  changeBill(w, () => exchangeCart({ ...exchange, heldFirst: busy }));
+  return "ok";
+}
+
+/**
  * For a sold bill that could not be written over: the whole entry goes, so that it does not come back at a reload.
  * The held bills are written again if the storage lets them. False when it stays.
  */
@@ -171,11 +194,19 @@ export function forgetCustomers(): void {
     for (const key of Object.keys(localStorage).filter((k) => k.startsWith(PREFIX))) {
       const [shopId, branchId] = key.split(":").slice(2) as [string, string];
       const data = read({ shopId, branchId });
-      const forget = ({ pending, ...cart }: Cart): Cart => ({
-        ...cart,
-        customer: null,
-        ...(pending && { pending: pending.body.customer ? { ...pending, stripped: true, body: { ...pending.body, customer: null } } : pending }),
-      });
+      // An exchange is its starter's own: the next person does not get it. One that was sent and has no answer stays,
+      // without names, so that it is not lost sight of.
+      const forget = ({ pending, exchange, loyalty: _, ...cart }: Cart): Cart => {
+        if (exchange && !pending) return EMPTY_CART;
+        const body = pending && ("back" in pending.body ? pending.body.bill : pending.body);
+        const blank = pending && ("back" in pending.body ? { ...pending.body, back: { ...pending.body.back, reason: "" }, bill: { ...pending.body.bill, customer: null } } : { ...pending.body, customer: null });
+        return {
+          ...cart,
+          customer: null,
+          ...(exchange && { exchange: { ...exchange, reason: "", state: { ...exchange.state, customerName: "", customerPhone: "", customerGstin: "", customerAddress: "" } } }),
+          ...(pending && { pending: body!.customer ? { ...pending, stripped: true, body: blank! } : pending }),
+        };
+      };
       // What can't be read can't be cleaned, so it goes.
       if (key !== keyOf({ shopId, branchId }) || !write({ shopId, branchId }, { current: data.current && forget(data.current), held: data.held.map((h) => ({ ...h, cart: forget(h.cart) })) })) {
         localStorage.removeItem(key);

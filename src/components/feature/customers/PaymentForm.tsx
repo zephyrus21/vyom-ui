@@ -8,6 +8,7 @@ import { PaymentReceipt } from "@/components/feature/bills/Receipt.tsx";
 import { primaryButton, secondaryButton } from "@/components/feature/settings/Field.tsx";
 import { withoutKeys, type Errors } from "@/components/feature/settings/form.ts";
 import { FrozenLine, LOST } from "@/components/feature/stock/FrozenLine.tsx";
+import { useNoScanForm } from "@/components/feature/stock/scanKeys.ts";
 import { TextBox } from "@/components/feature/stock/TextBox.tsx";
 import { useSession } from "@/components/system/SessionProvider.tsx";
 import { Modal } from "@/components/ui/Modal.tsx";
@@ -48,9 +49,9 @@ export function typedAmount(text: string): { paise: bigint; problem?: never } | 
 }
 
 // Refusals the API gives only after it has looked for the request's key, so an earlier try was not saved.
-const AFTER_KEY_CHECK = ["VALIDATION", "NOT_FOUND"];
+const AFTER_KEY_CHECK = ["VALIDATION", "NOT_FOUND", "RETURN_CHANGED", "RETURN_NOT_ALLOWED"];
 const UNSURE = (label: string) => `The connection dropped, so this may or may not have been saved. Press ${label} again to make sure.`;
-const LOST_CLOSE = "Your last try may have gone through. Close and check the account before you enter it again.";
+const lostClose = (check: string) => `Your last try may have gone through. Close and check ${check} before you enter it again.`;
 
 // A dialog that changes something on the server: one press sends once.
 // With `keyed` (money), a lost or BUSY answer freezes it: Try again sends the same key and body, and closing asks first.
@@ -69,14 +70,16 @@ export function ActionDialog<T>({
   onRefused,
   say,
   gone = false,
+  check = "the account",
   children,
 }: {
   title: string;
   method?: "POST" | "PUT" | "PATCH" | "DELETE";
   path: string;
   keyed?: boolean;
-  // The button that sends. With `confirm`, the form's own button says Continue and this one sends.
-  submit: string;
+  // The button that sends. With `confirm`, the form's own button says Continue and this one sends. null: nothing can be
+  // sent, and only Cancel is left.
+  submit: string | null;
   confirm?: string;
   // What to send, without the key; null when the form has a problem (which the caller shows).
   draft: () => object | null | undefined;
@@ -89,6 +92,8 @@ export function ActionDialog<T>({
   say?: (error: ApiError) => string | undefined;
   // A delete: after a lost answer, NOT_FOUND on the repeat means an earlier try went through, so it counts as saved.
   gone?: boolean;
+  // What to look at when it is not known whether this was saved.
+  check?: string;
   children?: ReactNode;
 }) {
   const activeBranchId = useBranch((state) => state.activeBranchId);
@@ -106,15 +111,22 @@ export function ActionDialog<T>({
   const lostBefore = useRef(false);
   const questionRef = useRef<HTMLParagraphElement>(null);
   const errorRef = useRef<HTMLParagraphElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const [scanned, setScanned] = useState<string | null>(null);
+  const scannedRef = useRef<HTMLParagraphElement>(null);
+  useNoScanForm(formRef, busy, setScanned);
+  useEffect(() => {
+    if (scanned !== null) scannedRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, [scanned]);
 
   // What the dialog shows belongs to the branch it was opened in.
   useEffect(() => {
     if (activeBranchId === openedBranch) return;
     // A request that may have gone through must not be called unsaved.
     const unsure = inFlight.current || pending.current !== undefined && maybeSaved.current;
-    toast(unsure ? "Branch changed. Check the account before you enter it again." : "Branch changed. Please start again.", unsure ? "error" : "info");
+    toast(unsure ? `Branch changed. Check ${check} before you enter it again.` : "Branch changed. Please start again.", unsure ? "error" : "info");
     onClose();
-  }, [activeBranchId, openedBranch, onClose]);
+  }, [activeBranchId, openedBranch, onClose, check]);
 
   const atRisk = busy || frozen !== null;
   useEffect(() => {
@@ -139,6 +151,7 @@ export function ActionDialog<T>({
     inFlight.current = true;
     setBusy(true);
     setError(null);
+    setScanned(null);
     setAsking(null);
     try {
       onSaved(await api<T>(method, path, body));
@@ -152,7 +165,7 @@ export function ActionDialog<T>({
         setWaiting(null);
         if (lostAnswer(failure)) {
           lostBefore.current = true;
-          setError(UNSURE(submit));
+          setError(UNSURE(submit!));
         } else if (gone && lostBefore.current && failure instanceof ApiError && failure.code === "NOT_FOUND") {
           onSaved(undefined as T);
         } else {
@@ -193,6 +206,7 @@ export function ActionDialog<T>({
   return (
     <Modal title={title} onClose={requestClose} busy={busy}>
       <form
+        ref={formRef}
         noValidate
         onSubmit={(event) => {
           event.preventDefault();
@@ -216,7 +230,7 @@ export function ActionDialog<T>({
           keepOpen={() => setAsking(null)}
           retry={() => void send(pending.current)}
           closeAfterLost={onClose}
-          closeWarning={LOST_CLOSE}
+          closeWarning={lostClose(check)}
         />
         {error !== null && (
           <p ref={errorRef} role="alert" className={alertBox}>
@@ -225,7 +239,12 @@ export function ActionDialog<T>({
         )}
         {doubt && (
           <p role="alert" className={alertBox}>
-            Your first try may have been saved. Check the account before you enter it again.
+            {`Your first try may have been saved. Check ${check} before you enter it again.`}
+          </p>
+        )}
+        {scanned !== null && (
+          <p ref={scannedRef} role="alert" className={alertBox}>
+            {scanned}
           </p>
         )}
         {asking === "unsaved" && (
@@ -247,10 +266,12 @@ export function ActionDialog<T>({
           <div className="flex gap-2.5 pt-1">
             {waiting === null ? (
               <>
-                <button key="save" type="submit" aria-disabled={busy} className={primary}>
-                  {busy && <Loader2 size={16} className="animate-spin" aria-hidden />}
-                  {confirm !== undefined ? "Continue" : submit}
-                </button>
+                {submit !== null && (
+                  <button key="save" type="submit" aria-disabled={busy} className={primary}>
+                    {busy && <Loader2 size={16} className="animate-spin" aria-hidden />}
+                    {confirm !== undefined ? "Continue" : submit}
+                  </button>
+                )}
                 <button type="button" onClick={requestClose} disabled={busy} className={`${secondaryButton} flex-1`}>
                   Cancel
                 </button>

@@ -9,10 +9,11 @@ import { RetryNotice } from "@/components/feature/stock/RetryNotice.tsx";
 import { useSession } from "@/components/system/SessionProvider.tsx";
 import { api, messageOf } from "@/lib/api.ts";
 import { useBranch } from "@/lib/branch-store.ts";
-import { METHOD, dayText, money } from "@/lib/receipt-text.ts";
+import { monthDayText, pointsText } from "@/lib/loyalty.ts";
+import { METHOD, dayOf, dayText, money } from "@/lib/receipt-text.ts";
 import { toast } from "@/lib/ui-store.ts";
 import type { billSearchResponse } from "@/shared/billing-schemas.ts";
-import type { customerResponse, entriesResponse, receiptCopyResponse } from "@/shared/customer-schemas.ts";
+import type { customerPointsResponse, customerResponse, entriesResponse, receiptCopyResponse } from "@/shared/customer-schemas.ts";
 import { stateText } from "@/shared/gst-states.ts";
 import { hasPermission, type PermissionKey } from "@/shared/permissions.ts";
 import { CustomerForm, DeleteForm, LimitForm, MoneyForm, UndoForm, type MoneyAction } from "./AccountForms.tsx";
@@ -23,6 +24,8 @@ type Entries = z.infer<typeof entriesResponse>;
 type Entry = Entries["items"][number];
 type Bills = z.infer<typeof billSearchResponse>;
 type Copy = z.infer<typeof receiptCopyResponse>;
+type Points = z.infer<typeof customerPointsResponse>;
+const POINTS_TYPE: Record<Points["items"][number]["type"], string> = { earn: "Earned on a bill", use: "Used on a bill", return: "Goods returned", cancel: "Bill cancelled" };
 type Dialog = { kind: "pay" | "edit" | "delete" | "limit" } | { kind: MoneyAction } | { kind: "undo"; entry: Entry } | { kind: "copy"; entry: Copy } | { kind: "bill"; billId: string };
 
 const TYPE: Record<Entry["type"], string> = {
@@ -34,6 +37,8 @@ const TYPE: Record<Entry["type"], string> = {
   reversal: "Undone",
   credit_used: "Credit used",
   credit_kept: "Credit kept",
+  return: "Goods returned",
+  return_used: "Used for exchange",
   refund: "Money handed back",
 };
 // The entry's name inside a sentence.
@@ -147,6 +152,8 @@ export function CustomerPage({ id, onBack, onOpen }: { id: string; onBack: () =>
   }, [id, stamp]);
 
   const entries = useNewest<Entries>((before) => api("GET", `/customers/${id}/entries${before ? `?before=${before}` : ""}`), stamp);
+  // The points account, only while loyalty is on.
+  const points = useNewest<Points>(loaded?.loyalty ? (before) => api("GET", `/customers/${id}/points${before ? `?before=${before}` : ""}`) : null, stamp);
   const bills = useNewest<Bills>(can("bill.history") ? (before) => api("POST", "/bills/search", { customerId: id, ...(before && { before }) }) : null, stamp);
 
   // The page starts at its top, and takes the focus back when a dialog's opener is gone.
@@ -206,6 +213,8 @@ export function CustomerPage({ id, onBack, onOpen }: { id: string; onBack: () =>
     ["GSTIN", c.gstin],
     ["State", c.stateCode ? stateText(c.stateCode) : ""],
     ["Note", c.note],
+    ["Birthday", c.loyalty?.birthday ? monthDayText(c.loyalty.birthday) : ""],
+    ["Anniversary", c.loyalty?.anniversary ? monthDayText(c.loyalty.anniversary) : ""],
     ["Udhaar limit", c.creditLimit === null ? "No limit" : money(c.creditLimit, currency)],
     ["Spent", money(c.spend, currency)],
     ["Visits", String(c.visits)],
@@ -315,6 +324,38 @@ export function CustomerPage({ id, onBack, onOpen }: { id: string; onBack: () =>
         {entries.page?.next != null && <Older busy={entries.busy} onClick={entries.older} label="Show older entries" />}
       </section>
 
+      {c.loyalty && (
+        <section aria-labelledby="points-title" className="space-y-2">
+          <h2 id="points-title" className="text-lg font-extrabold text-ink">
+            Points
+          </h2>
+          <p className="num text-[17px] font-extrabold text-ink">{pointsText(c.loyalty.points)}</p>
+          {points.error !== null && <RetryNotice message={points.error} onRetry={points.retry} />}
+          {points.page !== null && points.page.items.length > 0 && (
+            <ul className={`${card} divide-y divide-line-soft`}>
+              {points.page.items.map((e) => (
+                <li key={e.id} className="space-y-1 py-2.5">
+                  <p className="flex flex-wrap items-baseline justify-between gap-x-3 text-[15px] font-bold text-ink">
+                    <span>{POINTS_TYPE[e.type]}</span>
+                    <span className="num">{`${e.points < 0 ? "−" : "+"}${Math.abs(e.points)}`}</span>
+                  </p>
+                  <p className="num text-[14px] font-semibold text-ink-muted">{`Then ${pointsText(e.balance)}`}</p>
+                  <p className={`text-[13px] text-ink-muted ${wrap}`}>{[dayOf(e.at, me.shop.timezone), `by ${e.actorName}`, e.branchName, e.returnNumber && `Return ${e.returnNumber}`].filter(Boolean).join(" · ")}</p>
+                  {e.billId !== null ? (
+                    <button type="button" onClick={() => setDialog({ kind: "bill", billId: e.billId! })} className={linkButton}>
+                      {e.billNumber}
+                    </button>
+                  ) : (
+                    <span className={`text-[14px] text-ink-muted ${wrap}`}>{e.billNumber}</span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+          {points.page?.next != null && <Older busy={points.busy} onClick={points.older} label="Show older points" />}
+        </section>
+      )}
+
       {can("bill.history") && (
         <section aria-labelledby="bills-title" className="space-y-2">
           <h2 id="bills-title" className="text-lg font-extrabold text-ink">
@@ -349,7 +390,7 @@ export function CustomerPage({ id, onBack, onOpen }: { id: string; onBack: () =>
         <UndoForm person={c} entry={{ ...dialog.entry, reversible: dialog.entry.reversible! }} what={WHAT[dialog.entry.type]!} onClose={close} onDone={reload} />
       )}
       {dialog?.kind === "limit" && <LimitForm person={c} limit={c.creditLimit} onClose={() => { close(); reload(); }} onDone={reload} />}
-      {dialog?.kind === "delete" && <DeleteForm person={c} onClose={() => { close(); reload(); }} onDone={reload} onDeleted={onBack} />}
+      {dialog?.kind === "delete" && <DeleteForm person={c} points={c.loyalty?.points} onClose={() => { close(); reload(); }} onDone={reload} onDeleted={onBack} />}
       {dialog?.kind === "edit" && (
         <CustomerForm
           stored={c}

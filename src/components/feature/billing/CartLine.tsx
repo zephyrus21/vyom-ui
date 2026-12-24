@@ -2,9 +2,9 @@
 
 import { useState } from "react";
 import { Minus, Plus, Trash2 } from "lucide-react";
-import { lineName, linePrice, lineUnit, priceProblem, qtyProblem, stepQty, type CartDiscount, type CartLine as Line, type Unit } from "@/lib/cart.ts";
+import { lineName, linePrice, lineUnit, priceProblem, qtyOf, qtyProblem, stepQty, type CartDiscount, type CartLine as Line, type Unit } from "@/lib/cart.ts";
 import { moneyText } from "@/lib/money.ts";
-import { formatMoney, parseMoney } from "@/shared/decimal.ts";
+import { formatMoney, formatQty, parseMoney } from "@/shared/decimal.ts";
 import { useScanGuard } from "./ScanBox.tsx";
 
 const square = "flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-line bg-panel text-ink aria-disabled:opacity-40";
@@ -21,7 +21,10 @@ export function CartLine({
   onChange,
   onRemove,
   onScan,
+  swapped = 0n,
 }: {
+  // How much of the line is a swap, in thousandths.
+  swapped?: bigint;
   line: Line;
   // What the line comes to, after its discount; null while it can't be worked out.
   amount: bigint | null;
@@ -41,15 +44,17 @@ export function CartLine({
   const priceGuard = useScanGuard(line.typedPrice ?? "", (v) => onChange({ typedPrice: v }), onScan);
   const step = (by: 1 | -1) => onChange({ qty: stepQty(line.qty, by) });
   const atOne = stepQty(line.qty, -1) === line.qty;
+  const allSwapped = swapped > 0n && swapped === qtyOf(line);
 
   return (
     <li data-line aria-label={name} className="space-y-2 py-3">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="text-[15px] font-bold text-ink [overflow-wrap:anywhere]">{name}</p>
-          {!line.row.asksPrice && price !== null && (
+          {!line.row.asksPrice && price !== null && !allSwapped && (
             <p className="num text-[13px] text-ink-muted [overflow-wrap:anywhere]">{`${moneyText(formatMoney(price), currency)} / ${lineUnit(line)}`}</p>
           )}
+          {swapped > 0n && <p className="text-[13px] font-semibold text-ink-muted">{allSwapped ? "Swapped, at what was paid" : `${formatQty(swapped)} of these swapped, at what was paid`}</p>}
         </div>
         <button type="button" aria-label={`Remove ${name}`} onClick={onRemove} className={square}>
           <Trash2 size={18} aria-hidden />
@@ -122,7 +127,7 @@ export function CartLine({
         </p>
       )}
       {warning !== null && <p className="rounded-lg bg-warn-bg px-2.5 py-1.5 text-[13px] font-semibold text-warn [overflow-wrap:anywhere]">{warning}</p>}
-      {canDiscount && <DiscountField label={`Discount on ${name}`} currency={currency} value={line.discount} onChange={(discount) => onChange({ discount })} onScan={onScan} />}
+      {canDiscount && !allSwapped && <DiscountField label={`Discount on ${name}`} currency={currency} value={line.discount} onChange={(discount) => onChange({ discount })} onScan={onScan} />}
     </li>
   );
 }

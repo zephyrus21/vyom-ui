@@ -367,6 +367,44 @@ describe("the customer", () => {
   });
 });
 
+describe("a scan with the place of supply in focus", () => {
+  // What the browser does when typed letters match an option.
+  const typeAhead = (select: HTMLSelectElement, value: string) =>
+    act(() => {
+      select.value = value;
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+  const place = async () => {
+    await open({ branches: GST });
+    await click("Take payment");
+    await click(has("Add customer") ? "Add customer" : "Add customer or udhaar");
+    const select = box("Place of supply") as unknown as HTMLSelectElement;
+    act(() => select.focus());
+    return select;
+  };
+
+  it("does not change the state, and says that something was scanned", async () => {
+    const select = await place();
+    key("2", 1000);
+    key("7");
+    typeAhead(select, "27");
+    for (const k of "00000000017") key(k);
+    key("Enter");
+    await settle();
+    expect(select.value).toBe("29");
+    expect(said()).toContain("A barcode was scanned and not added.");
+  });
+
+  it("takes a state chosen by typing its name", async () => {
+    const select = await place();
+    for (const k of "Mah") key(k, 200);
+    typeAhead(select, "27");
+    await settle();
+    expect(select.value).toBe("27");
+    expect(said()).not.toContain("barcode was scanned");
+  });
+});
+
 describe("the right to give discounts taken away", () => {
   const cashier: PermissionKey[] = ["bill.create"];
   const giver: PermissionKey[] = ["bill.create", "bill.discount"];

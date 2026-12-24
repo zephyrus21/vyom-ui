@@ -19,6 +19,7 @@ export type Fields = {
   countsStock: boolean;
   // Kept while stock is counted, but only sent when it isn't.
   asksPrice: boolean;
+  returnable: boolean;
   lowStockLevel: string;
   // "Sold in packs" is ticked. Unticked, the typed pack fields are kept but not sent.
   packsOn: boolean;
@@ -42,6 +43,7 @@ export function blankDraft(unitId: string): Draft {
     tracksExpiry: false,
     countsStock: true,
     asksPrice: false,
+    returnable: true,
     lowStockLevel: "",
     packsOn: false,
     packSize: "",
@@ -65,6 +67,7 @@ export function draftFrom(detail: Detail): Draft {
     tracksExpiry: detail.tracksExpiry,
     countsStock: detail.countsStock,
     asksPrice: detail.asksPrice,
+    returnable: detail.returnable,
     lowStockLevel: detail.lowStockLevel ?? "",
     packsOn: detail.packSize !== null,
     packSize: detail.packSize ?? "",
@@ -96,6 +99,7 @@ export function toBody(d: Draft, o: BodyOptions) {
     tracksExpiry: d.tracksExpiry,
     countsStock: d.countsStock,
     asksPrice: !d.countsStock && d.asksPrice,
+    returnable: d.returnable,
     lowStockLevel: orNull(d.lowStockLevel),
     packSize: d.packsOn ? orNull(d.packSize) : null,
     pieceUnitId: !d.packsOn || d.pieceUnitId === "" ? null : d.pieceUnitId,

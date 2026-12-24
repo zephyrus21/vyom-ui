@@ -644,3 +644,12 @@ describe("StaffModal No access", () => {
     expect(onChanged).toHaveBeenCalledWith(expect.objectContaining({ id: PERSON, permissions: [] }));
   });
 });
+
+describe("StaffModal return rights", () => {
+  it("offers both, each in plain words", async () => {
+    await open();
+    for (const part of ["Take returns and exchanges", "Take goods back or swap them, within the shop's return rules", "Return outside the rules", "Take back past the time limit, or a product that can't be returned"]) {
+      expect(dialog().textContent).toContain(part);
+    }
+  });
+});

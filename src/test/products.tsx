@@ -39,6 +39,7 @@ export function detail(o: Partial<Detail> = {}): Detail {
     tracksExpiry: false,
     countsStock: true,
     asksPrice: false,
+    returnable: true,
     lowStockLevel: null,
     packSize: null,
     pieceUnitId: null,

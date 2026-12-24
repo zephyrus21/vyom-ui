@@ -42,6 +42,7 @@ export function summary(o: Partial<Summary> = {}): Summary {
     udhaarReversed: ways(),
     cancelReturns: ways(),
     creditHandedBack: ways(),
+    returnsGiven: ways(),
     net: ways(),
     ...o,
   };
@@ -56,6 +57,8 @@ export function preview(o: Partial<CancelPreview> = {}): CancelPreview {
     reversedWriteOff: "0.00",
     overpaid: "0.00",
     giveBack: "500.00",
+    mustKeep: "0.00",
+    keepAllowed: true,
     account: "live",
     balance: "300.00",
     balanceIfGiven: "300.00",

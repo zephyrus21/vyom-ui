@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SessionProvider } from "@/components/system/SessionProvider.tsx";
+import type { BillDetail } from "@/shared/billing-schemas.ts";
+import { codeBars } from "@/lib/bill-code.ts";
 import { makeBill, type BillSpec } from "@/test/bill-detail.ts";
 import { makeMe, mount } from "@/test/dom.tsx";
 import type { ReactNode } from "react";
@@ -16,10 +18,12 @@ const render = (ui: ReactNode) => {
   mounted.push(m);
   return m.container;
 };
+// A spec, or a bill already made.
+const made = (spec: BillSpec | BillDetail) => ("number" in spec && "tagline" in spec ? (spec as BillDetail) : makeBill(spec as BillSpec));
 const layouts = [
-  ["80", (spec: BillSpec) => <Receipt bill={makeBill(spec)} width={80} />],
-  ["58", (spec: BillSpec) => <Receipt bill={makeBill(spec)} width={58} />],
-  ["A4", (spec: BillSpec) => <A4Invoice bill={makeBill(spec)} />],
+  ["80", (spec: BillSpec | BillDetail) => <Receipt bill={made(spec)} width={80} />],
+  ["58", (spec: BillSpec | BillDetail) => <Receipt bill={made(spec)} width={58} />],
+  ["A4", (spec: BillSpec | BillDetail) => <A4Invoice bill={made(spec)} />],
 ] as const;
 
 // '−₹1,23,456.50' -> -12345650
@@ -158,6 +162,61 @@ describe("marks and A4", () => {
     const box = render(<A4Invoice bill={makeBill({ kind: "gst", lines: [{ price: "1000", rate: "18" }] })} />);
     expect(box.textContent).toContain("One Thousand One Hundred Eighty Rupees Only");
     expect(box.querySelector("thead")!.textContent).toContain("MN/N2627/0001");
+  });
+});
+
+describe.each(layouts)("what came back on %s", (_, ui) => {
+  const spec: BillSpec = { lines: [{ price: "100", qty: "3" }, { price: "50" }], returns: [
+    { id: "1", number: "MN/NC2627/0001", date: "2026-12-26", value: "100.00" },
+    { id: "2", number: "MN/NC2627/0002", date: "2026-12-27", value: "100.00" },
+  ] };
+  const came = () => {
+    const bill = makeBill(spec);
+    bill.lines[0]!.returned = "2";
+    return bill;
+  };
+
+  it("says how much of a line came back, and names the returns", () => {
+    const text = render(ui(came())).textContent!;
+    for (const part of ["2 of 3 pc returned", "MN/NC2627/0001", "26 Dec 2026", "MN/NC2627/0002", "27 Dec 2026"]) expect(text).toContain(part);
+    expect(text).not.toContain("0 of 1");
+  });
+
+  it("says nothing of returns on a bill without any", () => {
+    expect(render(ui(makeBill())).textContent).not.toMatch(/[Rr]eturn|xchange/);
+  });
+
+  it("names the return an exchange's new bill is for, and Exchange as a way of payment", () => {
+    const text = render(ui(makeBill({ exchangeOf: { returnId: "1", number: "MN/NC2627/0001" }, payments: [{ method: "exchange", amount: "100.00" }] }))).textContent!;
+    expect(text).toContain("Exchange for return MN/NC2627/0001");
+    expect(text).toContain("Exchange₹100");
+  });
+});
+
+describe("the bill's barcode", () => {
+  const bill = makeBill({ number: "MN/N2627/0042" });
+  it.each([
+    ["80 mm", <Receipt key="80" bill={bill} width={80} />, 0.375],
+    ["58 mm", <Receipt key="58" bill={bill} width={58} />, 0.25],
+    ["A4", <A4Invoice key="a4" bill={bill} />, 0.33],
+  ] as const)("is drawn on %s in whole modules, with the number under it", (_, ui, module) => {
+    const svg = render(ui).querySelector("svg[data-barcode]") as SVGElement;
+    const bars = codeBars("MN/N26270042");
+    expect(svg.querySelector("path")!.getAttribute("d")).toBe(bars.path);
+    // The path is scaled itself: a viewBox would stretch it to the box, which the browser rounds to whole pixels.
+    expect(svg.getAttribute("viewBox")).toBeNull();
+    const [, across] = /^scale\(([\d.]+) [\d.]+\)$/.exec(svg.querySelector("path")!.getAttribute("transform")!)!;
+    expect((Number(across) * 25.4) / 96).toBeCloseTo(module, 9);
+    expect(parseFloat(svg.style.width)).toBeCloseTo(bars.width * module, 6);
+    expect(svg.style.width.endsWith("mm")).toBe(true);
+    expect(svg.getAttribute("shape-rendering")).toBe("crispEdges");
+    expect(svg.nextElementSibling!.textContent).toBe("MN/N2627/0042");
+  });
+
+  it("is not on a payment receipt", () => {
+    const entry = { id: "1", receiptNo: "MN/R2627/0001", date: "2026-12-24", at: "2026-12-24T09:30:00.000Z", amount: "5.00", method: "cash" as const,
+      balanceAfter: "0.00", staffName: "Asha", customer: { name: "", phone: "" }, shop: { name: "S", tagline: "", currency: "₹", receiptFooter: "" }, branch: { name: "Main", code: "MN", address: "", phone: "", gstin: "" } };
+    expect(render(<PaymentReceipt entry={entry} />).querySelector("svg[data-barcode]")).toBeNull();
   });
 });
 

@@ -8,9 +8,10 @@ import { moneyText } from "@/lib/money.ts";
 import { toast } from "@/lib/ui-store.ts";
 import { phoneInput } from "@/shared/customer-schemas.ts";
 import type { BillBody, BillDetail } from "@/shared/billing-schemas.ts";
-import { formatMoney, parseMoney } from "@/shared/decimal.ts";
+import { formatMoney, formatQty, parseMoney } from "@/shared/decimal.ts";
 import type { ErrorCode } from "@/shared/errors.ts";
-import { EMPTY_CART, billKindOf, cartTotals, linePrice, type BillSettings, type Cart, type CartDiscount } from "./cart.ts";
+import type { ExchangeAnswer, ExchangeBody, ReturnDetail } from "@/shared/return-schemas.ts";
+import { EMPTY_CART, billKindOf, billParts, cartTotals, exchangeFigures, linePrice, loyaltyFigures, type BillSettings, type Cart, type CartDiscount } from "./cart.ts";
 import { billKey, changeBill, dropStored, syncBill, useBills, type Where } from "./held-bills.ts";
 
 export { billKey };
@@ -110,26 +111,59 @@ export function billBodyOf(
   const payments: BillBody["payments"] = {};
   for (const m of METHODS) if ((pay.amounts[m] ?? 0n) > 0n) payments[m] = formatMoney(pay.amounts[m]!);
   const received = readAmount(pay.received);
+  const rewards = loyaltyFigures(cart, settings);
   return {
     requestKey: pay.requestKey,
     kind,
-    lines: cart.lines.map((l) => ({
+    // One line of the screen is two of the bill where only part of it is a swap.
+    lines: billParts(cart, settings).map(({ line: l, qty, swapOf }) => ({
       variantId: l.variantId,
       inPieces: l.inPieces,
-      qty: normalizedQty(l.qty),
-      discount: discountBody(l.discount),
+      qty: cart.exchange ? formatQty(qty) : normalizedQty(l.qty),
+      discount: swapOf === undefined ? discountBody(l.discount) : null,
       ...(l.row.asksPrice && { typedPrice: formatMoney(linePrice(l) ?? 0n) }),
       seen: { price: formatMoney(l.row.asksPrice ? 0n : (linePrice(l) ?? 0n)), gstRate: l.row.gstRate },
+      ...(swapOf !== undefined && { swapOf }),
     })),
     discount: discountBody(cart.discount),
     customer: customer && (customer.phone || customer.name || customer.gstin || customer.address) ? customer : null,
     payments,
     ...(payments.cash !== undefined && pay.received.trim() !== "" && { cashReceived: formatMoney(received.value) }),
     ...(pay.letGo !== null && { letGo: { note: pay.note.trim() } }),
+    ...(rewards && rewards.asked > 0 && { points: rewards.asked }),
     seenTotal: formatMoney(cartTotals(cart, settings).total),
-    seen: { pricesIncludeGst: settings.pricesIncludeGst, roundBills: settings.roundBills },
+    seen: { pricesIncludeGst: settings.pricesIncludeGst, roundBills: settings.roundBills, ...(settings.loyalty && { offer: rewards?.offer ?? null }) },
   };
 }
+
+// An exchange: what comes back, the new bill with what came off udhaar put back on it, and what happens to money left.
+export function exchangeBodyOf(
+  cart: Cart,
+  settings: BillSettings,
+  pay: Parameters<typeof billBodyOf>[2] & { give: "money" | "credit" | null; method: "cash" | "upi" | "card" | null },
+): ExchangeBody {
+  const f = exchangeFigures(cart, settings)!;
+  const { back, reason, outsideRules } = cart.exchange!;
+  const udhaar = (pay.amounts.udhaar ?? 0n) + f.onUdhaar;
+  const { requestKey, ...bill } = billBodyOf(cart, settings, { ...pay, amounts: { ...pay.amounts, udhaar } });
+  const give = f.give > 0n ? pay.give : null;
+  return {
+    requestKey,
+    back: { lines: back, reason, outsideRules },
+    bill,
+    rest: { give, ...(give === "money" && { method: pay.method! }) },
+    seen: { value: formatMoney(f.value), lowered: formatMoney(f.lowered), used: formatMoney(f.used), give: formatMoney(f.give), returns: cart.exchange!.state.returns.length },
+  };
+}
+
+// How much more the new items must be worth, where nothing can be handed back or kept; null when that is no matter.
+export function shortfall(cart: Cart, figures: { give: bigint } | null): bigint | null {
+  const ways = cart.exchange?.state.ways;
+  return figures && figures.give > 0n && ways && !ways.money && !ways.credit ? figures.give : null;
+}
+
+export const isExchange = (body: BillBody | ExchangeBody): body is ExchangeBody => "back" in body;
+export const billPart = (body: BillBody | ExchangeBody) => (isExchange(body) ? body.bill : body);
 
 export const phoneOf = (text: string): string | null => phoneInput.safeParse(text).data ?? null;
 
@@ -146,8 +180,8 @@ export function lastMethod(): Method {
     return "cash";
   }
 }
-function rememberMethod(body: BillBody): void {
-  const used = Object.keys(body.payments);
+function rememberMethod(body: BillBody | ExchangeBody): void {
+  const used = Object.keys(billPart(body).payments);
   if (used.length !== 1) return;
   try {
     localStorage.setItem(METHOD_KEY, used[0]!);
@@ -164,7 +198,8 @@ export const ELSEWHERE = "This bill was changed or paid in another tab. This is 
 // was left still finds its place.
 // `stays`: the sold bill is still in this device's storage.
 // `stuck`: a repeat was refused in a way that does not show whether the first try was saved.
-export type Sending = { sending?: boolean; done?: BillDetail; stays?: boolean; refused?: ApiError; unknown?: string; stuck?: boolean };
+// `returned`: the return of an exchange, saved with `done`. `held`: a bill was set aside for it, and is under Held.
+export type Sending = { sending?: boolean; done?: BillDetail; returned?: ReturnDetail; held?: boolean; stays?: boolean; refused?: ApiError; unknown?: string; stuck?: boolean };
 export const useSend = create<{ byKey: Record<string, Sending> }>(() => ({ byKey: {} }));
 export const setSend = (key: string, state: Sending | null) =>
   useSend.setState((s) => {
@@ -174,9 +209,10 @@ export const setSend = (key: string, state: Sending | null) =>
     return { byKey };
   });
 
-export const LOST_BILL = "The connection dropped, so this bill may or may not have been saved. Press Try again. It won't be made twice.";
+export const LOST_BILL = "This bill got no answer, so it may or may not have been saved. Press Try again. It won't be made twice.";
+export const LOST_EXCHANGE = "This exchange got no answer, so it may or may not have been saved. Press Try again. It won't be made twice.";
 // Refusals the server gives only after it has looked for the request's key, so they show that no earlier try was saved.
-const AFTER_KEY_CHECK: ErrorCode[] = ["PRICE_CHANGED", "HSN_MISSING", "NOT_ENOUGH_STOCK", "CREDIT_LIMIT", "NOT_ENOUGH_CREDIT", "VALIDATION", "NOT_FOUND"];
+const AFTER_KEY_CHECK: ErrorCode[] = ["PRICE_CHANGED", "HSN_MISSING", "NOT_ENOUGH_STOCK", "CREDIT_LIMIT", "NOT_ENOUGH_CREDIT", "VALIDATION", "NOT_ENOUGH_POINTS", "NOT_FOUND", "RETURN_CHANGED", "RETURN_NOT_ALLOWED"];
 
 // Sends the pending bill of `where`, which must already be kept with it. On success the bill is emptied, once. A refusal
 // that shows nothing was saved frees the bill; anything else keeps the request, to be sent again as it is.
@@ -188,21 +224,29 @@ export async function sendBill(where: Where, retry: boolean): Promise<void> {
   if (!pending || useSend.getState().byKey[key]?.sending) return;
   if (useBranch.getState().activeBranchId !== where.branchId) return;
   const same = (cart: Cart) => cart.pending?.body.requestKey === pending.body.requestKey;
+  const exchange = isExchange(pending.body) ? useBills.getState().bills[key]!.exchange : undefined;
+  // Without the bill it takes back from there is nowhere to send it.
+  if (isExchange(pending.body) && !exchange) return;
   setSend(key, { sending: true });
   try {
-    const bill = await api<BillDetail | null>("POST", "/bills", pending.body);
+    let done: { bill?: BillDetail | null; returned?: ReturnDetail };
+    if (exchange) {
+      const made = await api<ExchangeAnswer | null>("POST", `/bills/${exchange.state.billId}/exchange`, pending.body);
+      done = made?.return?.number ? { bill: made.bill, returned: made.return } : {};
+    } else done = { bill: await api<BillDetail | null>("POST", "/bills", pending.body) };
     // An answer that can't be read is a lost one.
-    if (!bill?.number) throw new Error("no bill");
+    if (!done.bill?.number) throw new Error("no bill");
     rememberMethod(pending.body);
     const stays = !changeBill(where, (c) => (same(c) ? EMPTY_CART : c)) && !dropStored(where);
-    setSend(key, { done: bill, stays });
+    setSend(key, { done: done.bill, returned: done.returned, held: exchange?.heldFirst, stays });
   } catch (failure) {
     const unknown = !(failure instanceof ApiError) || failure.code === "INTERNAL" || failure.code === "BUSY";
     if (!unknown && (!retry || (AFTER_KEY_CHECK.includes(failure.code) && failure.status !== 408))) {
       changeBill(where, (c) => (same(c) ? { ...c, pending: null } : c));
       setSend(key, { refused: failure });
     } else {
-      setSend(key, { unknown: failure instanceof ApiError && failure.code !== "INTERNAL" ? failure.message : LOST_BILL, stuck: !unknown });
+      const lost = exchange ? LOST_EXCHANGE : LOST_BILL;
+      setSend(key, { unknown: failure instanceof ApiError && failure.code !== "INTERNAL" ? failure.message : lost, stuck: !unknown });
     }
     // Nobody may be looking at this bill's screen any more.
     if (useBranch.getState().activeBranchId !== where.branchId) toast("A bill of another branch needs attention. Switch back to that branch and check it.", "error");

@@ -5,12 +5,8 @@ import { inputClass } from "@/components/feature/settings/Field.tsx";
 import { useScanKeys } from "@/components/feature/stock/scanKeys.ts";
 import { barcodeProblem } from "@/lib/stock-form.ts";
 
-// The box that is always ready. Typing searches; Enter, which a scanner sends, adds by barcode. A scan made anywhere else
-// on the screen lands here; one made into a number box on the bill leaves the box as it was. While a dialog is open the
-// scan is collected instead, so its Enter never presses a button.
-// `off` while the payment dialog reads the keys itself. `byHand`: Enter in the box itself, too slow for a fast scanner.
-export function ScanBox({ value, onChange, onScan, boxRef, off, onBroken, readingRef }: { value: string; onChange: (text: string) => void; onScan: (code: string, byHand?: boolean) => void; boxRef: RefObject<HTMLInputElement | null>; off?: boolean; onBroken: (message: string) => void; readingRef: RefObject<(() => boolean) | null> }) {
-  // Before the reader of keys, which has to know the box a scan's first character lands in.
+// What is typed or scanned with the focus outside a field goes to `boxRef`. While a dialog is open it is left alone.
+export function useTypeToBox(boxRef: RefObject<HTMLInputElement | null>) {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.ctrlKey || event.metaKey || event.altKey || event.key.length !== 1 || event.key === " ") return;
@@ -23,6 +19,15 @@ export function ScanBox({ value, onChange, onScan, boxRef, off, onBroken, readin
     document.addEventListener("keydown", onKey, true);
     return () => document.removeEventListener("keydown", onKey, true);
   }, [boxRef]);
+}
+
+// The box that is always ready. Typing searches; Enter, which a scanner sends, adds by barcode. A scan made anywhere else
+// on the screen lands here; one made into a number box on the bill leaves the box as it was. While a dialog is open the
+// scan is collected instead, so its Enter never presses a button.
+// `off` while the payment dialog reads the keys itself. `byHand`: Enter in the box itself, too slow for a fast scanner.
+export function ScanBox({ value, onChange, onScan, boxRef, off, onBroken, readingRef }: { value: string; onChange: (text: string) => void; onScan: (code: string, byHand?: boolean) => void; boxRef: RefObject<HTMLInputElement | null>; off?: boolean; onBroken: (message: string) => void; readingRef: RefObject<(() => boolean) | null> }) {
+  // Before the reader of keys, which has to know the box a scan's first character lands in.
+  useTypeToBox(boxRef);
 
   // A number box got back what it held: selected again, so that what is typed next replaces it.
   const reselect = () => {

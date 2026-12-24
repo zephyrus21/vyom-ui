@@ -14,6 +14,7 @@ type SwitchKey = "usesOptions" | "usesExpiry" | "usesPacks" | "pricesIncludeGst"
 // The form holds text for the numbers, so each field can be empty or half typed until it is saved.
 type Values = Omit<Settings, "lowStockLevel" | "expiringSoonDays"> & { lowStockLevel: string; expiringSoonDays: string };
 
+const OWN_KEYS = ["usesOptions", "usesExpiry", "usesPacks", "pricesIncludeGst", "lowStockLevel", "expiringSoonDays", "sellWithoutStock", "showTiles", "roundBills", "receiptFooter"] as const;
 const LEVEL_HINT = "For products without their own level. For example, 5 or 2.5.";
 const DAYS_HINT = "How early to warn about stock that is about to expire, from 0 to 365 days.";
 const FEATURE_HINT = "Turn off to hide this on the product form. Products that already use it keep it.";
@@ -84,7 +85,9 @@ function SettingsForm({ stored, onSaved }: { stored: Settings; onSaved: (next: S
     if (saving) return;
     // Not a whole number: -1 fails the schema's 0-to-365 rule with its own message.
     const days = /^\d{1,3}$/.test(values.expiringSoonDays.trim()) ? Number(values.expiringSoonDays) : -1;
-    const parsed = settingsBody.safeParse({ ...values, lowStockLevel: values.lowStockLevel.trim(), expiringSoonDays: days });
+    // Only this card's own keys: another card's could undo a newer save there, and a loyalty one needs its own right.
+    const own = Object.fromEntries(OWN_KEYS.map((key) => [key, values[key]]));
+    const parsed = settingsBody.safeParse({ ...own, lowStockLevel: values.lowStockLevel.trim(), expiringSoonDays: days });
     if (!parsed.success) {
       setErrors(fieldErrors(parsed.error));
       return;

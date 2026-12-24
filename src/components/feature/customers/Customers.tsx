@@ -2,13 +2,16 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Plus } from "lucide-react";
+import { MessageCircle, Plus } from "lucide-react";
 import type { z } from "zod";
 import { inputClass, labelClass, primaryButton, secondaryButton } from "@/components/feature/settings/Field.tsx";
 import { selectClass } from "@/components/feature/stock/TextBox.tsx";
 import { useSession } from "@/components/system/SessionProvider.tsx";
 import { api } from "@/lib/api.ts";
-import { dayText, money } from "@/lib/receipt-text.ts";
+import { MONTHS, greetingText, pointsText, useLoyalty } from "@/lib/loyalty.ts";
+import { dayText, money, whatsAppUrl } from "@/lib/receipt-text.ts";
+import { occasionDays, type LoyaltySettings, type Occasion } from "@/shared/loyalty.ts";
+import { todayIn } from "@/shared/stock-rules.ts";
 import type { customerSearchResponse } from "@/shared/customer-schemas.ts";
 import { hasPermission } from "@/shared/permissions.ts";
 import { CustomerForm } from "./AccountForms.tsx";
@@ -19,7 +22,7 @@ import { nameOf, owesText, paiseOf } from "./PaymentForm.tsx";
 
 type Page = z.infer<typeof customerSearchResponse>;
 type Sort = "name" | "spend" | "visits" | "lastVisit";
-type Show = "all" | "owing" | "30" | "60" | "90";
+type Show = "all" | "owing" | "30" | "60" | "90" | "today" | "week";
 const SEARCH_WAIT_MS = 250;
 const wrap = "[overflow-wrap:anywhere]";
 
@@ -120,7 +123,20 @@ export function Customers() {
   );
 }
 
+// The birthday or anniversary that comes first from today, a birthday before an anniversary of the same day.
+// The occasion whose offer is due today goes before either.
+function nextOccasion(dates: { birthday: string | null; anniversary: string | null; offer: Occasion | null }, today: string) {
+  for (const day of occasionDays(today, 7)) {
+    const occasion: Occasion | null = dates.offer ?? (dates.birthday === day ? "birthday" : dates.anniversary === day ? "anniversary" : null);
+    if (occasion) return { occasion, today: occasionDays(today, 1).includes(day), day: `${Number(day.slice(3))} ${MONTHS[Number(day.slice(0, 2)) - 1]!.slice(0, 3)}` };
+  }
+  return null;
+}
+
 function Directory({ stamp, onOpen }: { stamp: number; onOpen: (id: string) => void }) {
+  // A row says `loyalty` only while the shop's is on: then, and only then, the rates are read and the occasions offered.
+  const [rewarding, setRewarding] = useState(false);
+  const rates = useLoyalty(rewarding);
   const { me } = useSession();
   const currency = me.shop.currency;
   const [typed, setTyped] = useState("");
@@ -131,7 +147,8 @@ function Directory({ stamp, onOpen }: { stamp: number; onOpen: (id: string) => v
     const timer = setTimeout(() => setSearch(typed.trim()), SEARCH_WAIT_MS);
     return () => clearTimeout(timer);
   }, [typed]);
-  const body = { ...(search && { search }), sort, ...(show === "owing" ? { owing: true } : show !== "all" && { lapsed: Number(show) }) };
+  const occasions = show === "today" || show === "week";
+  const body = { ...(search && { search }), sort, ...(show === "owing" ? { owing: true } : occasions ? { occasion: show } : show !== "all" && { lapsed: Number(show) }) };
 
   return (
     <div className="min-w-0 space-y-3">
@@ -153,7 +170,8 @@ function Directory({ stamp, onOpen }: { stamp: number; onOpen: (id: string) => v
             <option value="lastVisit">Last visit</option>
           </select>
         </div>
-        <div className="min-w-0 sm:w-52">
+        {/* The occasions have long names: a row of its own on a phone. */}
+        <div className={`${rates ? "col-span-2 " : ""}min-w-0 sm:w-72`}>
           <label htmlFor="customer-show" className={labelClass}>
             Show
           </label>
@@ -163,26 +181,53 @@ function Directory({ stamp, onOpen }: { stamp: number; onOpen: (id: string) => v
             <option value="30">Not seen for 30 days</option>
             <option value="60">Not seen for 60 days</option>
             <option value="90">Not seen for 90 days</option>
+            {rates && (
+              <>
+                <option value="today">Birthday or anniversary today</option>
+                <option value="week">Birthday or anniversary, next 7 days</option>
+              </>
+            )}
           </select>
         </div>
       </div>
       <PagedList<Page["items"][number], Page>
         query={JSON.stringify(body)}
         stamp={stamp}
-        load={(offset) => api("POST", "/customers/search", { ...body, offset })}
+        load={async (offset) => {
+          const page = await api<Page>("POST", "/customers/search", { ...body, offset });
+          if (page.items.some((c) => c.loyalty)) setRewarding(true);
+          return page;
+        }}
         noun={["customer", "customers"]}
         empty={search || show !== "all" ? "No customers match" : "No customers yet"}
-        row={(c) => (
-          <button type="button" id={`c-${c.id}`} onClick={() => onOpen(c.id)} className="block min-h-11 w-full py-3 text-left">
-            <span className="flex flex-wrap items-baseline justify-between gap-x-3">
-              <span className={`min-w-0 text-[15px] font-extrabold text-ink ${wrap}`}>{nameOf(c)}</span>
-              {paiseOf(c.balance) !== 0n && <span className={`num text-[15px] font-bold text-ink ${wrap}`}>{owesText(paiseOf(c.balance), currency)}</span>}
-            </span>
-            <span className={`block text-[13px] text-ink-muted ${wrap}`}>
-              {[c.name && c.phone, `Spent ${money(c.spend, currency)}`, c.visits === 1 ? "1 visit" : `${c.visits} visits`, c.lastVisit && `Last ${dayText(c.lastVisit)}`].filter(Boolean).join(" · ")}
-            </span>
-          </button>
-        )}
+        row={(c) => {
+          const next = occasions && rates && c.loyalty ? nextOccasion(c.loyalty, todayIn(me.shop.timezone)) : null;
+          const line = (
+            <button type="button" id={`c-${c.id}`} onClick={() => onOpen(c.id)} className="block min-h-11 w-full py-3 text-left">
+              <span className="flex flex-wrap items-baseline justify-between gap-x-3">
+                <span className={`min-w-0 text-[15px] font-extrabold text-ink ${wrap}`}>{nameOf(c)}</span>
+                {paiseOf(c.balance) !== 0n && <span className={`num text-[15px] font-bold text-ink ${wrap}`}>{owesText(paiseOf(c.balance), currency)}</span>}
+              </span>
+              <span className={`block text-[13px] text-ink-muted ${wrap}`}>
+                {[c.name && c.phone, `Spent ${money(c.spend, currency)}`, c.visits === 1 ? "1 visit" : `${c.visits} visits`, c.lastVisit && `Last ${dayText(c.lastVisit)}`].filter(Boolean).join(" · ")}
+              </span>
+            </button>
+          );
+          if (!next || !rates || !c.loyalty) return line;
+          const greeting = greetingText({ name: c.name, shop: me.shop.name, currency, ...next, points: c.loyalty.points, offer: c.loyalty.offer !== null, rates });
+          return (
+            <>
+              {line}
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-3">
+                <p className={`text-[14px] font-bold text-ink ${wrap}`}>{`${next.occasion === "birthday" ? "Birthday" : "Anniversary"} ${next.today ? "today" : `on ${next.day}`} · ${pointsText(c.loyalty.points)}`}</p>
+                <a href={whatsAppUrl(c.phone, greeting)} target="_blank" rel="noopener noreferrer" className={secondaryButton}>
+                  <MessageCircle size={18} aria-hidden />
+                  WhatsApp greeting
+                </a>
+              </div>
+            </>
+          );
+        }}
       />
     </div>
   );

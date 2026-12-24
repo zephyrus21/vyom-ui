@@ -5,7 +5,7 @@
 import type { ReactNode } from "react";
 import { useSession } from "@/components/system/SessionProvider.tsx";
 import {
-  balanceText,
+  balanceText, billPointsRows,
   billTitle,
   cancelledRows,
   COMPOSITION,
@@ -14,6 +14,8 @@ import {
   money,
   paidRows,
   percent,
+  returnedText,
+  returnRows,
   taxNames,
   timeText,
   totalRows,
@@ -22,11 +24,12 @@ import { amountInWords } from "@/shared/bill-math.ts";
 import type { BillDetail } from "@/shared/billing-schemas.ts";
 import { parseMoney } from "@/shared/decimal.ts";
 import { stateText } from "@/shared/gst-states.ts";
+import { BillBarcode } from "./BillBarcode.tsx";
 
-const CELL = "border border-black px-1 py-0.5 align-top";
-const NUM = `${CELL} whitespace-nowrap text-right`;
+export const CELL = "border border-black px-1 py-0.5 align-top";
+export const NUM = `${CELL} whitespace-nowrap text-right`;
 
-function Row({ label, value, name, strong }: { label: string; value: string; name?: string; strong?: boolean }) {
+export function Row({ label, value, name, strong }: { label: string; value: string; name?: string; strong?: boolean }) {
   return (
     <div data-row={name} className={`flex justify-between gap-4 ${strong ? "border-t border-black text-[11pt] font-extrabold" : ""}`}>
       <span>{label}</span>
@@ -75,7 +78,10 @@ export function A4Invoice({ bill, duplicate = false }: { bill: BillDetail; dupli
     return (
       <tr key={i} className="break-inside-avoid">
         <td className={NUM}>{i + 1}</td>
-        <td className={`${CELL} w-full [overflow-wrap:anywhere]`}>{line.name}</td>
+        <td className={`${CELL} w-full [overflow-wrap:anywhere]`}>
+          {line.name}
+          {returnedText(line) && <div className="font-bold">{returnedText(line)}</div>}
+        </td>
         {coded && <td className={CELL}>{line.hsn}</td>}
         {/* A short unit stays beside its quantity; a long one may drop below it. */}
         <td className={line.unitName.length <= 8 ? NUM : `${CELL} text-right`}>{`${line.qty} ${line.unitName}`}</td>
@@ -128,6 +134,14 @@ export function A4Invoice({ bill, duplicate = false }: { bill: BillDetail; dupli
               </div>
             )}
             {balance && <div className="font-extrabold">{balance}</div>}
+            {billPointsRows(bill).map((text) => (
+              <div key={text}>{text}</div>
+            ))}
+            {returnRows(bill).map((text) => (
+              <div key={text} className="font-bold">
+                {text}
+              </div>
+            ))}
           </div>
           <div data-block="totals" className="min-w-[60mm] shrink-0">
             {totals.map((row, i) => (
@@ -214,6 +228,9 @@ export function A4Invoice({ bill, duplicate = false }: { bill: BillDetail; dupli
           <div>{`${dayText(bill.date)}, ${timeText(bill.at, timezone)}`}</div>
           {gst && bill.placeOfSupply && <div>{`Place of supply: ${stateText(bill.placeOfSupply)}`}</div>}
           <div>{`Served by: ${bill.staffName}`}</div>
+          <div className="mt-1">
+            <BillBarcode number={bill.number} module={0.33} />
+          </div>
         </div>
       </div>
       {customer && (

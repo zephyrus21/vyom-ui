@@ -7,17 +7,21 @@ import { useSession } from "@/components/system/SessionProvider.tsx";
 import { labelClass, primaryButton, secondaryButton, textareaClass, fieldAria, FieldNotes } from "@/components/feature/settings/Field.tsx";
 import { onRefused } from "@/components/feature/settings/form.ts";
 import { FrozenLine, LOST } from "@/components/feature/stock/FrozenLine.tsx";
+import { TextBox } from "@/components/feature/stock/TextBox.tsx";
 import { RetryNotice } from "@/components/feature/stock/RetryNotice.tsx";
+import { useNoScanForm } from "@/components/feature/stock/scanKeys.ts";
 import { Modal } from "@/components/ui/Modal.tsx";
 import { ApiError, api, messageOf, sessionHasEnded } from "@/lib/api.ts";
 import { money } from "@/lib/receipt-text.ts";
 import { lostAnswer } from "@/lib/stock-form.ts";
 import { billCancelBody, type BillCancelBody, type BillDetail, type billCancelResponse, type CancelPreview } from "@/shared/billing-schemas.ts";
+import { phoneInput } from "@/shared/customer-schemas.ts";
+import { formatMoney, parseMoney } from "@/shared/decimal.ts";
 
 export type Cancelled = z.infer<typeof billCancelResponse>;
 type Money = "give_back" | "keep";
 type Way = "cash" | "upi" | "card";
-type Errors = { reason?: string; money?: string; method?: string };
+type Errors = { reason?: string; money?: string; method?: string; phone?: string };
 
 const WAYS: [Way, string, string][] = [
   ["cash", "Cash", "in cash"],
@@ -26,7 +30,7 @@ const WAYS: [Way, string, string][] = [
 ];
 const CLOSE_WARNING = "The bill may already be cancelled. Close, then look at it: a cancelled bill says what was given back.";
 // Refusals the API gives after it has looked for the request's key: a saved first try would have answered with success.
-const AFTER_KEY_CHECK = ["NOT_FOUND", "VALIDATION", "ALREADY_CANCELLED", "CANCEL_CHANGED"];
+const AFTER_KEY_CHECK = ["NOT_FOUND", "VALIDATION", "ALREADY_CANCELLED", "CANCEL_CHANGED", "HAS_RETURN"];
 const box = "rounded-xl border border-danger bg-danger-bg px-3.5 py-2.5 text-[14px] font-semibold text-ink [overflow-wrap:anywhere]";
 const card = "space-y-1.5 rounded-xl border border-line bg-surface px-3.5 py-2.5 text-[14px] text-ink [overflow-wrap:anywhere]";
 const radioRow = "flex min-h-11 cursor-pointer items-start gap-3 rounded-xl border border-line bg-panel px-3.5 py-2.5";
@@ -53,7 +57,8 @@ export function CancelDialog({
   // `maybeSaved`: an answer was lost, so the bill must be read again.
   onClose: (maybeSaved: boolean) => void;
   onDone: (result: Cancelled, preview: CancelPreview, choice: Money) => void;
-  onAlready: () => void;
+  // The bill can't be cancelled any more. `why` where it isn't that it was cancelled already.
+  onAlready: (why?: string) => void;
 }) {
   const { refresh } = useSession();
   const currency = bill.seller.currency;
@@ -65,6 +70,9 @@ export function CancelDialog({
   // A bill paid in one way only starts on that way.
   const [method, setMethod] = useState<Way | null>(() => (bill.payments.length === 1 ? (WAYS.find(([w]) => w === bill.payments[0]!.method)?.[0] ?? null) : null));
   const [errors, setErrors] = useState<Errors>({});
+  // Who keeps the credit where the bill has no account; a walk-in's typed name and number are on the bill.
+  const [phone, setPhone] = useState<string | null>(null);
+  const [name, setName] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   // The message of a frozen form (a lost answer or BUSY); null while it is free.
   const [frozen, setFrozen] = useState<string | null>(null);
@@ -75,6 +83,14 @@ export function CancelDialog({
   const maybeSaved = useRef(false);
   const inFlight = useRef(false);
   const noteRef = useRef<HTMLParagraphElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  // Said beside a refusal, never in its place.
+  const [scanned, setScanned] = useState<string | null>(null);
+  const scannedRef = useRef<HTMLParagraphElement>(null);
+  useNoScanForm(formRef, busy, setScanned);
+  useEffect(() => {
+    if (scanned !== null) scannedRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, [scanned]);
 
   useEffect(() => {
     api<CancelPreview>("GET", `/bills/${bill.id}/cancel`).then(
@@ -84,6 +100,7 @@ export function CancelDialog({
       },
       (failure: unknown) => {
         if (failure instanceof ApiError && failure.code === "ALREADY_CANCELLED") return onAlready();
+        if (failure instanceof ApiError && failure.code === "HAS_RETURN") return onAlready(failure.message);
         setLoadError(messageOf(failure));
       },
     );
@@ -108,17 +125,28 @@ export function CancelDialog({
   }, [formError]);
 
   const given = preview !== null && !isZero(preview.giveBack);
-  const canKeep = preview?.account === "live";
+  // An exchange's part that stays as credit even when the rest is handed back, and what can be handed back.
+  const must = preview === null ? 0n : parseMoney(preview.mustKeep);
+  const back = preview === null ? 0n : parseMoney(preview.giveBack) - must;
+  const kept = money(preview?.mustKeep ?? "0", currency);
+  const handed = money(formatMoney(back), currency);
+  const canKeep = back > 0n && preview!.keepAllowed && (preview!.account === "live" || must > 0n);
   // With one possibility there is nothing to choose; with two, nothing is chosen beforehand.
   const picked: Money | null = !given || !canKeep ? "give_back" : choice;
-  const needsWay = given && picked === "give_back";
+  const needsWay = back > 0n && picked === "give_back";
+  // Something is kept, and there is no account to keep it on.
+  const needsPhone = (picked === "keep" || must > 0n) && preview !== null && preview.account !== "live";
+  const walkIn = preview?.account === null ? bill.customer : null;
+  const typedPhone = phone ?? walkIn?.phone ?? "";
+  const typedName = name ?? walkIn?.name ?? "";
   const way = WAYS.find(([w]) => w === method);
 
   const consequence = () => {
     if (preview === null) return "Cancel bill";
     if (!given) return isZero(preview.udhaar) ? "Cancel bill" : `Cancel bill and take ${money(preview.udhaar, currency)} off udhaar`;
     if (picked === "keep") return `Cancel bill and keep ${money(preview.giveBack, currency)} as credit`;
-    if (picked === "give_back") return `Cancel bill and give back ${money(preview.giveBack, currency)}${way ? ` ${way[2]}` : ""}`;
+    if (picked === "give_back" && back === 0n) return `Cancel bill and keep ${kept} as credit`;
+    if (picked === "give_back") return `Cancel bill and give back ${handed}${way ? ` ${way[2]}` : ""}`;
     return "Cancel bill";
   };
 
@@ -128,6 +156,7 @@ export function CancelDialog({
     setLostAsk(false);
     setBusy(true);
     setFormError(null);
+    setScanned(null);
     try {
       const result = await api<Cancelled>("POST", `/bills/${bill.id}/cancel`, body);
       onDone(result, preview, body.money);
@@ -143,6 +172,7 @@ export function CancelDialog({
       setFrozen(null);
       if (maybeSaved.current && !AFTER_KEY_CHECK.includes(code ?? "")) setDoubt(true);
       if (code === "ALREADY_CANCELLED") return onAlready();
+      if (code === "HAS_RETURN") return onAlready(messageOf(failure));
       if (failure instanceof ApiError && code === "CANCEL_CHANGED") {
         const figures = failure.details as unknown as CancelPreview;
         setPreview(figures);
@@ -161,8 +191,10 @@ export function CancelDialog({
     if (reason.trim() === "") problems.reason = "Please give a reason.";
     if (picked === null) problems.money = "Choose what happens to the money.";
     if (needsWay && method === null) problems.method = "Choose how you give the money back: cash, UPI or card.";
+    const number = needsPhone ? phoneInput.safeParse(typedPhone) : null;
+    if (number && !number.success) problems.phone = typedPhone.trim() === "" ? "Type the phone number of the customer who keeps the credit." : number.error.issues[0]!.message;
     setErrors(problems);
-    const first = problems.reason ? "cancel-reason" : problems.money ? "money-give_back" : problems.method ? "way-cash" : null;
+    const first = problems.reason ? "cancel-reason" : problems.money ? "money-give_back" : problems.method ? "way-cash" : problems.phone ? "cancel-phone" : null;
     if (first !== null) return document.getElementById(first)?.focus();
     const body = billCancelBody.safeParse({
       requestKey: crypto.randomUUID(),
@@ -170,6 +202,8 @@ export function CancelDialog({
       money: picked,
       ...(needsWay ? { method } : {}),
       seenGiveBack: preview.giveBack,
+      ...(must > 0n && { seenMustKeep: preview.mustKeep }),
+      ...(number && { customer: { phone: number.data, name: typedName.trim() } }),
     });
     if (!body.success) return setFormError(body.error.issues[0]!.message);
     pending.current = body.data;
@@ -252,6 +286,7 @@ export function CancelDialog({
       )}
       {preview !== null && (
         <form
+          ref={formRef}
           noValidate
           onSubmit={(event) => {
             event.preventDefault();
@@ -293,30 +328,53 @@ export function CancelDialog({
               <h3 className="font-extrabold">Money</h3>
               {preview.balance !== null && <p>{sentence(`${owes(preview.balance, currency, false)} now`)}</p>}
               {!isZero(preview.udhaar) && <p>{`${money(preview.udhaar, currency)} of udhaar from this bill comes off the account.`}</p>}
+              {preview.loyalty && preview.loyalty.back !== 0 && <p>{`Points used on this bill go back to the customer: ${preview.loyalty.back}.`}</p>}
+              {preview.loyalty && preview.loyalty.taken !== 0 && <p>{`Points earned on this bill are taken back: ${preview.loyalty.taken}.`}</p>}
               {!isZero(preview.reversedWriteOff) && <p>{`${money(preview.reversedWriteOff, currency)} that was written off for this bill is reversed.`}</p>}
               {given && !isZero(preview.paid) && <p>{`${money(preview.paid, currency)} was paid for this bill at the counter.`}</p>}
               {!isZero(preview.overpaid) && <p>{`${money(preview.overpaid, currency)} paid later towards its udhaar is not needed for other bills.`}</p>}
+              {must > 0n && <p className="font-semibold">{`${kept} of this was paid with returned goods. This shop gives no money back for returns, so it stays as the customer's credit.`}</p>}
               {!given && <p className="font-semibold">No money is given back.</p>}
               {!given && preview.balanceIfGiven !== null && <p>{after(preview.balanceIfGiven)}</p>}
-              {given && preview.account === "deleted" && <p>This customer was deleted, so the money can only be given back.</p>}
-              {given && preview.account === null && <p>This bill has no customer account, so the money can only be given back.</p>}
+              {given && must === 0n && preview.account === "deleted" && <p>This customer was deleted, so the money can only be given back.</p>}
+              {given && must === 0n && preview.account === null && <p>This bill has no customer account, so the money can only be given back.</p>}
+              {back > 0n && !preview.keepAllowed && <p>This shop keeps no credit, so the money can only be given back.</p>}
             </div>
 
             {given && canKeep && (
               <fieldset className="space-y-2" aria-describedby={errors.money ? "money-error" : undefined}>
                 <legend className={labelClass}>What happens to the money?</legend>
-                {option("give_back", `Give back ${money(preview.giveBack, currency)}`, after(preview.balanceIfGiven))}
+                {option("give_back", `Give back ${handed}`, after(preview.balanceIfGiven))}
                 {option("keep", `Keep ${money(preview.giveBack, currency)} as credit`, after(preview.balanceIfKept))}
                 <FieldNotes id="money" error={errors.money} />
               </fieldset>
             )}
-            {given && !canKeep && (
+            {back > 0n && !canKeep && (
               <p className="text-[15px] font-bold text-ink">
-                {`Give back ${money(preview.giveBack, currency)}`}
+                {`Give back ${handed}`}
                 {preview.balanceIfGiven !== null && <span className="block text-[13px] font-normal text-ink-muted">{after(preview.balanceIfGiven)}</span>}
               </p>
             )}
             {ways}
+            {needsPhone && (
+              <div className="space-y-3">
+                <TextBox
+                  id="cancel-phone"
+                  label="Phone number"
+                  inputMode="tel"
+                  autoComplete="off"
+                  maxLength={20}
+                  value={typedPhone}
+                  frozen={false}
+                  onChange={(text) => {
+                    setPhone(text);
+                    setErrors((e) => ({ ...e, phone: undefined }));
+                  }}
+                  error={errors.phone}
+                />
+                <TextBox id="cancel-name" label="Name (optional)" autoComplete="off" maxLength={80} value={typedName} frozen={false} onChange={setName} />
+              </div>
+            )}
 
             <div className="min-w-0">
               <label htmlFor="cancel-reason" className={labelClass}>
@@ -351,6 +409,11 @@ export function CancelDialog({
           {formError !== null && (
             <p ref={noteRef} tabIndex={-1} role="alert" className={box}>
               {formError}
+            </p>
+          )}
+          {scanned !== null && (
+            <p ref={scannedRef} role="alert" className={box}>
+              {scanned}
             </p>
           )}
           {doubt && (

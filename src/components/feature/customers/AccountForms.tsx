@@ -7,6 +7,7 @@ import { changedFields, fieldErrors, useSavedForm, withoutKeys, type Errors } fr
 import { selectClass, TextBox } from "@/components/feature/stock/TextBox.tsx";
 import { useSession } from "@/components/system/SessionProvider.tsx";
 import { api, type ApiError } from "@/lib/api.ts";
+import { MONTHS, monthDayProblem, monthDayText, monthDayValue, pointsText, useLoyalty } from "@/lib/loyalty.ts";
 import { phoneOf } from "@/lib/payment.ts";
 import { dayText, money } from "@/lib/receipt-text.ts";
 import { toast } from "@/lib/ui-store.ts";
@@ -17,7 +18,18 @@ import { todayIn } from "@/shared/stock-rules.ts";
 import { ActionDialog, MethodChoice, nameOf, owesText, paiseOf, typedAmount, type Person } from "./PaymentForm.tsx";
 
 export type MoneyAction = "writeOff" | "refund" | "opening";
-export type Details = { id: string; name: string; phone: string; gstin: string; stateCode: string; address: string; note: string; version: number };
+// `loyalty`: left out while the shop's loyalty is off.
+export type Details = {
+  id: string;
+  name: string;
+  phone: string;
+  gstin: string;
+  stateCode: string;
+  address: string;
+  note: string;
+  version: number;
+  loyalty?: { points: number; birthday: string | null; anniversary: string | null };
+};
 
 const will = (balance: bigint, currency: string) => (balance > 0n ? `will owe ${money(formatMoney(balance), currency)}` : balance === 0n ? "will owe nothing" : `will have ${money(formatMoney(-balance), currency)} held by the shop`);
 // The schema's checks, without the key the dialog adds.
@@ -215,7 +227,7 @@ export function LimitForm({ person, limit, onClose, onDone }: { person: Person; 
   );
 }
 
-export function DeleteForm({ person, onClose, onDone, onDeleted }: { person: Person; onClose: () => void; onDone: () => void; onDeleted: () => void }) {
+export function DeleteForm({ person, points = 0, onClose, onDone, onDeleted }: { person: Person; points?: number; onClose: () => void; onDone: () => void; onDeleted: () => void }) {
   return (
     <ActionDialog
       title={`Delete ${nameOf(person)}?`}
@@ -233,19 +245,28 @@ export function DeleteForm({ person, onClose, onDone, onDeleted }: { person: Per
       }}
     >
       <p className="text-[14px] text-ink-muted">{"Their name and phone number are removed from Customers. Bills keep the name. This can't be undone."}</p>
+      {points > 0 && <p className="text-[15px] font-bold text-ink">{`Their ${pointsText(points)} will be lost.`}</p>}
     </ActionDialog>
   );
 }
 
-const BLANK = { phone: "", name: "", gstin: "", stateCode: "", address: "", note: "" };
-const LABEL: Record<keyof typeof BLANK, string> = { phone: "Phone number", name: "Name", gstin: "GSTIN", stateCode: "State", address: "Address", note: "Note" };
+// A date is "month-day" here, with "-" for none, so that half of one can be held while it is chosen.
+const BLANK = { phone: "", name: "", gstin: "", stateCode: "", address: "", note: "", birthday: "-", anniversary: "-" };
+const LABEL: Record<keyof typeof BLANK, string> = { phone: "Phone number", name: "Name", gstin: "GSTIN", stateCode: "State", address: "Address", note: "Note", birthday: "Birthday", anniversary: "Anniversary" };
+const DATES = ["birthday", "anniversary"] as const;
+const isDate = (key: string): key is (typeof DATES)[number] => (DATES as readonly string[]).includes(key);
+const valuesOf = (d: Details) =>
+  Object.fromEntries(FIELDS.map((key) => [key, isDate(key) ? (d.loyalty?.[key] ?? "-") : d[key]])) as typeof BLANK;
 const FIELDS = Object.keys(BLANK) as (keyof typeof BLANK)[];
 
 // Adding a customer, or changing one. After a version conflict the stored details are shown, untouched fields follow
 // them and typed ones stay.
 export function CustomerForm({ stored, onClose, onSaved, onOpen }: { stored?: Details; onClose: () => void; onSaved: (id: string) => void; onOpen: (id: string) => void }) {
+  // A birthday and an anniversary are asked only while the shop's loyalty is on. A stored customer's answer says so itself.
+  const rates = useLoyalty(!stored);
+  const dates = stored ? stored.loyalty !== undefined : rates !== null;
   const [base, setBase] = useState(stored);
-  const saved = base ? (Object.fromEntries(FIELDS.map((key) => [key, base[key]])) as typeof BLANK) : BLANK;
+  const saved = base ? valuesOf(base) : BLANK;
   const form = useSavedForm(saved);
   const [errors, setErrors] = useState<Errors>({});
   const [conflict, setConflict] = useState<Details | null>(null);
@@ -281,14 +302,62 @@ export function CustomerForm({ stored, onClose, onSaved, onOpen }: { stored?: De
       onClose();
       return null;
     }
-    const typed = base ? { version: base.version, ...changes } : Object.fromEntries(FIELDS.filter((k) => k === "phone" || form.values[k].trim() !== "").map((k) => [k, form.values[k]]));
+    const typed: Record<string, unknown> = base
+      ? { version: base.version, ...changes }
+      : Object.fromEntries(FIELDS.filter((k) => k === "phone" || form.values[k].trim() !== BLANK[k]).map((k) => [k, form.values[k]]));
+    const wrong: Errors = {};
+    for (const key of DATES) {
+      if (typed[key] === undefined) continue;
+      const problem = monthDayProblem(typed[key] as string);
+      if (problem !== null) wrong[key] = problem;
+      else typed[key] = monthDayValue(typed[key] as string);
+    }
+    if (Object.keys(wrong).length > 0) {
+      setErrors(wrong);
+      return null;
+    }
     const parsed = (base ? customerPatchBody : customerCreateBody).safeParse(typed);
     if (parsed.success) return parsed.data;
     setErrors(fieldErrors(parsed.error));
     return null;
   };
 
-  const box = (key: Exclude<keyof typeof BLANK, "stateCode">, props: Record<string, unknown>) => (
+  // Two plain lists: a phone turns each into its own picker.
+  const dateFields = (key: (typeof DATES)[number]) => {
+    const [month, day] = form.values[key].split("-") as [string, string];
+    const part = (label: string, value: string, choose: (v: string) => void, options: [string, string][]) => (
+      <div className="min-w-0 flex-1">
+        <label htmlFor={`customer-${key}-${label}`} className={labelClass}>
+          {`${LABEL[key]} ${label}`}
+        </label>
+        <select id={`customer-${key}-${label}`} value={value} onChange={(event) => choose(event.target.value)} className={selectClass} aria-invalid={errors[key] ? true : undefined}>
+          <option value="">—</option>
+          {options.map(([v, text]) => (
+            <option key={v} value={v}>
+              {text}
+            </option>
+          ))}
+        </select>
+      </div>
+    );
+    return (
+      <div className="min-w-0">
+        <div className="flex gap-2">
+          {part("day", day, (v) => set(key)(`${month}-${v}`), Array.from({ length: 31 }, (_, i) => [String(i + 1).padStart(2, "0"), String(i + 1)]))}
+          {part("month", month, (v) => set(key)(`${v}-${day}`), MONTHS.map((name, i) => [String(i + 1).padStart(2, "0"), name]))}
+        </div>
+        {errors[key] && (
+          <p role="alert" className="mt-1.5 text-[13px] font-semibold text-ink">
+            {errors[key]}
+          </p>
+        )}
+      </div>
+    );
+  };
+  const shown = (key: keyof typeof BLANK, value: string) =>
+    isDate(key) ? (value === "-" ? "" : monthDayText(value)) : key === "stateCode" ? stateText(value) : value;
+
+  const box = (key: Exclude<keyof typeof BLANK, "stateCode" | "birthday" | "anniversary">, props: Record<string, unknown>) => (
     <TextBox id={`customer-${key}`} label={LABEL[key]} autoComplete="off" value={form.values[key]} frozen={false} onChange={set(key)} error={errors[key]} {...props} />
   );
   return (
@@ -310,8 +379,8 @@ export function CustomerForm({ stored, onClose, onSaved, onOpen }: { stored?: De
       {conflict !== null && (
         <div className="rounded-xl border border-line bg-surface px-3.5 py-2.5 text-[14px] text-ink [overflow-wrap:anywhere]">
           <p className="font-bold">Stored now</p>
-          {FIELDS.map((key) => (
-            <p key={key}>{`${LABEL[key]}: ${(key === "stateCode" ? stateText(conflict[key]) : conflict[key]) || "—"}`}</p>
+          {FIELDS.filter((key) => dates || !isDate(key)).map((key) => (
+            <p key={key}>{`${LABEL[key]}: ${shown(key, valuesOf(conflict)[key]) || "—"}`}</p>
           ))}
         </div>
       )}
@@ -342,6 +411,7 @@ export function CustomerForm({ stored, onClose, onSaved, onOpen }: { stored?: De
           </p>
         )}
       </div>
+      {dates && DATES.map((key) => <div key={key}>{dateFields(key)}</div>)}
       {box("note", { maxLength: 200 })}
     </ActionDialog>
   );

@@ -6,11 +6,22 @@ import { makeBill, type BillSpec } from "@/test/bill-detail.ts";
 import { billId, preview } from "@/test/bills.ts";
 import type { Reply } from "@/test/products.tsx";
 import { B1, B2, down, held, makeMe, renderStock, server, settle } from "@/test/stock.tsx";
+import { returnState } from "@/test/returns.ts";
 import type { CancelPreview } from "@/shared/billing-schemas.ts";
 import { BillView } from "./BillView.tsx";
 
 const ID = billId(1);
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }), usePathname: () => "/bills" }));
+// The slip has its own tests; here only which return is opened.
+vi.mock("@/components/feature/returns/ReturnView.tsx", () => ({
+  ReturnView: ({ returnId, onClose, onOpenBill }: { returnId: string; onClose: () => void; onOpenBill?: (id: string) => void }) => (
+    <div role="dialog">
+      <p>{`slip ${returnId}`}</p>
+      <button onClick={onClose}>Close slip</button>
+      <button onClick={() => onOpenBill?.("00000000-0000-4000-8000-000000000002")}>Open other bill</button>
+    </div>
+  ),
+}));
 
 let view: ReturnType<typeof renderStock> | null = null;
 let sent: ReturnType<typeof server>["sent"] = [];
@@ -90,7 +101,7 @@ describe("the bill", () => {
 
   it("says to switch the branch for a bill of another one", async () => {
     await show({ of: bill({ branchId: B2 }) });
-    expect(text()).toContain("This bill is from Annex. Switch to that branch to cancel it.");
+    expect(text()).toContain("This bill is from Annex. Switch to that branch to cancel it or take a return.");
     expect(() => button(body(), "Cancel bill")).toThrow();
   });
 
@@ -445,5 +456,224 @@ describe("cancelling", () => {
     ok = true;
     await click(button(body(), "Try again"));
     expect(text()).toContain("Give back ₹500");
+  });
+});
+
+describe("returns on a bill", () => {
+  const R1 = "99999999-9999-4999-8999-999999999999";
+  const made = { id: R1, number: "MN/NC2627/0001", date: "2026-12-24", value: "500.00" };
+  const slip = { id: R1, number: "MN/NC2627/0001", given: "500.00", givenMethod: "cash", kept: "0.00", lowered: "0.00" };
+  const ways = (o: object = {}) => ({ "GET /shop/settings": Response.json({ returnMoney: true, returnExchange: true, returnCredit: true, ...o }) });
+  const none = (name: string) => expect(() => button(body(), name)).toThrow();
+  const half = () => {
+    const of = bill({ returns: [made] });
+    of.lines[0]!.qty = "2";
+    of.lines[0]!.returned = "1";
+    return of;
+  };
+
+  it("offers Return items with bill.return, a way on and something left", async () => {
+    await show({ routes: ways() });
+    expect(button(body(), "Return items")).toBeTruthy();
+  });
+
+  it.each([
+    ["without the right", { me: makeMe({ role: "Staff", permissions: ["bill.history", "bill.cancel"] }), routes: ways() }],
+    ["with every way off", { routes: ways({ returnMoney: false, returnExchange: false, returnCredit: false }) }],
+    ["on a cancelled bill", { of: done(), routes: ways() }],
+    ["when all came back", { of: bill({ lines: [{ name: "Wood screw", price: "500" }], returns: [made] }), routes: ways(), all: true }],
+  ])("has no Return items %s", async (_, o) => {
+    if ("all" in o) o.of.lines[0]!.returned = "1";
+    await show(o);
+    none("Return items");
+  });
+
+  it.each([
+    ["to a person without the right", { me: makeMe({ role: "Staff", permissions: ["bill.history"] }), routes: ways() }, "You can't take returns. Ask someone who can."],
+    ["in a shop that takes nothing back", { routes: ways({ returnMoney: false, returnExchange: false, returnCredit: false }) }, "This shop doesn't take goods back."],
+  ])("says why there is no Return items %s", async (_, o, why) => {
+    await show(o);
+    expect(text()).toContain(why);
+  });
+
+  it("says nothing of returns on a cancelled bill", async () => {
+    await show({ of: done(), routes: ways(), me: makeMe({ role: "Staff", permissions: ["bill.history"] }) });
+    expect(text()).not.toContain("take returns");
+  });
+
+  it("gives the focus back to where it was opened from, also after a form took its place", async () => {
+    const row = document.body.appendChild(document.createElement("button"));
+    row.focus();
+    await show({ routes: { ...ways(), [`GET /bills/${ID}/return`]: Response.json(returnState()) } });
+    await click(button(body(), "Return items"));
+    await click(button(body(), "Cancel"));
+    view!.unmount();
+    view = null;
+    expect(document.activeElement).toBe(row);
+    row.remove();
+  });
+
+  it.each(["returnMoney", "returnExchange", "returnCredit"])("offers it with only %s on", async (only) => {
+    await show({ routes: ways({ returnMoney: false, returnExchange: false, returnCredit: false, [only]: true }) });
+    expect(button(body(), "Return items")).toBeTruthy();
+  });
+
+  it("says to switch the branch, or to ask the owner for a closed one", async () => {
+    await show({ of: bill({ branchId: B2 }), routes: ways() });
+    expect(text()).toContain("This bill is from Annex. Switch to that branch to cancel it or take a return.");
+    none("Return items");
+    view!.unmount();
+    const me = makeMe({ role: "Staff", permissions: ["bill.return"], branches: [{ id: B1, name: "Main", code: "MN", isOpen: false }] });
+    await show({ me, routes: ways() });
+    expect(text()).toContain("This branch is closed. Ask the owner to take the return, or to open the branch.");
+    none("Return items");
+  });
+
+  it("hides Cancel once something came back, and says why", async () => {
+    await show({ of: half(), routes: ways() });
+    none("Cancel bill");
+    expect(text()).toContain("Something on this bill has been returned, so it can't be cancelled.");
+    expect(button(body(), "Return items")).toBeTruthy();
+  });
+
+  it("lists the returns, and opens a slip", async () => {
+    await show({ of: half(), routes: ways() });
+    expect(text()).toContain("24 Dec 2026");
+    await click(button(body(), "MN/NC2627/0001"));
+    expect(dialog().textContent).toContain(`slip ${R1}`);
+    await click(button(body(), "Close slip"));
+    expect(document.activeElement?.textContent).toBe("MN/NC2627/0001");
+  });
+
+  it("names a return without a button to a person who may not open it", async () => {
+    await show({ of: bill({ branchId: B2, returns: [made] }), me: makeMe({ role: "Staff", permissions: ["bill.return"] }), routes: ways() });
+    expect(text()).toContain("MN/NC2627/0001");
+    none("MN/NC2627/0001");
+  });
+
+  it("links the new bill of an exchange to its return", async () => {
+    await show({ of: bill({ exchangeOf: { returnId: R1, number: "MN/NC2627/0001" } }), routes: ways() });
+    expect(text()).toContain("Exchange for return");
+    await click(button(body(), "MN/NC2627/0001"));
+    expect(dialog().textContent).toContain(`slip ${R1}`);
+  });
+
+  it("opens another bill from a slip", async () => {
+    const other = makeBill({ id: billId(2), number: "MN/N2627/0002", branchId: B1 });
+    await show({ of: half(), routes: { ...ways(), [`GET /bills/${billId(2)}`]: Response.json(other) } });
+    await click(button(body(), "MN/NC2627/0001"));
+    await click(button(body(), "Open other bill"));
+    expect(dialog().textContent).toContain("Bill MN/N2627/0002");
+  });
+
+  it("after a return shows the slip, then what to do, and reads the bill again", async () => {
+    let returned = false;
+    await show({
+      routes: {
+        ...ways(),
+        "GET /bills/:id": () => Response.json(returned ? half() : bill()),
+        [`GET /bills/${ID}/return`]: Response.json(returnState()),
+        [`POST /bills/${ID}/returns`]: () => ((returned = true), Response.json(slip, { status: 201 })),
+      },
+    });
+    await click(button(body(), "Return items"));
+    await click(button(body(), "One more Running shoe"));
+    await click(radio(/^Give/));
+    await click(confirm());
+    expect(dialog().textContent).toContain(`slip ${R1}`);
+    await click(button(body(), "Close slip"));
+    expect(text()).toContain("Return MN/NC2627/0001 saved.Give the customer ₹500 in cash.");
+    expect(document.activeElement?.getAttribute("role")).toBe("status");
+    expect(onChanged).toHaveBeenCalledWith(half());
+  });
+
+  it("gives the focus back to Return items when the form is closed, and reads the bill again", async () => {
+    await show({ routes: { ...ways(), [`GET /bills/${ID}/return`]: Response.json(returnState()) } });
+    await click(button(body(), "Return items"));
+    const before = sent.filter((s) => s.path === `/bills/${ID}`).length;
+    await click(button(body(), "Cancel"));
+    expect(document.activeElement?.textContent).toBe("Return items");
+    expect(sent.filter((s) => s.path === `/bills/${ID}`).length).toBe(before + 1);
+  });
+
+  it("closes the cancel form when something was returned meanwhile", async () => {
+    await show({ routes: { ...ways(), [`GET /bills/${ID}/cancel`]: apiError(409, "HAS_RETURN", "Something was returned.") } });
+    await open();
+    expect(text()).toContain("Something was returned.");
+    // Back on the bill, not on a cancel form that only shows the refusal.
+    expect(dialog().textContent).not.toContain("Cancel bill MN/N2627/0001");
+  });
+
+  it("closes the cancel form when the cancel itself says something came back", async () => {
+    await show({ routes: { ...ways(), [`POST /bills/${ID}/cancel`]: apiError(409, "HAS_RETURN", "Something was returned.") } });
+    await open();
+    await click(radio(/^Give back/));
+    await click(radio(/^Cash$/));
+    await reason("x");
+    await click(confirm());
+    expect(text()).toContain("Something was returned.");
+    expect(body().textContent).not.toContain("Keep the bill");
+  });
+});
+
+describe("cancelling the new bill of an exchange", () => {
+  const walkIn = preview({ giveBack: "500.00", mustKeep: "500.00", account: null, balance: null, balanceIfGiven: null, balanceIfKept: null });
+  const sentBody = () => posts()[0]!.body as Record<string, unknown>;
+  const why = () => act(() => typeInto(field(body(), "Reason for cancelling") as HTMLTextAreaElement, "Wrong item"));
+
+  it("keeps a walk-in's part as credit on a typed number", async () => {
+    await show({ figures: walkIn });
+    await open();
+    expect(text()).toContain("₹500 of this was paid with returned goods. This shop gives no money back for returns, so it stays as the customer's credit.");
+    expect(text()).not.toContain("can only be given back");
+    expect(body().querySelectorAll('input[type="radio"]')).toHaveLength(0);
+    expect(confirm().textContent).toBe("Cancel bill and keep ₹500 as credit");
+    why();
+    await click(confirm());
+    expect(text()).toContain("Type the phone number of the customer who keeps the credit.");
+    expect(posts()).toHaveLength(0);
+    act(() => typeInto(field(body(), "Phone number") as HTMLInputElement, "98765 43210"));
+    act(() => typeInto(field(body(), "Name (optional)") as HTMLInputElement, "Asha"));
+    await click(confirm());
+    expect(sentBody()).toMatchObject({ money: "give_back", seenGiveBack: "500.00", seenMustKeep: "500.00", customer: { phone: "9876543210", name: "Asha" } });
+    expect(sentBody()).not.toHaveProperty("method");
+    expect(text()).toContain("₹500 is kept as credit on the customer's account.");
+  });
+
+  it("gives back the rest beside what must be kept", async () => {
+    await show({ figures: preview({ giveBack: "800.00", mustKeep: "500.00" }) });
+    await open();
+    expect(text()).toContain("Give back ₹300");
+    expect(text()).toContain("Keep ₹800 as credit");
+    await click(radio(/^Give back/));
+    await click(radio(/^Cash$/));
+    expect(confirm().textContent).toBe("Cancel bill and give back ₹300 in cash");
+    why();
+    await click(confirm());
+    expect(sentBody()).toMatchObject({ money: "give_back", method: "cash", seenMustKeep: "500.00" });
+    expect(sentBody()).not.toHaveProperty("customer");
+    expect(text()).toContain("₹500 is kept as credit on the customer's account.");
+  });
+
+  it("offers no credit where the shop keeps none", async () => {
+    await show({ figures: preview({ keepAllowed: false }) });
+    await open();
+    expect(text()).not.toContain("Keep ₹500");
+    expect(text()).toContain("This shop keeps no credit, so the money can only be given back.");
+    expect(confirm().textContent).toBe("Cancel bill and give back ₹500 in cash");
+  });
+});
+
+describe("cancelling a bill with points", () => {
+  it("says which go back and which are taken, and nothing without loyalty", async () => {
+    await show({ figures: preview({ loyalty: { back: 250, taken: 8 } }) });
+    await open();
+    expect(text()).toContain("Points used on this bill go back to the customer: 250.");
+    expect(text()).toContain("Points earned on this bill are taken back: 8.");
+  });
+  it("says nothing of points without loyalty", async () => {
+    await show({ figures: preview() });
+    await open();
+    expect(text()).not.toMatch(/point|offer|birthday|anniversary/i);
   });
 });

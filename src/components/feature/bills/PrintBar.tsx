@@ -3,14 +3,19 @@
 import { useRef, useState } from "react";
 import { MessageCircle, Printer } from "lucide-react";
 import { useSession } from "@/components/system/SessionProvider.tsx";
-import { billText, paymentText, whatsAppUrl, type Marks, type PaymentEntry } from "@/lib/receipt-text.ts";
+import { ReturnSlip } from "@/components/feature/returns/ReturnSlip.tsx";
+import { billText, paymentText, returnText, whatsAppUrl, type Marks, type PaymentEntry } from "@/lib/receipt-text.ts";
 import type { BillDetail } from "@/shared/billing-schemas.ts";
+import type { ReturnDetail } from "@/shared/return-schemas.ts";
 import { hasPermission } from "@/shared/permissions.ts";
 import { A4Invoice } from "./A4Invoice.tsx";
 import { printPaper, readPaper, savePaper, type Paper } from "./print.ts";
 import { PaymentReceipt, Receipt } from "./Receipt.tsx";
 
-type Props = { bill: BillDetail; duplicate?: boolean; payment?: never } | ({ payment: PaymentEntry; bill?: never } & Marks);
+type Props =
+  | { bill: BillDetail; duplicate?: boolean; payment?: never; note?: never }
+  | ({ payment: PaymentEntry; bill?: never; note?: never } & Marks)
+  | { note: ReturnDetail; bill?: never; payment?: never };
 
 const SIZES: [Paper, string][] = [
   [80, "80 mm"],
@@ -19,7 +24,7 @@ const SIZES: [Paper, string][] = [
 ];
 const BUTTON = "flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 text-sm font-bold";
 
-// Size, Print and WhatsApp for a bill or a payment receipt. Nothing without bill.print.
+// Size, Print and WhatsApp for a bill, a return slip or a payment receipt. Nothing without bill.print.
 export function PrintBar(props: Props) {
   const { me } = useSession();
   const [paper, setPaper] = useState(readPaper);
@@ -27,8 +32,12 @@ export function PrintBar(props: Props) {
   if (!hasPermission(me.user, "bill.print")) return null;
 
   const { timezone } = me.shop;
-  const phone = props.bill ? (props.bill.customer?.phone ?? "") : props.payment.customer.phone;
-  const text = props.bill ? billText(props.bill, timezone, props.duplicate) : paymentText(props.payment, timezone, props);
+  const phone = (props.bill ? props.bill.customer : props.note ? props.note.customer : props.payment.customer)?.phone ?? "";
+  const text = props.bill
+    ? billText(props.bill, timezone, props.duplicate)
+    : props.note
+      ? returnText(props.note, timezone)
+      : paymentText(props.payment, timezone, props);
   // A payment receipt is a slip also on A4 paper.
   const width = paper === 58 ? 58 : 80;
 
@@ -60,7 +69,9 @@ export function PrintBar(props: Props) {
       </a>
       {/* What Print copies. */}
       <div ref={source} hidden>
-        {!props.bill ? (
+        {props.note ? (
+          <ReturnSlip note={props.note} paper={paper} />
+        ) : !props.bill ? (
           <PaymentReceipt entry={props.payment} width={width} copy={props.copy} cancelled={props.cancelled} />
         ) : paper === "a4" ? (
           <A4Invoice bill={props.bill} duplicate={props.duplicate} />

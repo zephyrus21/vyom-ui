@@ -6,6 +6,7 @@ import { parseMoney } from "@/shared/decimal.ts";
 import type { BillingProduct } from "@/shared/billing-schemas.ts";
 import type { PermissionKey } from "@/shared/permissions.ts";
 import { bp, vid } from "@/test/billing.ts";
+import { makeBill } from "@/test/bill-detail.ts";
 import { apiError, branchRow, button, field, json, makeMe, typeInto } from "@/test/dom.tsx";
 import type { Reply } from "@/test/products.tsx";
 import { B1, B2, choice, down, held, key, keys, renderStock, scan, server, settle, switchBranch } from "@/test/stock.tsx";
@@ -774,5 +775,85 @@ describe("payment", () => {
     await scanned("HINGE");
     await click("Take payment");
     expect(view!.container.querySelector('[role="dialog"]')).toBeNull();
+  });
+});
+
+describe("a scanned receipt", () => {
+  const CODE = "MN/N26270007";
+  const ID = "77777777-7777-4777-8777-777777777777";
+  const old = () => json(200, makeBill({ id: ID, number: "MN/N2627/0007", branchId: B1 }));
+  const found = { "GET /billing/scan": scanRoute, "GET /bills/by-number": json(200, { id: ID }), "GET /bills/:id": old() } satisfies Record<string, Reply>;
+  const dialog = () => document.querySelector('[role="dialog"]');
+  const asked = (sent: { path: string }[]) => sent.filter((s) => s.path.startsWith("/bills/by-number"));
+
+  it("opens the bill and keeps the one being made", async () => {
+    await open({ extra: found });
+    scan("HINGE");
+    await settle();
+    scan(CODE);
+    await settle();
+    expect(dialog()!.textContent).toContain("Bill MN/N2627/0007");
+    act(() => button(document.body, "Close").click());
+    await settle();
+    expect(qty("Hinge")).toBe("1");
+    expect(text()).not.toContain("No product has the barcode");
+  });
+
+  it("adds a product whose barcode looks like a bill number, and asks for no bill", async () => {
+    const odd = bp(9, { name: "Odd code" }, { barcode: CODE });
+    const api = await open({ extra: { "GET /billing/scan": json(200, { product: odd, variantId: odd.variants[0]!.id }), "GET /billing/lines": json(200, { items: [odd] }) } });
+    scan(CODE);
+    await settle();
+    expect(qty("Odd code")).toBe("1");
+    expect(asked(api.sent)).toHaveLength(0);
+  });
+
+  it("says when no bill has that number", async () => {
+    await open({ extra: { ...found, "GET /bills/by-number": apiError(404, "NOT_FOUND", "We couldn't find a bill with that number.") } });
+    scan(CODE);
+    await settle();
+    expect(text()).toContain(`${CODE}: We couldn't find a bill with that number.`);
+    expect(dialog()).toBeNull();
+  });
+
+  it("keeps a failed look for the bill to be tried again", async () => {
+    await open({ extra: { ...found, "GET /bills/by-number": () => down() } });
+    scan(CODE);
+    await settle();
+    expect(text()).toContain(`Couldn't look up “${CODE}”`);
+  });
+
+  it("says who can help to a person without the rights", async () => {
+    const api = await open({ extra: found, permissions: ["bill.create"] });
+    scan(CODE);
+    await settle();
+    expect(text()).toContain(`${CODE} looks like a bill's number. Someone who may take returns or see past bills can open it.`);
+    expect(asked(api.sent)).toHaveLength(0);
+    expect(dialog()).toBeNull();
+  });
+
+  it.each(["bill.return", "bill.history"] as const)("opens with %s alone", async (right) => {
+    const api = await open({ extra: found, permissions: ["bill.create", right] });
+    scan(CODE);
+    await settle();
+    expect(asked(api.sent)).toHaveLength(1);
+  });
+
+  it("opens for a number typed in the box", async () => {
+    await open({ extra: found });
+    act(() => box("Scan or search").focus());
+    act(() => typeInto(box("Scan or search"), "MN/N2627/0007"));
+    key("Enter");
+    await settle();
+    expect(dialog()!.textContent).toContain("Bill MN/N2627/0007");
+  });
+
+  it("adds nothing to the bill behind from what is typed or scanned while a bill is open", async () => {
+    const api = await open({ extra: found });
+    scan(CODE);
+    await settle();
+    scan("HINGE");
+    await settle();
+    expect(api.sent.filter((s) => s.path.includes("HINGE"))).toHaveLength(0);
   });
 });

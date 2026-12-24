@@ -243,6 +243,20 @@ describe("a customer", () => {
     expect(undone).not.toContain("Undone:");
   });
 
+  it("says in words what a return did to the account", async () => {
+    const items = [
+      entry(6, { type: "refund", amount: "100.00", balance: "0.00", method: "cash" }),
+      entry(5, { type: "return_used", amount: "50.00", balance: "-100.00" }),
+      entry(4, { type: "return", amount: "-300.00", balance: "-150.00", billId: BILL, billNumber: "MN/N2627/0004" }),
+    ];
+    await customerPage({ [`GET /customers/${C1}/entries`]: answer({ items, next: null }) });
+    const shown = [...document.querySelectorAll("[data-entry]")].map((e) => e.textContent!);
+    expect(shown[0]).toContain("Money handed back");
+    expect(shown[1]).toContain("Used for exchange");
+    expect(shown[2]).toContain("Goods returned");
+    expect(shown[2]).toContain("MN/N2627/0004");
+  });
+
   it("shows the account newest first, in plain words, with balances, who and where", async () => {
     await customerPage({
       [`GET /customers/${C1}/entries`]: answer({ items: [entry(3, { type: "write_off", amount: "-100.00", balance: "1400.00", note: "Old friend" }), PAYMENT, SALE], next: null }),

@@ -172,11 +172,14 @@ export function key(k: string, gap = 5) {
     if (at instanceof HTMLButtonElement && k === "Enter") return at.click();
     // Chrome submits the form on Enter from a list too.
     if (at instanceof HTMLSelectElement && k === "Enter") return at.form?.requestSubmit();
-    if (!(at instanceof HTMLInputElement) || at.matches(":disabled")) return;
-    if (k === "Enter") return at.form?.requestSubmit();
-    if (k.length !== 1 || !["text", "search"].includes(at.type)) return;
+    if (!(at instanceof HTMLInputElement || at instanceof HTMLTextAreaElement) || at.matches(":disabled")) return;
+    if (at instanceof HTMLInputElement) {
+      if (k === "Enter") return at.form?.requestSubmit();
+      if (!["text", "search", "tel"].includes(at.type)) return;
+    }
+    if (k.length !== 1) return;
     const [from, to] = [at.selectionStart!, at.selectionEnd!];
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(at, at.value.slice(0, from) + k + at.value.slice(to));
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(at), "value")!.set!.call(at, at.value.slice(0, from) + k + at.value.slice(to));
     at.setSelectionRange(from + 1, from + 1);
     at.dispatchEvent(new Event("input", { bubbles: true }));
   });

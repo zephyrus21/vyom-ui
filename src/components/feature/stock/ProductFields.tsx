@@ -153,6 +153,14 @@ export function ProductFields({
         </label>
       )}
 
+      <div>
+        <label htmlFor="returnable" className="flex min-h-11 items-center gap-3 text-[15px] font-bold text-ink">
+          <input id="returnable" type="checkbox" checked={values.returnable} aria-disabled={frozen || undefined} onChange={(e) => set({ returnable: e.target.checked })} className="h-5 w-5 shrink-0 accent-primary" />
+          Can be returned
+        </label>
+        <p className="text-[13px] text-ink-muted">Untick for things the shop does not normally take back, such as food or made-to-order items.</p>
+      </div>
+
       {!table && single}
 
       {showOptions && <OptionsEditor model={model} typed={typed} setTyped={setTyped} error={errors.options ?? errors.variants} frozen={frozen} onModel={(m) => set({ model: m })} />}

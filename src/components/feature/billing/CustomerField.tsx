@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
 import { FieldNotes, TextField, inputClass, labelClass, secondaryButton } from "@/components/feature/settings/Field.tsx";
 import { api } from "@/lib/api.ts";
 import type { CartCustomer } from "@/lib/cart.ts";
@@ -8,10 +8,14 @@ import { money, phoneOf } from "@/lib/payment.ts";
 import type { BillKind } from "@/shared/bill-math.ts";
 import { parseMoney } from "@/shared/decimal.ts";
 import { GST_STATES, stateText } from "@/shared/gst-states.ts";
+import type { Occasion } from "@/shared/loyalty.ts";
 
 export type Customer = NonNullable<CartCustomer>;
 // What the shop's record of a phone number says. Paise; a balance below zero is the customer's money the shop holds.
-export type Account = { balance: bigint; limitLeft: bigint | null };
+// `loyalty`: left out while the shop's loyalty is off.
+export type Account = { balance: bigint; limitLeft: bigint | null; loyalty?: { points: number; offer: Occasion | null } };
+
+type Answer = { name: string; balance: string; limitLeft: string | null; loyalty?: Account["loyalty"] };
 
 const BLANK: Customer = { phone: "", name: "", gstin: "", placeOfSupply: "", address: "" };
 const signed = (text: string) => (text.startsWith("-") ? -parseMoney(text.slice(1)) : parseMoney(text));
@@ -30,7 +34,13 @@ export function CustomerField({
   offersUdhaar,
   required,
   again,
+  fixed = false,
+  rewards,
 }: {
+  // Points and offer, under what the account says.
+  rewards?: ReactNode;
+  // An exchange of an account's bill: the new bill is that customer's.
+  fixed?: boolean;
   value: CartCustomer;
   onChange: (change: (customer: Customer) => Customer) => void;
   onAccount: (account: Account | null) => void;
@@ -53,8 +63,8 @@ export function CustomerField({
   const ask = `${phone} ${again} ${retry}`;
   const looking = phone === null ? null : looked?.ask === ask ? looked.status : "busy";
 
-  const found = useEffectEvent((answer: { name: string; balance: string; limitLeft: string | null }) => {
-    onAccount({ balance: signed(answer.balance), limitLeft: answer.limitLeft === null ? null : parseMoney(answer.limitLeft) });
+  const found = useEffectEvent((answer: Answer) => {
+    onAccount({ balance: signed(answer.balance), limitLeft: answer.limitLeft === null ? null : parseMoney(answer.limitLeft), loyalty: answer.loyalty });
     // The stored name stays, whatever was typed.
     if (answer.name) onChange((c) => ({ ...c, name: answer.name, known: true }));
   });
@@ -64,7 +74,7 @@ export function CustomerField({
     reset();
     if (phone === null) return;
     let stale = false;
-    api<{ customer: { name: string; balance: string; limitLeft: string | null } | null }>("POST", "/customers/lookup", { phone }).then(
+    api<{ customer: Answer | null }>("POST", "/customers/lookup", { phone }).then(
       (answer) => {
         if (stale) return;
         setLooked({ ask, status: answer.customer ? "found" : "new" });
@@ -101,6 +111,7 @@ export function CustomerField({
         inputMode="tel"
         autoComplete="off"
         autoFocus={value === null}
+        readOnly={fixed}
         value={customer.phone}
         // The name found for one number does not belong to another.
         onChange={(text) => onChange((c) => ({ ...c, phone: text, ...(c.known && phoneOf(text) !== phoneOf(c.phone) && { name: "", known: false }) }))}
@@ -124,6 +135,7 @@ export function CustomerField({
           </>
         )}
       </div>
+      {rewards}
       {customer.known ? (
         <p className={`text-[15px] font-bold text-ink ${wrap}`}>{customer.name}</p>
       ) : (

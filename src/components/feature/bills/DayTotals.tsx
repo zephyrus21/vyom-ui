@@ -31,6 +31,7 @@ function WayCard({ s, way, name, place, currency }: { s: Summary; way: Way; name
     ["Udhaar payments reversed", "−", s.udhaarReversed[way], false],
     ["Given back for cancelled bills", "−", s.cancelReturns[way], true],
     ["Credit handed back", "−", s.creditHandedBack[way], false],
+    ["Given back for returns", "−", s.returnsGiven[way], false],
   ];
   return (
     <section aria-label={name} className="min-w-0 rounded-2xl border border-line bg-panel p-3.5">

@@ -7,16 +7,22 @@ import { FrozenLine } from "@/components/feature/stock/FrozenLine.tsx";
 import { useScanKeys } from "@/components/feature/stock/scanKeys.ts";
 import { Modal } from "@/components/ui/Modal.tsx";
 import { ApiError, api, messageOf } from "@/lib/api.ts";
-import { EMPTY_CART, billKindOf, cartTotals, lineName, priceProblem, qtyProblem, type BillSettings, type Cart, type Unit } from "@/lib/cart.ts";
+import { OFFER_NAME, pointsText, pointsWorth } from "@/lib/loyalty.ts";
+import { EMPTY_CART, billKindOf, billParts, cartTotals, exchangeFigures, lineName, loyaltyFigures, priceProblem, qtyProblem, type BillSettings, type Cart, type Unit } from "@/lib/cart.ts";
 import { changeBill, syncBill, useBills, type Where } from "@/lib/held-bills.ts";
 import {
   LOST_BILL,
+  LOST_EXCHANGE,
   METHOD_NAME,
   addMethod,
   amountText,
   amountsOf,
   billBodyOf,
   billKey,
+  billPart,
+  exchangeBodyOf,
+  isExchange,
+  shortfall,
   chooseMethod,
   clearAmounts,
   lastMethod,
@@ -34,7 +40,9 @@ import {
   type Pay,
 } from "@/lib/payment.ts";
 import { billBody } from "@/shared/billing-schemas.ts";
+import type { Occasion } from "@/shared/loyalty.ts";
 import { formatMoney, parseMoney } from "@/shared/decimal.ts";
+import { exchangeBody } from "@/shared/return-schemas.ts";
 import { hasPermission } from "@/shared/permissions.ts";
 import { hsnBody } from "@/shared/product-schemas.ts";
 import { gstin } from "@/shared/schemas.ts";
@@ -58,6 +66,14 @@ const NOTHING: Refusal = { message: "", points: [], gone: [], hsn: [], required:
 // The server forgets a request key after 7 days; after that a repeat would make a second bill.
 const TOO_OLD_MS = 6 * 24 * 60 * 60 * 1000;
 const CLOSE_WARNING = "The bill may have been saved. Check Bills before you take this money again. It stays here, to try again.";
+const WAYS = [
+  ["cash", "Cash"],
+  ["upi", "UPI"],
+  ["card", "Card"],
+] as const;
+const radioRow = "flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border border-line bg-panel px-3.5 py-2 text-[15px] font-bold text-ink [overflow-wrap:anywhere]";
+const radio = "!h-5 !w-5 shrink-0 accent-primary";
+const CLOSE_WARNING_EXCHANGE = "The exchange may have been saved. Check Bills before you hand anything over again. It stays here, to try again.";
 const box = "rounded-xl border border-danger bg-danger-bg px-3 py-2 text-[14px] font-semibold text-ink [overflow-wrap:anywhere]";
 
 export function PaymentDialog({ cart, settings, units, where, takenOff, refresh, onClose }: PayProps) {
@@ -75,7 +91,8 @@ export function PaymentDialog({ cart, settings, units, where, takenOff, refresh,
   const [problem, setProblem] = useState<string | null>(null);
   const [changes, setChanges] = useState<string[]>([]);
   // The new prices are being read, or could not be.
-  const [reading, setReading] = useState<"busy" | "failed" | null>(null);
+  // `stopped`: the old bill of an exchange can't be read any more, so reading again would not help.
+  const [reading, setReading] = useState<"busy" | "failed" | { stopped: string } | null>(null);
   const [codes, setCodes] = useState<Record<string, string>>({});
   const [savingCodes, setSavingCodes] = useState(false);
   const [lostAsk, setLostAsk] = useState(false);
@@ -87,12 +104,27 @@ export function PaymentDialog({ cart, settings, units, where, takenOff, refresh,
   const saveRef = useRef<HTMLButtonElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
 
-  const total = cartTotals(cart, settings).total;
-  const [seen, setSeen] = useState<{ total: bigint; was: bigint | null }>({ total, was: null });
-  // A total other than the one the amounts were chosen for: they are chosen again.
-  if (!pending && seen.total !== total) {
-    setSeen({ total, was: seen.total });
-    setPay(clearAmounts);
+  const exchange = exchangeFigures(cart, settings);
+  // What the ways of payment make up: of an exchange, only what the returned goods don't pay.
+  const total = exchange ? exchange.toPay : cartTotals(cart, settings).total;
+  const give = exchange?.give ?? 0n;
+  const ways = cart.exchange?.state.ways;
+  const allowed = [...(ways?.money ? (["money"] as const) : []), ...(ways?.credit ? (["credit"] as const) : [])];
+  const [wanted, setWanted] = useState<"money" | "credit" | null>(null);
+  const [way, setWay] = useState<"cash" | "upi" | "card" | null>(null);
+  // With one possibility there is nothing to choose; with two, nothing is chosen beforehand.
+  const back = give === 0n ? null : allowed.length === 1 ? allowed[0]! : wanted !== null && allowed.includes(wanted) ? wanted : null;
+  const accountKind = cart.exchange?.state.account;
+  const rewards = loyaltyFigures(cart, settings);
+  // Whose points these are, and how many were typed: the person's own doing.
+  const mine = rewards ? `${rewards.phone}|${rewards.use}` : "";
+  const [seen, setSeen] = useState<{ total: bigint; was: bigint | null; mine: string }>({ total, was: null, mine });
+  // A total other than the one the amounts were chosen for: they are chosen again, and it is said. Not where it moved
+  // because a number or points were typed here: the offer and the points have their own lines.
+  if (!pending && (seen.total !== total || seen.mine !== mine)) {
+    const moved = seen.total !== total && seen.mine === mine;
+    setSeen({ total, was: moved ? seen.total : seen.total === total ? seen.was : null, mine });
+    if (moved) setPay(clearAmounts);
   }
 
   const customer = cart.customer;
@@ -112,9 +144,36 @@ export function PaymentDialog({ cart, settings, units, where, takenOff, refresh,
   const mayLetGo = hasPermission(me.user, "bill.discount");
   const text = (paise: bigint) => money(paise, currency);
   const offered: Method[] = ["cash", "upi", "card", ...(mayUdhaar && named ? (["udhaar"] as const) : []), ...(named && held > 0n ? (["credit"] as const) : [])];
+  const canRedeem = hasPermission(me.user, "loyalty.redeem");
+  const rates = settings.loyalty;
+  const tooFew = (asked: number) => rates !== undefined && asked > 0 && asked < rates.minPoints;
+  const pointsProblem = (): string | null => {
+    if (!rewards || !canRedeem || rewards.use.trim() === "") return null;
+    if (!/^\s*\d{1,9}\s*$/.test(rewards.use)) return "Points to use: enter a whole number.";
+    if (rewards.asked > rewards.points) return `Only ${pointsText(Math.max(rewards.points, 0))} can be used.`;
+    return tooFew(rewards.asked) ? `Use at least ${rates!.minPoints} points, or none.` : null;
+  };
+  const setUse = (use: string) => {
+    setProblem(null);
+    changeBill(where, (c) => (c.pending || !rewards ? c : { ...c, loyalty: { phone: rewards.phone, points: c.loyalty?.points ?? rewards.points, offer: c.loyalty?.offer ?? rewards.due, use } }));
+  };
+  // The account's answer: the bill keeps what it says of points and offer, so that every total here and behind has them.
+  const onAccount = (next: Account | null) => {
+    setAccount(next);
+    if (!next) return;
+    changeBill(where, (c) => {
+      const phone = phoneOf(c.customer?.phone ?? "");
+      if (c.pending || phone === null) return c;
+      const had = c.loyalty?.phone === phone ? c.loyalty : undefined;
+      if (!next.loyalty) return c.loyalty ? { ...c, loyalty: undefined } : c;
+      if (had && had.points === next.loyalty.points && had.offer === next.loyalty.offer) return c;
+      return { ...c, loyalty: { phone, ...next.loyalty, use: had?.use ?? "" } };
+    });
+  };
   const unchosen = pay.auto === null && pay.methods.every((m) => !(pay.typed[m] ?? "").trim());
 
   // What may still go on udhaar, the credit used counted; null when there is no limit.
+  // What an exchange puts back on udhaar came off it just before, so it takes no room.
   const room = !account || account.limitLeft === null ? null : account.limitLeft > credit ? account.limitLeft - credit : 0n;
   const overLimit = udhaar > 0n && room !== null && udhaar > room ? `Only ${text(room)} more can go on this customer's udhaar.` : null;
 
@@ -123,7 +182,13 @@ export function PaymentDialog({ cart, settings, units, where, takenOff, refresh,
     if (cart.lines.length === 0) return "Nothing is left on this bill. Close and add an item.";
     const bad = cart.lines.find((l) => qtyProblem(l, units) !== null || priceProblem(l) !== null);
     if (bad) return `Close, and check the quantity and price of ${lineName(bad)}.`;
+    if (typeof reading === "object" && reading !== null) return reading.stopped;
     if (refusal.gone.length > 0 || reading !== null) return "Check the new prices first.";
+    if (exchange?.stale) return "Less can come back now than was chosen. Close, leave the exchange and start it again.";
+    const short = shortfall(cart, exchange);
+    if (short !== null) return `The new items are worth ${text(short)} less than what came back. Close and add more items.`;
+    const points = pointsProblem();
+    if (points !== null) return points;
     if (customer && customer.phone.trim() !== "" && phone === null) return "Enter a 10-digit phone number, or clear it.";
     if (kind !== "normal" && customer && !gstin.safeParse(customer.gstin).success) return "Enter a 15-character GSTIN, or clear it.";
     if (total > 0n) {
@@ -132,6 +197,11 @@ export function PaymentDialog({ cart, settings, units, where, takenOff, refresh,
       if (wrong) return `${METHOD_NAME[wrong]}: ${now.problems[wrong]}`;
       if (over > 0n) return `The amounts are ${text(over)} more than the total.`;
       if (missing > 0n && letGo === null) return `${text(missing)} is still to be paid.`;
+    }
+    if (give > 0n) {
+      if (back === null) return "Choose what happens to the money.";
+      if (back === "money" && way === null) return "Choose how you give the money back: cash, UPI or card.";
+      if (back === "credit" && accountKind !== "live" && phone === null) return "Add the phone number of the customer who keeps the credit.";
     }
     if (udhaar > 0n && !named) return "Add the customer's phone number and name for udhaar.";
     if (credit > 0n && !named) return "Add the customer's phone number and name to use their credit.";
@@ -165,12 +235,13 @@ export function PaymentDialog({ cart, settings, units, where, takenOff, refresh,
     if (syncBill(where) || useBills.getState().bills[key] !== cart) return setProblem(null);
     const stop = why();
     if (stop !== null) return setProblem(stop);
-    const body = billBody.safeParse(billBodyOf(cart, settings, { amounts, received: pay.received, letGo, note: pay.note, requestKey: crypto.randomUUID() }));
+    const paid = { amounts, received: pay.received, letGo, note: pay.note, requestKey: crypto.randomUUID() };
+    const body = exchange ? exchangeBody.safeParse(exchangeBodyOf(cart, settings, { ...paid, give: back, method: way })) : billBody.safeParse(billBodyOf(cart, settings, paid));
     if (!body.success) return setProblem(body.error.issues[0]!.message);
     setProblem(null);
     setRefusal(NOTHING);
     setChanges([]);
-    setSeen({ total, was: null });
+    setSeen({ total, was: null, mine });
     changeBill(where, (c) => ({ ...c, pending: { body: body.data, at: Date.now(), userId: me.user.id, userName: me.user.name } }));
     void sendBill(where, false);
   };
@@ -183,28 +254,45 @@ export function PaymentDialog({ cart, settings, units, where, takenOff, refresh,
         setReading(null);
         setChanges(said);
       },
-      () => setReading("failed"),
+      (failure: unknown) => {
+        const final = exchange !== null && failure instanceof ApiError && ["ALREADY_CANCELLED", "FORBIDDEN", "NOT_FOUND"].includes(failure.code);
+        setReading(final ? { stopped: `${messageOf(failure)} Close, then leave the exchange.` } : "failed");
+      },
     );
   };
 
   const onRefused = useEffectEvent((failure: ApiError) => {
     const d = (failure.details ?? {}) as { gone?: number[]; lines?: { line: number; message?: string }[]; products?: Missing[]; required?: string[]; asksPrice?: boolean };
-    const name = (i: number) => (cart.lines[i] ? lineName(cart.lines[i]) : `line ${i + 1}`);
+    // The server numbers the lines of the request, which an exchange may split.
+    const parts = billParts(cart, settings);
+    const name = (i: number) => (parts[i] ? lineName(parts[i].line) : `line ${i + 1}`);
     const next: Refusal = { ...NOTHING, message: failure.message };
     if (failure.code === "PRICE_CHANGED") {
       next.gone = (d.gone ?? []).map(name);
       // Lines that are gone come off only when the person agrees.
       if (next.gone.length === 0) read();
+      const now = (d as { loyalty?: { offer: Occasion | null; points: number } }).loyalty;
+      if (now && rewards) {
+        if (now.offer !== rewards.due) next.points.push(now.offer ? `${OFFER_NAME[now.offer]} is due: it is taken off.` : `The ${rewards.due} offer isn't due now.`);
+        if (now.points !== rewards.points) next.points.push(`The customer has ${pointsText(now.points)} now.`);
+        changeBill(where, (c) => (c.pending || !c.loyalty ? c : { ...c, loyalty: { ...c.loyalty, ...now } }));
+      }
     } else if (failure.code === "NOT_ENOUGH_STOCK") {
       next.message = "There isn't enough stock.";
       next.points = (d.lines ?? []).map((l) => `Line ${l.line + 1}, ${name(l.line)}: ${l.message}`);
+      read();
+    } else if (failure.code === "NOT_ENOUGH_POINTS") {
+      const points = (d as { points?: number }).points;
+      if (points !== undefined) changeBill(where, (c) => (c.pending || !c.loyalty ? c : { ...c, loyalty: { ...c.loyalty, points } }));
+      setAgain((n) => n + 1);
       read();
     } else if (failure.code === "HSN_MISSING") next.hsn = d.products ?? [];
     else if (failure.code === "CREDIT_LIMIT" || failure.code === "NOT_ENOUGH_CREDIT") setAgain((n) => n + 1);
     else if (failure.code === "VALIDATION") {
       next.required = d.required ?? [];
       if (d.asksPrice !== undefined) read();
-    } else if (failure.code === "FORBIDDEN") void refreshSession();
+    } else if (failure.code === "RETURN_CHANGED" || failure.code === "RETURN_NOT_ALLOWED") read();
+    else if (failure.code === "FORBIDDEN") void refreshSession();
     setRefusal(next);
   });
   const refused = sending?.refused;
@@ -250,23 +338,67 @@ export function PaymentDialog({ cart, settings, units, where, takenOff, refresh,
     onClose();
   };
 
+  // What the customer has, and with the right, what is used of it.
+  function points() {
+    const { points: has, asked, need, due, use } = rewards!;
+    const worth = pointsWorth(has, rates!);
+    const enough = has > 0 && has >= rates!.minPoints;
+    const problem = pointsProblem();
+    return (
+      <div className="space-y-2 text-[14px] font-semibold text-ink [overflow-wrap:anywhere]">
+        <p>{`Has ${pointsText(has)}${has > 0 && !enough ? `. ${rates!.minPoints} are needed before they can be used.` : worth > 0n ? `, worth ${text(worth)}.` : "."}`}</p>
+        {due && <p>{`${OFFER_NAME[due]} today.`}</p>}
+        {canRedeem && enough && (
+          <>
+            <div className="flex items-end gap-2">
+              <div className="min-w-0 flex-1">
+                <TextField id="pay-points" label="Points to use" inputMode="numeric" autoComplete="off" maxLength={9} value={use} onChange={setUse} error={problem} />
+              </div>
+              <button type="button" onClick={() => setUse(need === 0 ? "" : String(Math.min(has, Math.max(need, rates!.minPoints))))} className={secondaryButton}>
+                Use all
+              </button>
+            </div>
+            {problem === null && need < has && asked >= need && asked > 0 && <p>{`Only ${pointsText(need)} are needed for this bill. The rest stay with the customer.`}</p>}
+          </>
+        )}
+      </div>
+    );
+  }
+
+  const saveLabel = exchange ? "Save exchange" : "Save bill";
+
   if (pending) {
-    const body = pending.body;
+    const sent = pending.body;
+    const body = billPart(sent);
+    const swap = isExchange(sent) ? sent : null;
     const mine = pending.userId === me.user.id;
     const old = openedAt - pending.at > TOO_OLD_MS;
     const canRetry = mine && !pending.stripped && !old;
-    const message = sending?.unknown ?? LOST_BILL;
+    const message = sending?.unknown ?? (swap ? LOST_EXCHANGE : LOST_BILL);
+    const what = swap ? "exchange" : "bill";
     const cannot = !mine
-      ? `${pending.userName} sent this bill and got no answer. ${pending.userName} must sign in and try again, or check Bills.`
-      : "This bill got no answer and can't be sent again. Check Bills to see whether it was saved.";
+      ? `${pending.userName} sent this ${what} and got no answer. ${pending.userName} must sign in and try again, or check Bills.`
+      : `This ${what} got no answer and can't be sent again. Check Bills to see whether it was saved.`;
     return (
-      <Modal title="Take payment" onClose={close} busy={busy}>
+      <Modal title={swap ? "Exchange" : "Take payment"} onClose={close} busy={busy}>
         <div className="space-y-4">
           <dl className="space-y-1 text-[15px] font-semibold text-ink [overflow-wrap:anywhere]">
             <div className="flex flex-wrap justify-between gap-x-3 text-2xl font-extrabold">
-              <dt>Total</dt>
+              <dt>{swap ? "New items" : "Total"}</dt>
               <dd className="num">{text(parseMoney(body.seenTotal))}</dd>
             </div>
+            {swap && (
+              <div className="flex flex-wrap justify-between gap-x-3">
+                <dt>Came back</dt>
+                <dd className="num">{text(parseMoney(swap.seen.value))}</dd>
+              </div>
+            )}
+            {swap && swap.rest.give !== null && (
+              <div className="flex flex-wrap justify-between gap-x-3">
+                <dt>{swap.rest.give === "money" ? "To give back" : "To keep as credit"}</dt>
+                <dd className="num">{text(parseMoney(swap.seen.give))}</dd>
+              </div>
+            )}
             {Object.entries(body.payments).map(([method, amount]) => (
               <div key={method} className="flex flex-wrap justify-between gap-x-3">
                 <dt>{METHOD_NAME[method as Method]}</dt>
@@ -298,7 +430,7 @@ export function PaymentDialog({ cart, settings, units, where, takenOff, refresh,
                 void sendBill(where, true);
               }}
               closeAfterLost={onClose}
-              closeWarning={CLOSE_WARNING}
+              closeWarning={swap ? CLOSE_WARNING_EXCHANGE : CLOSE_WARNING}
             />
           )}
           {!busy && !canRetry && (
@@ -315,7 +447,7 @@ export function PaymentDialog({ cart, settings, units, where, takenOff, refresh,
           {!busy && removeAsk && (
             <div className="space-y-2">
               <p role="alert" className={box}>
-                Look in Bills first. If the bill is not there, it was not saved and you must make it again.
+                {swap ? "Look at the old bill in Bills first. If no return is there, the exchange was not saved and you must make it again." : "Look in Bills first. If the bill is not there, it was not saved and you must make it again."}
               </p>
               <div className="flex flex-wrap gap-2.5">
                 <button type="button" autoFocus onClick={() => setRemoveAsk(false)} className={`${secondaryButton} flex-1`}>
@@ -324,7 +456,7 @@ export function PaymentDialog({ cart, settings, units, where, takenOff, refresh,
                 <button
                   type="button"
                   onClick={() => {
-                    changeBill(where, (c) => (c.pending?.body.requestKey === body.requestKey ? EMPTY_CART : c));
+                    changeBill(where, (c) => (c.pending?.body.requestKey === sent.requestKey ? EMPTY_CART : c));
                     setSend(key, null);
                     onClose();
                   }}
@@ -354,12 +486,25 @@ export function PaymentDialog({ cart, settings, units, where, takenOff, refresh,
   const cashShort = !pay.split && cash > 0n && !received.problem && pay.received.trim() !== "" && received.value < cash;
 
   return (
-    <Modal title="Take payment" onClose={close}>
+    <Modal title={exchange && total === 0n ? "Exchange" : "Take payment"} onClose={close}>
       <form ref={formRef} noValidate onSubmit={(event) => event.preventDefault()} className="space-y-4">
         <p className="flex flex-wrap items-baseline justify-between gap-x-3 font-extrabold text-ink">
-          <span className="text-[16px]">Total</span>
-          <span className="num min-w-0 text-3xl [overflow-wrap:anywhere]">{text(total)}</span>
+          <span className="text-[16px]">{!exchange ? "Total" : total > 0n ? "To pay" : give > 0n ? "To give" : "Nothing to pay or give"}</span>
+          <span className="num min-w-0 text-3xl [overflow-wrap:anywhere]">{exchange && total === 0n ? (give > 0n ? text(give) : "") : text(total)}</span>
         </p>
+        {rewards?.offer && (
+          <p className="flex flex-wrap justify-between gap-x-3 text-[14px] font-bold text-ink">
+            <span>{OFFER_NAME[rewards.offer]}</span>
+            <span className="num min-w-0 [overflow-wrap:anywhere]">{`−${text(rewards.offerAmount)}`}</span>
+          </p>
+        )}
+        {rewards && rewards.pointsAmount > 0n && (
+          <p className="flex flex-wrap justify-between gap-x-3 text-[14px] font-bold text-ink">
+            <span>{`Points used (${rewards.used})`}</span>
+            <span className="num min-w-0 [overflow-wrap:anywhere]">{`−${text(rewards.pointsAmount)}`}</span>
+          </p>
+        )}
+        {exchange && exchange.onUdhaar > 0n && <p className="text-[14px] font-semibold text-ink [overflow-wrap:anywhere]">{`${text(exchange.onUdhaar)} goes back on udhaar.`}</p>}
 
         {(refusal.message !== "" || takenOff !== null || seen.was !== null || changes.length > 0) && (
           <div role="alert" className="space-y-1 rounded-xl bg-warn-bg px-3 py-2 text-[14px] font-semibold text-warn [overflow-wrap:anywhere]">
@@ -369,7 +514,7 @@ export function PaymentDialog({ cart, settings, units, where, takenOff, refresh,
             {[...refusal.points, ...changes].map((line) => (
               <p key={line}>{line}</p>
             ))}
-            {seen.was !== null && <p>{`The total was ${text(seen.was)}, now ${text(total)}.`}</p>}
+            {seen.was !== null && <p>{`${exchange ? "To pay" : "The total"} was ${text(seen.was)}, now ${text(total)}.`}</p>}
             {refusal.gone.length > 0 && (
               <>
                 <p>{`No longer sold as on this bill: ${refusal.gone.join(", ")}`}</p>
@@ -386,6 +531,11 @@ export function PaymentDialog({ cart, settings, units, where, takenOff, refresh,
               </>
             )}
           </div>
+        )}
+        {typeof reading === "object" && reading !== null && (
+          <p role="alert" className={box}>
+            {reading.stopped}
+          </p>
         )}
         {reading === "failed" && (
           <div className={`${box} flex flex-wrap items-center gap-2`}>
@@ -513,6 +663,49 @@ export function PaymentDialog({ cart, settings, units, where, takenOff, refresh,
           </fieldset>
         )}
 
+        {give > 0n && allowed.length > 0 && (
+          <fieldset className="min-w-0 space-y-2">
+            <legend className="mb-2 text-[15px] font-bold text-ink">What happens to the money?</legend>
+            {allowed.map((g) => (
+              <label key={g} className={radioRow}>
+                <input
+                  type="radio"
+                  name="give"
+                  className={radio}
+                  checked={back === g}
+                  onChange={() => {
+                    setWanted(g);
+                    setProblem(null);
+                  }}
+                />
+                {g === "money" ? `Give ${text(give)} back` : `Keep ${text(give)} as credit`}
+              </label>
+            ))}
+          </fieldset>
+        )}
+        {give > 0n && back === "money" && (
+          <fieldset className="min-w-0">
+            <legend className="mb-2 text-[13px] font-bold text-ink-muted">Give it back by</legend>
+            <div className="grid grid-cols-3 gap-2">
+              {WAYS.map(([value, label]) => (
+                <label key={value} className={`${radioRow} justify-center !gap-2 !px-2`}>
+                  <input
+                    type="radio"
+                    name="way"
+                    className={radio}
+                    checked={way === value}
+                    onChange={() => {
+                      setWay(value);
+                      setProblem(null);
+                    }}
+                  />
+                  {label}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        )}
+
         {udhaar > 0n && account !== null && <p className="num text-[15px] font-bold text-ink [overflow-wrap:anywhere]">{`Will owe ${text(account.balance + credit + udhaar > 0n ? account.balance + credit + udhaar : 0n)}`}</p>}
 
         {overLimit !== null && problem !== overLimit && <p className={box}>{overLimit}</p>}
@@ -520,7 +713,8 @@ export function PaymentDialog({ cart, settings, units, where, takenOff, refresh,
         <CustomerField
           value={customer}
           onChange={setCustomer}
-          onAccount={setAccount}
+          onAccount={onAccount}
+          rewards={rewards && rates && points()}
           account={account}
           kind={kind}
           stateCode={settings.stateCode}
@@ -528,6 +722,7 @@ export function PaymentDialog({ cart, settings, units, where, takenOff, refresh,
           offersUdhaar={mayUdhaar}
           required={refusal.required}
           again={again}
+          fixed={accountKind === "live"}
         />
 
         <div className="sticky -bottom-5 -mx-5 -mb-5 space-y-2 border-t border-line bg-panel px-5 py-3">
@@ -541,8 +736,8 @@ export function PaymentDialog({ cart, settings, units, where, takenOff, refresh,
               {problem}
             </p>
           )}
-          <button ref={saveRef} type="button" aria-disabled={why() !== null} aria-label="Save bill" onClick={save} className={`${primaryButton} w-full flex-wrap aria-disabled:opacity-60`}>
-            <span>Save bill</span>
+          <button ref={saveRef} type="button" aria-disabled={why() !== null} aria-label={saveLabel} onClick={save} className={`${primaryButton} w-full flex-wrap aria-disabled:opacity-60`}>
+            <span>{saveLabel}</span>
             <span aria-hidden className="num min-w-0 [overflow-wrap:anywhere]">
               {formatMoney(total) === "0.00" ? "" : `· ${text(total)}`}
             </span>

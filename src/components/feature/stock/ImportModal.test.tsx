@@ -820,3 +820,10 @@ describe("ImportModal: before a file is chosen", () => {
     expect(fileInput(c)!.className).toContain("disabled:opacity-50");
   });
 });
+
+describe("ImportModal help", () => {
+  it("explains the column Can be returned", () => {
+    const { c } = renderImport();
+    expect(text(c)).toContain("“Can be returned” takes Yes or No. Left empty it means Yes.");
+  });
+});

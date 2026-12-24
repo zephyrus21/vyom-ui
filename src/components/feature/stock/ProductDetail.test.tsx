@@ -103,6 +103,15 @@ describe("Product details: history", () => {
     expect(c.textContent).toContain("Owner Person");
   });
 
+  it("names the return that brought stock back, not a bill", async () => {
+    const items = [MOVE("m6", "sale_return", { billNumber: "MN/NC2627/0001" }), MOVE("m7", "sale", { billNumber: "MN/N2627/0042" })];
+    const { c } = open(makeMe(), { [`GET /products/${P.shoe}/batches`]: json(200, BATCHES), [`GET /products/${P.shoe}/history`]: json(200, { items, next: null }) });
+    await settle();
+    expect(c.textContent).toContain("Return MN/NC2627/0001");
+    expect(c.textContent).not.toContain("Bill MN/NC2627/0001");
+    expect(c.textContent).toContain("Bill MN/N2627/0042");
+  });
+
   it("hides loss values when the server did not send them", async () => {
     const items = [MOVE("m2", "out", { qty: "1", reason: "Damaged", isLoss: true })];
     const { c } = open(makeMe(), { [`GET /products/${P.shoe}/batches`]: json(200, BATCHES), [`GET /products/${P.shoe}/history`]: json(200, { items, next: null }) });

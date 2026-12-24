@@ -128,3 +128,14 @@ describe("ThemeCard types in every field", () => {
     expect(field(document.body, "Background colour").value).toBe("#fdf6ee");
   });
 });
+
+describe("ThemeCard save", () => {
+  it("sends the theme and nothing else", async () => {
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => json(200, { ...makeMe().shop }));
+    vi.stubGlobal("fetch", fetchMock);
+    renderCard();
+    typeInto(field(document.body, "Main colour"), "#1f5f99");
+    await act(async () => button(document.body, "Save theme").click());
+    expect(JSON.parse(fetchMock.mock.calls[0]![1]!.body as string)).toEqual({ theme: { primary: "#1f5f99", background: makeMe().shop.theme.background } });
+  });
+});

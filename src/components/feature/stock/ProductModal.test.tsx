@@ -188,3 +188,21 @@ describe("ProductModal opening stock", () => {
     expect(sent.filter((s) => s.method === "POST")).toHaveLength(0);
   });
 });
+
+describe("ProductModal can be returned", () => {
+  const box = () => at("Can be returned") as HTMLInputElement;
+
+  it("is ticked for a new product", async () => {
+    await open({ me: makeMe({ role: "Owner" }) });
+    expect(box().checked).toBe(true);
+  });
+
+  it("shows the stored mark and saves a change to it", async () => {
+    const { sent } = await open({ me: makeMe({ role: "Owner" }), productId: detail().id, product: detail({ returnable: false }) });
+    expect(box().checked).toBe(false);
+    await act(async () => box().click());
+    await act(async () => button(mounted!.container, "Save changes").click());
+    await flush();
+    expect(sent.find((s) => s.method === "PUT")!.body).toMatchObject({ returnable: true });
+  });
+});
