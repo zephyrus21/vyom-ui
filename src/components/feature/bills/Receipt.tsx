@@ -51,8 +51,9 @@ const Mark = ({ children }: { children: ReactNode }) => (
 // The label wraps; the money never does, and drops to its own line when both don't fit.
 export function Row({ label, value, name, strong }: { label: ReactNode; value: ReactNode; name?: string; strong?: boolean }) {
   return (
-    <div data-row={name} className={`flex flex-wrap justify-between gap-x-2 ${strong ? "text-[14px] font-extrabold" : ""}`}>
-      <span className="min-w-0">{label}</span>
+    // A long label wraps; its amount stays on its line.
+    <div data-row={name} className={`flex items-end justify-between gap-x-2 ${strong ? "text-[14px] font-extrabold" : ""}`}>
+      <span className="min-w-0 [overflow-wrap:anywhere]">{label}</span>
       <span className="ml-auto whitespace-nowrap">{value}</span>
     </div>
   );

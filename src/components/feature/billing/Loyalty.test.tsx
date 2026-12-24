@@ -186,7 +186,7 @@ describe("points", () => {
     extra = { "POST /customers/lookup": found({ points: -20, offer: null }) };
     await open();
     await customer();
-    expect(said()).toContain("Has −20 points.");
+    expect(said()).toContain("Has −20 points. None can be used: points from returned or cancelled bills were already spent.");
     expect(has("Use all")).toBe(false);
   });
 
@@ -236,6 +236,99 @@ describe("a held bill", () => {
   });
 });
 
+const refusedPoints = (points: number) => ({
+  "POST /bills": json(409, { error: { code: "NOT_ENOUGH_POINTS", message: "The customer doesn't have that many points. Use fewer.", details: { points } }, requestId: "t" }),
+  "POST /customers/lookup": found({ points, offer: "birthday" }),
+});
+
+describe("points that can no longer be used", () => {
+  const TAKEN = "The points were taken off: at least 100 are needed to use them.";
+
+  it("come off the bill after a refusal, with the reason and the new total, and are not sent again", async () => {
+    await open();
+    await customer();
+    await click("Use all");
+    extra = refusedPoints(12);
+    await click("Save bill");
+    expect(said()).toContain(TAKEN);
+    expect(said()).toContain("The total was ₹875, now ₹900.");
+    expect(said()).not.toMatch(/Only .* can be used|Use fewer/);
+    expect(said()).not.toContain("Points used");
+    extra = { "POST /customers/lookup": found({ points: 12, offer: "birthday" }) };
+    await click("Cash");
+    await click("Save bill");
+    expect(posts().at(-1)!.body).not.toHaveProperty("points");
+    expect(posts().at(-1)!.body).toMatchObject({ seenTotal: "900.00" });
+  });
+
+  it("come off a held bill taken back", async () => {
+    await open();
+    await customer();
+    await click("Use all");
+    await click("Close");
+    await click("Hold");
+    extra = { "POST /customers/lookup": found({ points: 40, offer: "birthday" }) };
+    await click("Held 1");
+    await click("Take back");
+    expect(page()).toContain(TAKEN);
+    await click("Take payment");
+    expect(said()).toContain(TAKEN);
+    await click("Save bill");
+    expect(posts().at(-1)!.body).not.toHaveProperty("points");
+  });
+
+  it("come off after a reload", async () => {
+    await open();
+    await customer();
+    await click("Use all");
+    view!.unmount();
+    extra = { "POST /customers/lookup": found({ points: -20, offer: null }) };
+    await open();
+    expect(page()).toContain("The points were taken off: none can be used now.");
+    expect(Object.values({ ...localStorage }).join("")).not.toContain('"use":"250"');
+  });
+});
+
+describe("a held bill taken back", () => {
+  it("shows no offer or points until they are read again", async () => {
+    await open();
+    await customer();
+    await click("Close");
+    await click("Hold");
+    extra = { "POST /customers/lookup": () => new Promise<Response>(() => {}) };
+    await click("Held 1");
+    await click("Take back");
+    expect(page()).not.toContain("Birthday offer");
+    await click("Take payment");
+    expect(said()).not.toMatch(/Birthday offer|Has 250/);
+  });
+
+  it("reads them afresh", async () => {
+    await open();
+    await customer();
+    await click("Close");
+    await click("Hold");
+    extra = { "POST /customers/lookup": found({ points: 40, offer: null }) };
+    await click("Held 1");
+    await click("Take back");
+    expect(page()).not.toContain("Birthday offer");
+  });
+});
+
+describe("a refusal about an offer the bill did not know of", () => {
+  it("reads the number again and says the new total before anyone pays", async () => {
+    extra = { "POST /customers/lookup": () => Promise.reject(new TypeError("offline")) };
+    await open();
+    await customer();
+    extra = {
+      "POST /bills": json(409, { error: { code: "PRICE_CHANGED", message: "Something on this bill changed.", details: { lines: [], gone: [], total: "900.00", loyalty: { offer: "birthday", points: 250, pointsPerRupee: 10, minPoints: 100, offerPercent: "10.00", offerCap: "200.00" } } }, requestId: "t" }),
+    };
+    await click("Save bill");
+    expect(said()).toContain("Birthday offer−₹100");
+    expect(said()).toContain("The total was ₹1,000, now ₹900.");
+  });
+});
+
 describe("after saving", () => {
   it("says what was earned and how many points there are", async () => {
     const bill = makeBill({ lines: [{ price: "1000" }], loyalty: { offer: null, used: 0, value: "0.00", earned: 10, balance: 260 } });
@@ -243,5 +336,40 @@ describe("after saving", () => {
     await settle();
     expect(document.body.textContent).toContain("Points earned on this bill: 10");
     expect(document.body.textContent).toContain("Points after this bill: 260");
+  });
+});
+
+describe("a held bill taken back while the number can't be read", () => {
+  const offline = { "POST /customers/lookup": () => Promise.reject(new TypeError("offline")) };
+  const takeBackOffline = async () => {
+    await open();
+    await customer();
+    await click("Use all");
+    await click("Close");
+    await click("Hold");
+    extra = offline;
+    await click("Held 1");
+    await click("Take back");
+  };
+  const paysWithPoints = async () => {
+    expect(said()).toContain("Points used");
+    await click("Cash");
+    await click("Save bill");
+    expect(posts().at(-1)!.body).toMatchObject({ points: 250 });
+  };
+
+  it("has its points again once the payment reads the same number", async () => {
+    await takeBackOffline();
+    extra = {};
+    await click("Take payment");
+    await paysWithPoints();
+  });
+
+  it("has them after Look again", async () => {
+    await takeBackOffline();
+    await click("Take payment");
+    extra = {};
+    await click("Look again");
+    await paysWithPoints();
   });
 });

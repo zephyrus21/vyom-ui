@@ -56,6 +56,14 @@ describe("LoyaltyCard", () => {
     ]);
   });
 
+  it("can be switched off with a number box left empty", async () => {
+    const calls = await render({ ...stored, loyaltyEnabled: true });
+    await type("Points for each full amount", "");
+    await flip();
+    await save();
+    expect(calls.filter((c) => c.method === "PATCH").map((c) => c.body)).toEqual([{ loyaltyEnabled: false }]);
+  });
+
   it("follows what is typed in its example", async () => {
     await render({ ...stored, loyaltyEnabled: true });
     await type("Points for each full amount", "5");
@@ -67,7 +75,7 @@ describe("LoyaltyCard", () => {
 
   it.each([
     ["Points that make ₹1", "0", "Use 1 to 1,000 points."],
-    ["Full amount", "0", "Enter an amount above zero."],
+    ["Full amount", "0", "Enter an amount of 1 or more."],
     ["Offer, percent off", "101", "A percentage can be up to 100."],
     ["Fewest points that can be used", "x", "Use 0 to 1,000,000 points."],
   ])("refuses %s of %s", async (label, value, message) => {

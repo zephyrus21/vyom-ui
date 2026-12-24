@@ -166,6 +166,12 @@ function BranchBills() {
     </div>
   );
 
+  // Drawn below the filters: brought into view, or a scan seems to have done nothing.
+  const notFoundRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    notFoundRef.current?.scrollIntoView?.({ block: "center" });
+  }, [notFound]);
+
   // A receipt's barcode, or a whole bill number and Enter, opens that bill.
   const openByNumber = (code: string) => {
     setNotFound(null);
@@ -288,7 +294,7 @@ function BranchBills() {
         )}
 
         {notFound !== null && (
-          <p role="alert" className="rounded-xl border border-danger bg-danger-bg px-3.5 py-2.5 text-[14px] font-semibold text-ink [overflow-wrap:anywhere]">
+          <p ref={notFoundRef} role="alert" className="rounded-xl border border-danger bg-danger-bg px-3.5 py-2.5 text-[14px] font-semibold text-ink [overflow-wrap:anywhere]">
             {notFound}
           </p>
         )}

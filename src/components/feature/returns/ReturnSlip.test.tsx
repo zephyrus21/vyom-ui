@@ -145,3 +145,11 @@ describe("a long return", () => {
     expect(t).toMatch(/and \d+ more items/);
   });
 });
+
+describe("a row of the totals on a narrow roll", () => {
+  it("keeps the amount on the label's line: the label wraps, the amount does not drop", () => {
+    const box = render(<ReturnSlip note={makeReturn({ given: "0.00", givenMethod: null, exchanged: "100.00", exchangeBill: { id: "1", number: "MN/N2627/0050" } })} paper={58} />);
+    const row = [...box.querySelectorAll("[data-row]")].find((r) => r.textContent!.startsWith("Used for the exchange"))!;
+    expect(row.className).not.toContain("flex-wrap");
+  });
+});

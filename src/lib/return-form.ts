@@ -1,4 +1,5 @@
 // What the return form holds, and what it is worth. All sums are returns.ts's own.
+import type { BillPoints } from "@/shared/loyalty.ts";
 import { formatQty, parseMoney, parseQty } from "@/shared/decimal.ts";
 import type { ReturnState } from "@/shared/return-schemas.ts";
 import { returnFigures, settle } from "@/shared/returns.ts";
@@ -83,3 +84,6 @@ export function worthOf(state: ReturnState, chosen: Chosen[]) {
   );
   return { value: figures.value, cut: figures.goods - figures.value, ...settle(figures.value, standing, 0n) };
 }
+
+/** A return state's points as returnPoints takes them. */
+export const billPointsOf = (had: NonNullable<ReturnState["loyalty"]>): BillPoints => ({ ...had, earnPer: parseMoney(had.earnPer), paid: parseMoney(had.paid) });

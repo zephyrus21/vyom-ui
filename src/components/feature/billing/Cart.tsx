@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { primaryButton, secondaryButton } from "@/components/feature/settings/Field.tsx";
 import { billKindOf, billParts, cartTotals, exchangeFigures, lineShown, loyaltyFigures, lineWarning, linePrice, qtyOf, setLine, signedMoneyText, taxOf, type BillSettings, type Cart as Bill, type CartLine as Line, type Unit } from "@/lib/cart.ts";
 import { OFFER_NAME } from "@/lib/loyalty.ts";
@@ -22,6 +22,7 @@ export function Cart({
   blocked,
   locked,
   messages,
+  open,
   onChange,
   onRemove,
   onScan,
@@ -41,6 +42,8 @@ export function Cart({
   // The bill was sent and has no answer: nothing on it can change.
   locked: boolean;
   messages: ReactNode;
+  // On a phone, whether the bill is on screen.
+  open?: boolean;
   onChange: (change: (cart: Bill) => Bill) => void;
   onRemove: (line: Line) => void;
   onScan: (code: string) => void;
@@ -58,6 +61,13 @@ export function Cart({
   const short = shortfall(cart, exchange);
   const rewards = loyaltyFigures(cart, settings);
   const tax = taxOf(totals);
+  // Short of what came back, the messages make the totals tall: on a phone they would cover the line just added.
+  const sectionRef = useRef<HTMLElement>(null);
+  const added = short === null ? null : `${open} ${cart.lines.length}`;
+  useEffect(() => {
+    if (added === null || !window.matchMedia?.("(max-width: 1023px)").matches) return;
+    [...sectionRef.current!.querySelectorAll("li[data-line]")].at(-1)?.scrollIntoView?.({ block: "center" });
+  }, [added]);
   const rows: [string, string][] = [];
   if (totals.discount > 0n || totals.roundOff !== 0n || (kind === "gst" && !settings.pricesIncludeGst)) rows.push(["Subtotal", money(totals.subtotal)]);
   // The offer and the points are part of the discount, each with its own line and reason.
@@ -92,7 +102,7 @@ export function Cart({
         : ["Nothing to pay or give", ""];
 
   return (
-    <section aria-labelledby="bill-title" className="flex min-w-0 flex-col rounded-[20px] border border-line bg-panel shadow-card lg:max-h-[calc(100dvh-101px)]">
+    <section ref={sectionRef} aria-labelledby="bill-title" className="flex min-w-0 flex-col rounded-[20px] border border-line bg-panel shadow-card lg:max-h-[calc(100dvh-101px)]">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line-soft px-4 py-2.5">
         <h2 id="bill-title" className="text-lg font-extrabold text-ink">
           Bill

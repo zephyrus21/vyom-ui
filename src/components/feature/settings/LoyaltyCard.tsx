@@ -92,7 +92,8 @@ function RulesForm({ stored, onSaved }: { stored: Settings; onSaved: (next: Sett
   const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (off) return;
-    const body = bodyOf(values);
+    // Switched off, the numbers are not on screen: they are neither checked nor sent.
+    const body = values.loyaltyEnabled ? bodyOf(values) : { loyaltyEnabled: false };
     const checked = settingsBody.safeParse(body);
     if (!checked.success) return setErrors(fieldErrors(checked.error));
     setSaving(true);

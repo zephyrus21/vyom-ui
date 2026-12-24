@@ -11,7 +11,8 @@ import { useSession } from "@/components/system/SessionProvider.tsx";
 import { Modal } from "@/components/ui/Modal.tsx";
 import { api, messageOf } from "@/lib/api.ts";
 import { dayText, money } from "@/lib/receipt-text.ts";
-import { chosenOf, worthOf, type Picked } from "@/lib/return-form.ts";
+import { billPointsOf, chosenOf, figuresOf, worthOf, type Picked } from "@/lib/return-form.ts";
+import { returnPoints } from "@/shared/loyalty.ts";
 import type { BillDetail } from "@/shared/billing-schemas.ts";
 import { phoneInput } from "@/shared/customer-schemas.ts";
 import { formatMoney } from "@/shared/decimal.ts";
@@ -101,6 +102,11 @@ export function ReturnDialog({
 
   const { lines, problems } = chosenOf(state, picked);
   const worth = lines.length > 0 ? worthOf(state, lines) : null;
+  // What this return does to the customer's points, said before it is saved.
+  const points =
+    state.loyalty && lines.length > 0
+      ? returnPoints(figuresOf(state, []).bill, billPointsOf(state.loyalty), lines.map((l) => ({ index: state.lines.findIndex((x) => x.lineNo === l.lineNo), qty: l.thousandths })))
+      : null;
   const { ways } = state;
   const sells = hasPermission(me.user, "bill.create");
   const marked = lines.filter((l) => !l.line.returnable).map((l) => l.line.name);
@@ -246,6 +252,8 @@ export function ReturnDialog({
           {worth.lost > 0n && <p>{`${rupees(worth.lost)} was written off, so it is not given back. After this return that write-off can't be undone.`}</p>}
           {worth.covered > 0n && <p>{`${rupees(worth.covered)} pays off what the customer owes on other bills.`}</p>}
           {toGive === 0n && <p className="font-semibold">Nothing is handed out.</p>}
+          {points !== null && points.back !== 0 && <p>{`Points used on the bill, given back: ${points.back}`}</p>}
+          {points !== null && points.taken !== 0 && <p>{`Points taken back: ${points.taken}`}</p>}
         </div>
       )}
 

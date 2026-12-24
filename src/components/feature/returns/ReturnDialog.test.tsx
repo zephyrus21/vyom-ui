@@ -415,3 +415,27 @@ describe("answers", () => {
     expect(text()).toContain("Running shoe");
   });
 });
+
+describe("points, before saving", () => {
+  const loyalty = { points: 0, used: 495, earned: 5, earnPoints: 1, earnPer: "100.00", paid: "500.00", carried: [null], offer: null, offerIfAllBack: null, offerLines: [] };
+  it("says what comes back and what is taken", async () => {
+    await show({ state: { lines: [returnLine(1, { name: "Socks" })], total: "500.00", account: "live", loyalty } });
+    expect(text()).not.toMatch(/point/i);
+    await more("Socks");
+    expect(text()).toContain("Points used on the bill, given back: 495");
+    expect(text()).toContain("Points taken back: 5");
+  });
+  it("keeps a swapped line's carried points with that line", async () => {
+    const lines = [returnLine(1, { name: "Shoe" }), returnLine(2, { name: "Socks" })];
+    await show({ state: { lines, total: "1000.00", account: "live", loyalty: { ...loyalty, used: 300, earned: 7, carried: [{ used: 300, earned: 7 }, null] } } });
+    await more("Socks");
+    expect(text()).not.toContain("given back");
+    await more("Shoe");
+    expect(text()).toContain("Points used on the bill, given back: 300");
+  });
+  it("says nothing of points without loyalty", async () => {
+    await show({ state: { lines: [returnLine(1, { name: "Socks" })] } });
+    await more("Socks");
+    expect(text()).not.toMatch(/point/i);
+  });
+});

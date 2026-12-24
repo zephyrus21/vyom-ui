@@ -354,6 +354,18 @@ describe("a receipt", () => {
     expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 
+  it("brings that message into view, clear of the bar at the bottom", async () => {
+    const shown: [string, unknown][] = [];
+    Element.prototype.scrollIntoView = function (this: Element, how) {
+      shown.push([this.textContent!, how]);
+    };
+    await show({ "GET /bills/by-number": apiError(404, "NOT_FOUND", "This bill is from the Annex branch.") });
+    scan(CODE);
+    await settle();
+    expect(shown).toEqual([[`${CODE}: This bill is from the Annex branch.`, { block: "center" }]]);
+    delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+  });
+
   it("searches as before for anything else", async () => {
     await show();
     act(() => box().focus());

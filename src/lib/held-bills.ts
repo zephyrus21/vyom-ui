@@ -37,7 +37,7 @@ const cartShape = z.object({
   discount,
   customer: z.object({ phone: z.string(), name: z.string(), gstin: z.string(), placeOfSupply: z.string(), address: z.string(), known: z.boolean().optional() }).nullable(),
   kind: billKind.nullable(),
-  loyalty: z.object({ phone: z.string(), points: z.int(), offer: occasion.nullable(), use: z.string() }).optional(),
+  loyalty: z.object({ phone: z.string(), points: z.int(), offer: occasion.nullable(), use: z.string(), unread: z.boolean().optional() }).optional(),
   exchange: z.object({ state: returnState, back: returnBody.shape.lines, reason: z.string(), outsideRules: z.boolean(), heldFirst: z.boolean() }).optional(),
   // Kept word for word: it must be sent again exactly as it was.
   pending: z

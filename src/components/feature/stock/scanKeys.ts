@@ -21,7 +21,8 @@ export type KeyRules = {
   // For a form a person types into, and which takes no scan: every key reaches its field or list, and only Enter tells.
   // A row of SCAN_KEYS or more, each as fast as a scanner's and Enter too, was a scan: what was held before the row is
   // put back and the row goes to `onScan`. Without that Enter nothing is touched.
-  judgeAtEnter?: boolean;
+  // A function picks the fields judged this way; under `ignoreFast` they are left out of it.
+  judgeAtEnter?: boolean | ((field: Element) => boolean);
 };
 
 // A scanner sends a character every few milliseconds; nobody types three in a row this fast.
@@ -115,7 +116,9 @@ export function useScanKeys(rules: KeyRules) {
 
       const at = document.activeElement;
       // A list is judged this way under `ignoreFast` too: what its type-ahead takes can't be held back key by key.
-      if ((judgeAtEnter && (at instanceof HTMLInputElement || at instanceof HTMLTextAreaElement || at instanceof HTMLSelectElement)) || (ignoreFast && at instanceof HTMLSelectElement)) {
+      const atBox = at instanceof HTMLInputElement || at instanceof HTMLTextAreaElement || at instanceof HTMLSelectElement;
+      const atEnter = atBox && (typeof judgeAtEnter === "function" ? judgeAtEnter(at) : !!judgeAtEnter);
+      if (atEnter || (ignoreFast && at instanceof HTMLSelectElement)) {
         const now = event.timeStamp;
         const r = run.current;
         const quick = r.field === at && now - r.at < FAST_MS;
@@ -131,7 +134,7 @@ export function useScanKeys(rules: KeyRules) {
       }
       // Enter ends a row of keys, and so does a key only a person presses.
       if (event.key === "Enter" || BY_HAND.includes(event.key)) endRow();
-      if (ignoreFast && printable && at instanceof HTMLInputElement) {
+      if (ignoreFast && !atEnter && printable && at instanceof HTMLInputElement) {
         const now = event.timeStamp;
         const r = run.current;
         const last = chain.current !== null && now - chain.current.at < PAUSE_MS ? chain.current : null;

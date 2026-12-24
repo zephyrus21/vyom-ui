@@ -140,8 +140,8 @@ describe("StaffModal create", () => {
   it("says that a preset includes permissions for later features", async () => {
     await open();
     await press(button(dialog(), "Cashier"));
-    // Loyalty, two cash book and two expense keys: the Cashier preset's keys without a checkbox.
-    expect(dialog().textContent).toContain("Also includes 5 permissions for features that are coming later.");
+    // Two cash book and two expense keys: the Cashier preset's keys without a checkbox.
+    expect(dialog().textContent).toContain("Also includes 4 permissions for features that are coming later.");
   });
 
   it("disables a visible permission the manager cannot give", async () => {

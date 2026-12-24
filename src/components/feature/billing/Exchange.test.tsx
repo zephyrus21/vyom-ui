@@ -527,7 +527,7 @@ describe("what can go wrong", () => {
 
 describe("loyalty in an exchange", () => {
   const ON = { ...SETTINGS, loyaltyEnabled: true, earnPoints: 1, earnPer: "100.00", pointsPerRupee: 10, minPoints: 100, offerPercent: "10.00", offerCap: "200.00" };
-  const had = (o: Partial<NonNullable<ReturnState["loyalty"]>> = {}) => ({ points: 0, used: 0, earned: 0, earnPoints: 1, earnPer: "100.00", offer: null, offerIfAllBack: null, ...o });
+  const had = (o: Partial<NonNullable<ReturnState["loyalty"]>> = {}) => ({ points: 0, used: 0, earned: 0, earnPoints: 1, earnPer: "100.00", paid: "500.00", carried: [null], offer: null, offerIfAllBack: null, offerLines: [1], ...o });
   const start = async (loyalty: NonNullable<ReturnState["loyalty"]>) => {
     extra = { "GET /shop/settings": json(200, ON) };
     await open({ ...RAVI, loyalty });
@@ -557,5 +557,52 @@ describe("loyalty in an exchange", () => {
     expect(said()).toContain("Has 495 points");
     await click("Use all");
     expect((field(dialog()!, "Points to use") as HTMLInputElement).value).toBe("495");
+  });
+
+  it("moves a swapped line's carried points by quantity, at no rate", async () => {
+    // The old bill's one line came from an exchange with 300 points used and 7 earned: a return of it gives just those.
+    await start(had({ used: 300, earned: 7, carried: [{ used: 300, earned: 7 }] }));
+    await scanned("SOCKS");
+    await scanned("SOCKS");
+    await click("Take payment");
+    expect(said()).toContain("Has 293 points");
+  });
+
+  it("frees the offer by the lines that hold it, not by the whole bill", async () => {
+    // No line holds the offer: both answers are the same, and it is given.
+    await start(had({ offer: "birthday", offerIfAllBack: "birthday", offerLines: [] }));
+    await otherSize();
+    await scanned("SOCKS");
+    expect(page()).toContain("Birthday offer−");
+  });
+});
+
+describe("short of what came back, on a phone", () => {
+  it("brings the line just added to the middle of the screen, above the totals", async () => {
+    const shown: Element[] = [];
+    Element.prototype.scrollIntoView = function (this: Element) {
+      shown.push(this);
+    };
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("max-width") }));
+    await open({ ways: { money: false, credit: false, exchange: true } });
+    await scanned("SOCKS");
+    expect(shown.at(-1)?.getAttribute("aria-label")).toContain("Socks");
+    delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+  });
+});
+
+describe("an even swap whose prices both changed", () => {
+  it("does not send anyone to check figures", async () => {
+    await open();
+    await otherSize();
+    extra = {
+      [`POST /bills/${BILL}/exchange`]: json(409, { error: { code: "PRICE_CHANGED", message: "Something on this bill changed while you were making it. Check the new figures before you take payment.", details: { lines: [], gone: [], total: "600.00" } }, requestId: "t" }),
+      "POST /billing/lines": json(200, { items: [bp(1, { name: "Shoe", optionNames: ["Size"] }, { price: "600.00", barcode: "S6" }, { price: "600.00", barcode: "S7" })] }),
+    };
+    state = stateOf({ lines: [{ ...line, swapPrice: "600.00" }] });
+    await click("Save exchange");
+    expect(said()).toContain("the price was ₹500, now ₹600");
+    expect(said()).toContain("Prices have changed. Nothing is to be paid or given: you can save it.");
+    expect(said()).not.toContain("Check the new figures");
   });
 });

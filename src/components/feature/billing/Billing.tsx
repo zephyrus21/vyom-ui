@@ -10,7 +10,8 @@ import { secondaryButton } from "@/components/feature/settings/Field.tsx";
 import { ApiError, api, messageOf } from "@/lib/api.ts";
 import { isBillCode } from "@/lib/bill-code.ts";
 import { beep } from "@/components/feature/stock/scanKeys.ts";
-import { loyaltyOf } from "@/lib/loyalty.ts";
+import { POINTS_TAKEN, loyaltyOf, pointsTaken } from "@/lib/loyalty.ts";
+import type { Occasion } from "@/shared/loyalty.ts";
 import { useBranch } from "@/lib/branch-store.ts";
 import {
   EMPTY_CART,
@@ -18,7 +19,7 @@ import {
   billKindOf,
   billParts,
   cartTotals,
-  exchangeFigures,
+  exchangeFigures, loyaltyFigures,
   kindsFor,
   lineName,
   priceProblem,
@@ -126,6 +127,15 @@ function Screen({ branchId }: { branchId: string }) {
       const state = await api<ReturnState>("GET", `/bills/${exchange.state.billId}/return`);
       change((c) => (c.exchange?.state.billId === state.billId ? { ...c, exchange: { ...c.exchange, state } } : c));
     }
+    // The number's points and offer as they are now.
+    const kept = useBills.getState().bills[billKey(where)];
+    if (kept?.loyalty && !kept.exchange) {
+      const { phone } = kept.loyalty;
+      // Not read: the lines are checked all the same, and the payment dialog looks the number up again.
+      const answer = await api<{ customer: { loyalty?: { points: number; offer: Occasion | null } } | null }>("POST", "/customers/lookup", { phone }).catch(() => null);
+      const now = answer?.customer?.loyalty;
+      if (answer) change((c) => (c.loyalty?.phone === phone ? { ...c, loyalty: now ? { phone, ...now, use: c.loyalty.use } : undefined } : c));
+    }
     const asked = [...new Set((useBills.getState().bills[billKey(where)] ?? EMPTY_CART).lines.map((l) => l.variantId))];
     if (asked.length === 0) return [];
     const { items } = await api<z.infer<typeof billingLinesResponse>>("POST", "/billing/lines", { variantIds: asked });
@@ -178,7 +188,16 @@ function Screen({ branchId }: { branchId: string }) {
       setChanges((list) => [...new Set([...list, POINTS_OFF])]);
       return { ...c, loyalty: { ...c.loyalty, use: "" } };
     });
-  }, [where, canDiscount, canRedeem, cart]);
+    // And for points that can no longer be used, however that came about: a refusal, a held bill, a reload.
+    changeBill(where, (c) => {
+      const rates = shop?.settings.loyalty;
+      if (c.pending || !rates || !c.loyalty?.use) return c;
+      const now = loyaltyFigures(c, shop.settings);
+      if (!now || now.usable) return c;
+      setChanges((list) => [...new Set([...list, pointsTaken(now.points, rates)])]);
+      return { ...c, loyalty: { ...c.loyalty, use: "" } };
+    });
+  }, [where, canDiscount, canRedeem, cart, shop]);
 
   // Another tab may have changed the held bills, or cleared their customers at a sign-in.
   useEffect(() => {
@@ -394,7 +413,7 @@ function Screen({ branchId }: { branchId: string }) {
       heldBills.hold(where, back);
       return setNotice({ tone: "bad", text: "The bill on screen couldn't be held, so nothing was changed." });
     }
-    change(() => back);
+    change(() => (back.loyalty ? { ...back, loyalty: { ...back.loyalty, unread: true } } : back));
     setHeld(heldBills.list(where));
     setRemoved(null);
     setChanges([]);
@@ -601,6 +620,7 @@ function Screen({ branchId }: { branchId: string }) {
               blocked={closed && !locked}
               locked={locked}
               messages={messages}
+              open={billOpen}
               onChange={change}
               onRemove={remove}
               onScan={scan}
@@ -682,6 +702,7 @@ function Screen({ branchId }: { branchId: string }) {
             units={shop.units}
             where={where}
             takenOff={changes.includes(TAKEN_OFF) ? TAKEN_OFF : null}
+            pointsOff={changes.findLast((text) => text.startsWith(POINTS_TAKEN)) ?? null}
             refresh={async () => {
               await readShop();
               return reprice();

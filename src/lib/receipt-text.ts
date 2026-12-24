@@ -4,7 +4,7 @@ import type { z } from "zod";
 import { hsnSummary } from "@/shared/bill-math.ts";
 import type { BillDetail } from "@/shared/billing-schemas.ts";
 import type { receiptResponse } from "@/shared/customer-schemas.ts";
-import { formatMoney, formatSignedMoney, parseMoney, parseQty } from "@/shared/decimal.ts";
+import { formatMoney, formatSignedMoney, parseMoney, parseQty, divideRound } from "@/shared/decimal.ts";
 import { stateText } from "@/shared/gst-states.ts";
 import type { ReturnDetail } from "@/shared/return-schemas.ts";
 import { OFFER_NAME } from "./loyalty.ts";
@@ -53,7 +53,11 @@ export function totalRows(bill: BillDetail): Row[] {
   const spent = bill.loyalty && !isZero(bill.loyalty.value) ? bill.loyalty : null;
   const other = parseMoney(bill.discount) - parseMoney(offer?.amount ?? "0") - parseMoney(spent?.value ?? "0");
   if (other > 0n) {
-    const typed = bill.billDiscount?.kind === "percent" && bill.lines.every((l) => isZero(l.lineDiscount));
+    // Named only where the amount is that percentage: not with swap lines, nor with an offer no longer shown apart.
+    const typed =
+      bill.billDiscount?.kind === "percent" &&
+      bill.lines.every((l) => !l.swap && isZero(l.lineDiscount)) &&
+      other === divideRound(parseMoney(bill.subtotal) * parseMoney(bill.billDiscount.value), 10_000n);
     rows.push({ label: typed ? `Discount (${percent(bill.billDiscount!.value)})` : "Discount", value: money(`-${formatMoney(other)}`, cur) });
   }
   if (offer && !isZero(offer.amount)) rows.push({ label: OFFER_NAME[offer.kind], value: money(`-${offer.amount}`, cur) });

@@ -2,7 +2,7 @@
 // comes from shared/bill-math.ts. Money and quantities are bigint here and decimal text where they are stored.
 import { amountProblem, variantLabel } from "@/lib/stock-form.ts";
 import { moneyText } from "@/lib/money.ts";
-import { figuresOf } from "@/lib/return-form.ts";
+import { billPointsOf, figuresOf } from "@/lib/return-form.ts";
 import { billTotals, type BillKind, type Discount, type LineOut } from "@/shared/bill-math.ts";
 import { kindsFor } from "@/shared/bill-schemas.ts";
 import { MAX_BILL_LINES, type BillBody, type BillingProduct } from "@/shared/billing-schemas.ts";
@@ -24,7 +24,8 @@ export type CartLine = { key: string; row: BillingProduct; variantId: string; in
 // Goods coming back, whose value pays towards this bill. `heldFirst`: a bill was held to make room for it.
 export type Exchange = { state: ReturnState; back: ReturnBody["lines"]; reason: string; outsideRules: boolean; heldFirst: boolean };
 // What the shop's record of `phone` said of points and offer, and the points typed to be used.
-export type CartLoyalty = { phone: string; points: number; offer: Occasion | null; use: string };
+// `unread`: taken back from the held bills, and the number not read again yet. Nothing of it is shown or used till then.
+export type CartLoyalty = { phone: string; points: number; offer: Occasion | null; use: string; unread?: boolean };
 export type Cart = { lines: CartLine[]; discount: Discount; customer: CartCustomer; kind: BillKind | null; pending?: Pending | null; exchange?: Exchange; loyalty?: CartLoyalty };
 // The shop's and branch's settings a bill is worked out with.
 // `loyalty`: the shop's rates, only while it is on.
@@ -99,7 +100,11 @@ export function addItem(c: Cart, row: BillingProduct, variantId: string, o: { qt
   const lines = c.lines.map((l) => (l.row.id === row.id && row.variants.some((v) => v.id === l.variantId) ? { ...l, row: only(row, l.variantId) } : l));
   // A product whose price is typed at billing gets a line of its own each time: each repair has its own price.
   const same = row.asksPrice ? undefined : lines.find((l) => l.variantId === variantId && l.inPieces === inPieces);
-  if (same) return setLine({ ...c, lines }, same.key, { qty: stepQty(same.qty, 1) });
+  if (same) {
+    // A number of pieces asked for is added to what is there; a plain scan or tap adds one.
+    const had = o.qty === undefined ? null : read(parseQty, same.qty);
+    return setLine({ ...c, lines }, same.key, { qty: had === null || had <= 0n ? stepQty(same.qty, 1) : formatQty(had + parseQty(qty)) });
+  }
   if (lines.length >= MAX_BILL_LINES) return c;
   const line: CartLine = { key: crypto.randomUUID(), row: only(row, variantId), variantId, inPieces, qty, discount: null, typedPrice: null };
   return { ...c, lines: [...lines, line] };
@@ -182,26 +187,25 @@ function rewardsOf(c: Cart, s: BillSettings, parts: Part[]) {
   if (ex?.state.account === "live") {
     const had = ex.state.loyalty;
     if (!had) return null;
-    const { bill, figures } = figuresOf(ex.state, ex.back.map((b) => ({ lineNo: b.lineNo, qty: parseQty(b.qty) })));
+    const { bill } = figuresOf(ex.state, ex.back.map((b) => ({ lineNo: b.lineNo, qty: parseQty(b.qty) })));
     const taken = new Map<number, bigint>();
     for (const p of parts) if (p.swapOf !== undefined) taken.set(p.swapOf, (taken.get(p.swapOf) ?? 0n) + p.qty);
-    const rates = { used: had.used, earned: had.earned, earnPoints: had.earnPoints, earnPer: parseMoney(had.earnPer) };
-    const moved = (less: boolean) =>
-      returnPoints(
-        bill,
-        rates,
-        ex.back
-          .map((b) => ({ index: ex.state.lines.findIndex((l) => l.lineNo === b.lineNo), qty: parseQty(b.qty) - (less ? (taken.get(b.lineNo) ?? 0n) : 0n) }))
-          .filter((l) => l.qty > 0n),
-      );
-    const whole = moved(false);
-    const rest = moved(true);
-    const points = had.points + whole.back - whole.taken - (whole.back - rest.back) + (whole.taken - rest.taken);
-    const offer = figures.everything && taken.size === 0 ? had.offerIfAllBack : had.offer;
+    const rates = billPointsOf(had);
+    const rest = returnPoints(
+      bill,
+      rates,
+      ex.back
+        .map((b) => ({ index: ex.state.lines.findIndex((l) => l.lineNo === b.lineNo), qty: parseQty(b.qty) - (taken.get(b.lineNo) ?? 0n) }))
+        .filter((l) => l.qty > 0n),
+    );
+    const points = had.points + rest.back - rest.taken;
+    // Freed when all that holds the offer comes back, and none of it goes out again.
+    const freed = had.offerLines.every((lineNo) => !taken.has(lineNo) && ex.back.some((b) => b.lineNo === lineNo && parseQty(b.qty) === parseQty(ex.state.lines.find((l) => l.lineNo === lineNo)!.left)));
+    const offer = freed ? had.offerIfAllBack : had.offer;
     return { phone: ex.state.customerPhone, points, offer, use: c.loyalty?.use ?? "" };
   }
   const own = c.loyalty;
-  return own && phoneInput.safeParse(c.customer?.phone ?? "").data === own.phone ? own : null;
+  return own && !own.unread && phoneInput.safeParse(c.customer?.phone ?? "").data === own.phone ? own : null;
 }
 
 const askedOf = (use: string) => (/^\s*\d{1,9}\s*$/.test(use) ? Number(use) : 0);
@@ -215,13 +219,15 @@ function work(c: Cart, s: BillSettings) {
   const swaps = lines.filter((l) => l.fixed);
   const against = back && swaps.length > 0 ? { lines: back.figures.lines.reduce((n, l) => n + l.total, 0n), goods: back.figures.goods } : undefined;
   const who = rewardsOf(c, s, parts);
-  const asked = who ? askedOf(who.use) : 0;
   const rates = s.loyalty;
+  // Where none can be used (below the fewest, or below zero) no typed points are on the bill, and none are sent.
+  const usable = !!who && !!rates && who.points > 0 && who.points >= rates.minPoints;
+  const asked = usable ? askedOf(who.use) : 0;
   const offer = who?.offer && rates && rates.offerPercent > 0n && rates.offerCap > 0n ? { percent: rates.offerPercent, cap: rates.offerCap } : undefined;
   // More than there are take nothing off: the form says so instead.
   const points = who && rates && asked <= who.points ? pointsValue(asked, rates) : 0n;
   const rewarded = { ...options, against, offer };
-  return { parts, back, swaps, options, against, who, asked, lines, rewarded, totals: billTotals(lines, { ...rewarded, points }) };
+  return { parts, back, swaps, options, against, who, usable, asked, lines, rewarded, totals: billTotals(lines, { ...rewarded, points }) };
 }
 
 // The bill's figures, with one entry in `lines` for each line of the screen.
@@ -241,11 +247,12 @@ export function cartTotals(c: Cart, s: BillSettings): ReturnType<typeof billTota
  * the points taken off. `need`: the most points this bill can take, whatever the customer has.
  */
 export function loyaltyFigures(c: Cart, s: BillSettings) {
-  const { who, asked, lines, rewarded, totals } = work(c, s);
+  const { who, usable, asked, lines, rewarded, totals } = work(c, s);
   if (!who || !s.loyalty) return null;
   const all = billTotals(lines, { ...rewarded, points: 10n ** 15n }).points;
   return {
     ...who,
+    usable,
     asked,
     offer: totals.offer > 0n ? who.offer : null,
     due: who.offer,

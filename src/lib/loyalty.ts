@@ -7,6 +7,9 @@ import { formatMoney, parseMoney } from "@/shared/decimal.ts";
 import { pointsValue, type LoyaltySettings, type Occasion } from "@/shared/loyalty.ts";
 import type { settingsResponse } from "@/shared/product-schemas.ts";
 
+// Typed points that can't be used are on no bill; this says why they went.
+export const POINTS_TAKEN = "The points were taken off:";
+export const pointsTaken = (has: number, s: LoyaltySettings) => `${POINTS_TAKEN} ${has > 0 ? `at least ${s.minPoints} are needed to use them` : "none can be used now"}.`;
 export const OFFER_NAME: Record<Occasion, string> = { birthday: "Birthday offer", anniversary: "Anniversary offer" };
 export const pointsText = (n: number) => `${n < 0 ? "−" : ""}${Math.abs(n)} ${Math.abs(n) === 1 ? "point" : "points"}`;
 

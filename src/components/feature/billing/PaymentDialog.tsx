@@ -40,6 +40,7 @@ import {
   type Pay,
 } from "@/lib/payment.ts";
 import { billBody } from "@/shared/billing-schemas.ts";
+import { ERROR_MESSAGES } from "@/shared/errors.ts";
 import type { Occasion } from "@/shared/loyalty.ts";
 import { formatMoney, parseMoney } from "@/shared/decimal.ts";
 import { exchangeBody } from "@/shared/return-schemas.ts";
@@ -55,6 +56,8 @@ export type PayProps = {
   where: Where;
   // Says that the discounts came off, when they did.
   takenOff: string | null;
+  // The points came off because they can no longer be used, and why.
+  pointsOff: string | null;
   // Reads the settings and the bill's lines again, and says what changed.
   refresh: () => Promise<string[]>;
   onClose: () => void;
@@ -76,7 +79,7 @@ const radio = "!h-5 !w-5 shrink-0 accent-primary";
 const CLOSE_WARNING_EXCHANGE = "The exchange may have been saved. Check Bills before you hand anything over again. It stays here, to try again.";
 const box = "rounded-xl border border-danger bg-danger-bg px-3 py-2 text-[14px] font-semibold text-ink [overflow-wrap:anywhere]";
 
-export function PaymentDialog({ cart, settings, units, where, takenOff, refresh, onClose }: PayProps) {
+export function PaymentDialog({ cart, settings, units, where, takenOff, pointsOff, refresh, onClose }: PayProps) {
   const { me, refresh: refreshSession } = useSession();
   const currency = me.shop.currency;
   const key = billKey(where);
@@ -121,8 +124,9 @@ export function PaymentDialog({ cart, settings, units, where, takenOff, refresh,
   const [seen, setSeen] = useState<{ total: bigint; was: bigint | null; mine: string }>({ total, was: null, mine });
   // A total other than the one the amounts were chosen for: they are chosen again, and it is said. Not where it moved
   // because a number or points were typed here: the offer and the points have their own lines.
-  if (!pending && (seen.total !== total || seen.mine !== mine)) {
-    const moved = seen.total !== total && seen.mine === mine;
+  // "server": a refusal brought what this bill did not know of, so the total it moves to is said.
+  if (!pending && (seen.total !== total || (seen.mine !== mine && seen.mine !== "server"))) {
+    const moved = seen.total !== total && (seen.mine === mine || seen.mine === "server");
     setSeen({ total, was: moved ? seen.total : seen.total === total ? seen.was : null, mine });
     if (moved) setPay(clearAmounts);
   }
@@ -166,7 +170,7 @@ export function PaymentDialog({ cart, settings, units, where, takenOff, refresh,
       if (c.pending || phone === null) return c;
       const had = c.loyalty?.phone === phone ? c.loyalty : undefined;
       if (!next.loyalty) return c.loyalty ? { ...c, loyalty: undefined } : c;
-      if (had && had.points === next.loyalty.points && had.offer === next.loyalty.offer) return c;
+      if (had && !had.unread && had.points === next.loyalty.points && had.offer === next.loyalty.offer) return c;
       return { ...c, loyalty: { phone, ...next.loyalty, use: had?.use ?? "" } };
     });
   };
@@ -272,6 +276,11 @@ export function PaymentDialog({ cart, settings, units, where, takenOff, refresh,
       // Lines that are gone come off only when the person agrees.
       if (next.gone.length === 0) read();
       const now = (d as { loyalty?: { offer: Occasion | null; points: number } }).loyalty;
+      if (now && !rewards) {
+        // Nothing is known here of the number (the look-up failed, or loyalty was just switched on): read it.
+        setSeen((s) => ({ ...s, mine: "server" }));
+        setAgain((n) => n + 1);
+      }
       if (now && rewards) {
         if (now.offer !== rewards.due) next.points.push(now.offer ? `${OFFER_NAME[now.offer]} is due: it is taken off.` : `The ${rewards.due} offer isn't due now.`);
         if (now.points !== rewards.points) next.points.push(`The customer has ${pointsText(now.points)} now.`);
@@ -283,6 +292,8 @@ export function PaymentDialog({ cart, settings, units, where, takenOff, refresh,
       read();
     } else if (failure.code === "NOT_ENOUGH_POINTS") {
       const points = (d as { points?: number }).points;
+      // "Use fewer" would not be true where none can be used now.
+      if (points !== undefined && (points <= 0 || points < (rates?.minPoints ?? 0))) next.message = "The customer doesn't have that many points now.";
       if (points !== undefined) changeBill(where, (c) => (c.pending || !c.loyalty ? c : { ...c, loyalty: { ...c.loyalty, points } }));
       setAgain((n) => n + 1);
       read();
@@ -330,6 +341,8 @@ export function PaymentDialog({ cart, settings, units, where, takenOff, refresh,
       (fields[fields.indexOf(field) + 1] ?? saveRef.current)?.focus();
     },
     ignoreFast: true,
+    // Words, not numbers: a scan passing through them changes no total, so fast typing is not to be lost.
+    judgeAtEnter: (field) => ["pay-name", "pay-gstin", "pay-address", "pay-note"].includes(field.id),
   });
 
   const close = () => {
@@ -337,6 +350,9 @@ export function PaymentDialog({ cart, settings, units, where, takenOff, refresh,
     if (pending) return setLostAsk(true);
     onClose();
   };
+
+  // An even swap whose prices moved together is still even: there are no new figures to check.
+  const stillEven = refusal.message === ERROR_MESSAGES.PRICE_CHANGED && exchange !== null && total === 0n && give === 0n && seen.was === null && reading === null && refusal.gone.length === 0 && refusal.points.length === 0;
 
   // What the customer has, and with the right, what is used of it.
   function points() {
@@ -346,7 +362,7 @@ export function PaymentDialog({ cart, settings, units, where, takenOff, refresh,
     const problem = pointsProblem();
     return (
       <div className="space-y-2 text-[14px] font-semibold text-ink [overflow-wrap:anywhere]">
-        <p>{`Has ${pointsText(has)}${has > 0 && !enough ? `. ${rates!.minPoints} are needed before they can be used.` : worth > 0n ? `, worth ${text(worth)}.` : "."}`}</p>
+        <p>{`Has ${pointsText(has)}${has > 0 && !enough ? `. ${rates!.minPoints} are needed before they can be used.` : worth > 0n ? `, worth ${text(worth)}.` : "."}${has < 0 ? " None can be used: points from returned or cancelled bills were already spent." : ""}`}</p>
         {due && <p>{`${OFFER_NAME[due]} today.`}</p>}
         {canRedeem && enough && (
           <>
@@ -506,11 +522,12 @@ export function PaymentDialog({ cart, settings, units, where, takenOff, refresh,
         )}
         {exchange && exchange.onUdhaar > 0n && <p className="text-[14px] font-semibold text-ink [overflow-wrap:anywhere]">{`${text(exchange.onUdhaar)} goes back on udhaar.`}</p>}
 
-        {(refusal.message !== "" || takenOff !== null || seen.was !== null || changes.length > 0) && (
+        {(refusal.message !== "" || takenOff !== null || pointsOff !== null || seen.was !== null || changes.length > 0) && (
           <div role="alert" className="space-y-1 rounded-xl bg-warn-bg px-3 py-2 text-[14px] font-semibold text-warn [overflow-wrap:anywhere]">
             {/* The server asks for a discount to be removed: not once it has been. */}
-            {refusal.message !== "" && !(takenOff !== null && refusal.message.includes("give discounts")) && <p>{refusal.message}</p>}
+            {refusal.message !== "" && !(takenOff !== null && refusal.message.includes("give discounts")) && <p>{stillEven ? "Prices have changed. Nothing is to be paid or given: you can save it." : refusal.message}</p>}
             {takenOff !== null && <p>{takenOff}</p>}
+            {pointsOff !== null && <p>{pointsOff}</p>}
             {[...refusal.points, ...changes].map((line) => (
               <p key={line}>{line}</p>
             ))}

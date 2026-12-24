@@ -300,6 +300,8 @@ export const AVAILABLE_PERMISSIONS: PermissionKey[] = [
   "credit.give",
   "credit.receive",
   "credit.manage",
+  "loyalty.redeem",
+  "loyalty.settings",
 ];
 
 export type PresetRole = "Admin" | "Manager" | "Cashier" | "Storekeeper";

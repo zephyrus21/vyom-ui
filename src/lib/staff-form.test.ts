@@ -22,7 +22,7 @@ describe("presetChoices", () => {
 
 describe("hiddenPermissions", () => {
   it("returns what a preset holds for features that have no checkbox yet", () => {
-    expect(hiddenPermissions(ROLE_PRESETS.Cashier)).toEqual(["loyalty.redeem", "cashbook.view", "cashbook.close", "expense.view", "expense.create"]);
+    expect(hiddenPermissions(ROLE_PRESETS.Cashier)).toEqual(["cashbook.view", "cashbook.close", "expense.view", "expense.create"]);
   });
 
   it("leaves out the permissions that are on screen", () => {

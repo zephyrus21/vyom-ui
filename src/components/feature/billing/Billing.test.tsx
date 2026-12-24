@@ -857,3 +857,33 @@ describe("a scanned receipt", () => {
     expect(api.sent.filter((s) => s.path.includes("HINGE"))).toHaveLength(0);
   });
 });
+
+describe("words typed fast into the payment", () => {
+  const inCustomer = async () => {
+    await open({ extra: longRoute, branches: [branchRow({ id: B1, name: "Main", code: "MN", gstin: "29ABCDE1234F1Z5", gstStateCode: "29" })] });
+    await scanned("HINGE");
+    await click("Take payment");
+    await click("Add customer or udhaar");
+  };
+
+  it("stay in the name, GSTIN and address", async () => {
+    await inCustomer();
+    for (const label of ["Customer name", "Customer GSTIN", "Address"]) {
+      act(() => box(label).focus());
+      spaced("RAVIK", 120);
+      spaced("ARS", 30);
+      spaced("HARMA", 120);
+      expect(box(label).value).toBe("RAVIKARSHARMA");
+    }
+    expect(text()).not.toContain("broke off");
+  });
+
+  it("are still freed of a scan, at its Enter", async () => {
+    await inCustomer();
+    act(() => box("Customer name").focus());
+    spaced("Ravi", 120);
+    await scanned(LONG);
+    expect(box("Customer name").value).toBe("Ravi");
+    expect(text()).toContain("A barcode was scanned and not added.");
+  });
+});

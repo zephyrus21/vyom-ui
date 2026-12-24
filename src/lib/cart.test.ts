@@ -164,3 +164,11 @@ describe("refresh", () => {
     expect(next.changes).toEqual(["Repair now has a set price of ₹99."]);
   });
 });
+
+describe("addItem with a number of pieces", () => {
+  it("adds that many to the line already there", () => {
+    const row = bp(1);
+    const cart = addItem(add(EMPTY_CART, row), row, row.variants[0]!.id, { qty: "3" });
+    expect(cart.lines.map((l) => l.qty)).toEqual(["4"]);
+  });
+});
