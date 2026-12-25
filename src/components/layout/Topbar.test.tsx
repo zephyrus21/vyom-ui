@@ -23,6 +23,17 @@ const openStatus = (container: HTMLElement) =>
     (container.querySelector('[aria-haspopup="dialog"]') as HTMLButtonElement).click();
   });
 
+describe("Topbar status", () => {
+  it("says Closed for a closed branch, and Open for an open one", () => {
+    vi.stubGlobal("fetch", vi.fn());
+    mounted = mount(<SessionProvider me={makeMe()}><Topbar /></SessionProvider>);
+    const status = () => document.querySelector('[aria-haspopup="dialog"]')?.textContent?.trim();
+    expect(status()).toBe("Open");
+    act(() => useBranch.getState().setActive(makeMe().shop.id, B2));
+    expect(status()).toBe("Closed");
+  });
+});
+
 describe("Topbar status modal", () => {
   it("closes when the branch it was opened for is no longer the current one, and never acts on the new one", () => {
     const fetchMock = vi.fn();

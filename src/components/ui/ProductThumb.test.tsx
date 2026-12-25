@@ -21,18 +21,18 @@ describe("ProductThumb", () => {
     expect(img?.width).toBe(48);
   });
 
-  it("shows the first letter of the name when there is no photo", () => {
+  it("shows the first two letters of the name when there is no photo", () => {
     mounted = mount(<ProductThumb productId={ID} name="copper wire" photoVersion={null} size={40} />);
     expect(mounted.container.querySelector("img")).toBeNull();
-    expect(mounted.container.textContent).toBe("C");
+    expect(mounted.container.textContent).toBe("Co");
   });
 
-  it("falls back to the letter when the photo fails to load", () => {
+  it("falls back to the letters when the photo fails to load", () => {
     mounted = mount(<ProductThumb productId={ID} name="Wood screw" photoVersion="1" size={40} />);
     act(() => {
       mounted!.container.querySelector("img")!.dispatchEvent(new Event("error"));
     });
     expect(mounted.container.querySelector("img")).toBeNull();
-    expect(mounted.container.textContent).toBe("W");
+    expect(mounted.container.textContent).toBe("Wo");
   });
 });

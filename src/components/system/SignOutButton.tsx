@@ -26,7 +26,7 @@ export function SignOutButton({ iconOnly = false, className = "" }: { iconOnly?:
       onClick={onClick}
       disabled={busy}
       aria-label={iconOnly ? "Sign out" : undefined}
-      className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-line bg-panel px-3 py-2.5 text-[14px] font-semibold text-ink ${className}`}
+      className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-ink/5 px-4 py-2.5 text-[15px] font-medium text-ink ${className}`}
     >
       {busy ? <Loader2 size={18} className="animate-spin" /> : <LogOut size={18} strokeWidth={1.9} />}
       {iconOnly ? null : "Sign out"}

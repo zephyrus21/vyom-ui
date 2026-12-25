@@ -65,7 +65,7 @@ describe("GET /manifest/[slug]", () => {
       scope: "/",
       display: "standalone",
       theme_color: "#1f5f99",
-      background_color: "#f4f8fc",
+      background_color: "#1f5f99",
     });
     expect(manifest.icons).toEqual([
       ...VYOM_ICONS,
@@ -91,7 +91,7 @@ describe("GET /manifest/[slug]", () => {
       short_name: "Vyom",
       start_url: "/",
       theme_color: DEFAULT_THEME.primary,
-      background_color: DEFAULT_THEME.background,
+      background_color: DEFAULT_THEME.primary,
     });
     expect(manifest.icons).toEqual(VYOM_ICONS);
   });

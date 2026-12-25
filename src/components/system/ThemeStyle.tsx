@@ -1,10 +1,8 @@
-import { DEFAULT_THEME, themeTokens, type Theme } from "@/shared/theme.ts";
-
-const HEX = /^#[0-9a-fA-F]{6}$/;
+import { DEFAULT_THEME, themeProblem, themeTokens, type Theme } from "@/shared/theme.ts";
 
 // Prints only fixed token names and hex values from themeTokens. Anything else stored for the shop falls back to the default.
 export function themeCss(theme: Theme): string {
-  const usable = HEX.test(theme.primary) && HEX.test(theme.background) ? theme : DEFAULT_THEME;
+  const usable = themeProblem(theme) ? DEFAULT_THEME : theme;
   const lines = Object.entries(themeTokens(usable)).map(([name, value]) => `  --color-${name}: ${value};`);
   return `:root {\n${lines.join("\n")}\n}`;
 }

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { blankDraft, canonical, draftFrom, savedAs, toBody, type Draft } from "./product-form.ts";
 import { addOption, renameOption, setOptionsOn, addValue, sentRows, sentValues, type Step } from "./product-model.ts";
 import { detail, UNIT_PCS, CAT_MEN, VARIANT_ID, PRODUCT_ID } from "@/test/products.tsx";
+import { productUpdateBody } from "@/shared/product-schemas.ts";
 
 const ready = (d: Draft): Draft => ({ ...d, name: "Tea", unitId: UNIT_PCS, gstRate: "5.00" });
 const row = (d: Draft) => sentRows(d.model)[0]!;
@@ -27,6 +28,12 @@ describe("the body sent for a product", () => {
     expect(toBody(d, { mode: "update", cost: false, version: 4 }).variants[0]).toMatchObject({ piecePrice: null });
     const packed = { ...d, packsOn: true, packSize: "100", pieceUnitId: UNIT_PCS };
     expect(toBody(packed, { mode: "update", cost: false, version: 4 }).variants[0]).toMatchObject({ piecePrice: "12.00" });
+  });
+
+  it("is refused at the pack size when packs are ticked and no size is given", () => {
+    const d = { ...draftFrom(detail()), packsOn: true, packSize: " ", pieceUnitId: "" };
+    const parsed = productUpdateBody.safeParse(toBody(d, { mode: "update", cost: false, version: 4 }));
+    expect(parsed.error?.issues.map((i) => i.path[0])).toContain("packSize");
   });
 
   it("sends option names and values only when options are on, one variant per row that is kept", () => {

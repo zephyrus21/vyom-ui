@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { labelClass, primaryButton } from "@/components/feature/settings/Field.tsx";
 import { FormError } from "./AuthCard.tsx";
 
 export function ShopCodeForm() {
@@ -22,7 +23,7 @@ export function ShopCodeForm() {
   return (
     <form onSubmit={onSubmit} noValidate className="space-y-5">
       <div>
-        <label htmlFor="shop-code" className="mb-2 block text-[13px] font-bold text-ink-muted">
+        <label htmlFor="shop-code" className={labelClass}>
           Shop code
         </label>
         <input
@@ -38,7 +39,7 @@ export function ShopCodeForm() {
       <FormError message={error} />
       <button
         type="submit"
-        className="flex w-full items-center justify-center rounded-xl bg-primary px-4 py-3.5 text-[15px] font-bold text-on-primary"
+        className={`${primaryButton} w-full`}
       >
         Continue
       </button>

@@ -5,31 +5,36 @@
 @theme {
   --color-primary: #7c4a1e;
   --color-on-primary: #ffffff;
-  --color-surface: #fdf6ee;
-  --color-surface-dark: #eadccf;
-  --color-panel: #fefbf7;
-  --color-ink: #593516;
-  --color-ink-muted: #86582f;
-  --color-ink-light: #936943;
-  --color-line: #e3d4c4;
-  --color-line-soft: #f0e5d9;
+  --color-primary-ink: #8e633e;
+  --color-tint: #f2ede9;
+  --color-surface: #f4f5f5;
+  --color-surface-dark: #e8eaeb;
+  --color-panel: #ffffff;
+  --color-ink: #17191c;
+  --color-ink-muted: #5a6167;
+  --color-ink-light: #61686f;
+  --color-line: #d9dddf;
+  --color-line-soft: #eceeef;
 
   /* Status colours are the same for every shop. */
   --color-success: #2d7a3a;
   --color-success-bg: #e8f2e9;
+  /* The dot of an open branch, on the frame. */
+  --color-open: #5ee08b;
   --color-danger: #c0392b;
   --color-danger-bg: #fbeae7;
-  --color-warn: #7a4a00;
-  --color-warn-bg: #fbf0d4;
+  /* Yellow is udhaar; a warning shares it and always has its word. */
+  --color-warn: #4d3300;
+  --color-warn-bg: #ffdf94;
 
   --shadow-card: 0 2px 12px rgb(0 0 0 / 0.12);
-  --font-sans: var(--font-figtree), system-ui, sans-serif;
+  --font-sans: var(--font-anek), system-ui, sans-serif;
 }
 
 @layer base {
   body {
     font-family: var(--font-sans);
-    background: var(--color-surface);
+    background: var(--color-panel);
     color: var(--color-ink);
     min-height: 100vh;
     -webkit-tap-highlight-color: transparent;
@@ -42,7 +47,7 @@
     opacity: 0.6;
   }
   :focus-visible {
-    outline: 2px solid var(--color-primary);
+    outline: 2px solid var(--color-primary-ink);
     outline-offset: 2px;
   }
   /* 16px stops iOS zooming in when a field takes focus. */
@@ -51,18 +56,48 @@
     min-width: 0;
     padding: 12px 14px;
     font-size: 16px;
-    border: 1.5px solid var(--color-line);
+    border: 1.5px solid transparent;
     border-radius: 12px;
-    background: var(--color-panel);
+    background: color-mix(in srgb, var(--color-ink) 5%, transparent);
     color: var(--color-ink);
     outline: none;
   }
+  input::placeholder,
+  textarea::placeholder {
+    color: var(--color-ink-muted);
+  }
   input:focus {
-    border-color: var(--color-primary);
+    border-color: var(--color-primary-ink);
   }
   input:focus-visible {
-    outline: 2px solid var(--color-primary);
+    outline: 2px solid var(--color-primary-ink);
     outline-offset: 1px;
+  }
+}
+
+@layer components {
+  /* Amounts and counts: digits of equal width, slightly narrow. */
+  .num {
+    font-variant-numeric: tabular-nums;
+    font-stretch: 88%;
+  }
+  .shop-name {
+    font-stretch: 118%;
+    font-weight: 700;
+  }
+
+  /* A category's colour, by its place (lib/tone.ts): the shop's hue turned. Grey without a category, and in
+   * browsers that cannot work a colour out from another. */
+  .tone-0, .tone-1, .tone-2, .tone-3, .tone-4, .tone-none {
+    background: var(--color-surface-dark);
+    color: var(--color-ink);
+  }
+  @supports (color: oklch(from red l c h)) {
+    .tone-0 { background: oklch(from var(--color-primary) .91 .06 calc(h + 0)); color: oklch(from var(--color-primary) .33 .085 calc(h + 0)); }
+    .tone-1 { background: oklch(from var(--color-primary) .91 .06 calc(h + 55)); color: oklch(from var(--color-primary) .33 .085 calc(h + 55)); }
+    .tone-2 { background: oklch(from var(--color-primary) .91 .06 calc(h + 110)); color: oklch(from var(--color-primary) .33 .085 calc(h + 110)); }
+    .tone-3 { background: oklch(from var(--color-primary) .91 .06 calc(h + 305)); color: oklch(from var(--color-primary) .33 .085 calc(h + 305)); }
+    .tone-4 { background: oklch(from var(--color-primary) .91 .06 calc(h + 170)); color: oklch(from var(--color-primary) .33 .085 calc(h + 170)); }
   }
 }
 
@@ -74,8 +109,14 @@
   left: -10000px;
   background: white;
   color: black;
+  /* Paper keeps the face it was laid out in, whatever the screens use. */
+  font-family: var(--font-figtree), system-ui, sans-serif;
 }
 @media print {
+  /* The page number in the margin takes its face from the root. */
+  html[data-printing] {
+    font-family: var(--font-figtree), system-ui, sans-serif;
+  }
   html[data-printing],
   html[data-printing] body {
     /* A dialog locks the page's scroll, which would cut the print to one page. */
@@ -90,5 +131,34 @@
   }
   #print-root {
     position: static;
+  }
+}
+
+/* The frame (app/(app)/layout.tsx). The measures of the bill's sheet: Billing lays it out with them, and
+ * <Modal place="bill"> lies exactly over it. */
+:root {
+  --bar: 64px;
+  --edge: 10px;
+  --bill-w: 356px;
+}
+@media (min-width: 1181px) {
+  :root {
+    --bill-w: 404px;
+  }
+}
+/* On the frame the ring takes the frame's text colour. */
+.on-frame:focus-visible {
+  outline-color: var(--color-on-primary);
+}
+/* A detail beside its list has a second fill, so its fields are white. */
+[data-beside] input:not([type="radio"], [type="checkbox"]),
+[data-beside] textarea {
+  background: var(--color-panel);
+}
+/* A page with .fills-window (Billing) fills the window on a wide screen; its sheets scroll inside. */
+@media (min-width: 1024px) {
+  .app-frame:has(.fills-window) {
+    height: 100dvh;
+    overflow: hidden;
   }
 }

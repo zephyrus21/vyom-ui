@@ -54,8 +54,8 @@ export function ShopActions({ id }: { id: string }) {
 
   if (missing) {
     return (
-      <section className="rounded-[20px] border border-line bg-panel p-6 text-center shadow-card">
-        <h1 className="text-2xl font-extrabold text-ink">Shop not found</h1>
+      <section className="py-6 text-center">
+        <h1 className="text-[26px] font-semibold leading-tight text-ink">Shop not found</h1>
         <p className="mt-2 text-[14px] text-ink-muted">The link may be out of date, or the shop may have been removed.</p>
         <Link href="/admin" className={`${secondaryButton} mt-5`}>
           Back to shops
@@ -67,12 +67,12 @@ export function ShopActions({ id }: { id: string }) {
   if (shop === null) {
     return (
       <section className="space-y-4">
-        <Link href="/admin" className="inline-flex min-h-11 items-center text-[14px] font-semibold text-ink underline">
+        <Link href="/admin" className="inline-flex min-h-11 items-center text-[14px] font-medium text-ink underline">
           All shops
         </Link>
         {loadError ? (
           <div className="flex flex-wrap items-center gap-3">
-            <p role="alert" className="text-[14px] font-semibold text-ink">
+            <p role="alert" className="text-[14px] font-medium text-ink">
               {loadError}
             </p>
             <button
@@ -100,20 +100,22 @@ export function ShopActions({ id }: { id: string }) {
 
   return (
     <div className="space-y-5">
-      <Link href="/admin" className="inline-flex min-h-11 items-center text-[14px] font-semibold text-ink underline">
+      <Link href="/admin" className="inline-flex min-h-11 items-center text-[14px] font-medium text-ink underline">
         All shops
       </Link>
       <div className="flex flex-wrap items-center gap-3">
-        <h1 className="min-w-0 text-2xl font-extrabold text-ink [overflow-wrap:anywhere]">{shop.name}</h1>
-        <span className={`rounded-lg px-2.5 py-1 text-[12.5px] font-bold text-ink ${shop.status === "suspended" ? "bg-danger-bg" : "bg-success-bg"}`}>
+        <h1 className="min-w-0 text-[26px] font-semibold leading-tight text-ink [overflow-wrap:anywhere]">{shop.name}</h1>
+        <span className={`rounded-full px-3 py-1 text-[12.5px] font-medium text-ink ${shop.status === "suspended" ? "bg-danger-bg" : "bg-success-bg"}`}>
           {shop.status === "suspended" ? "Suspended" : "Active"}
         </span>
       </div>
 
-      <ShopDetailsForm shop={shop} onSaved={patchShop} onReload={reload} />
-      <StatusSection shop={shop} onChanged={patchShop} />
-      <OwnerSection shop={shop} onSaved={patchOwner} onReload={reload} />
-      <PasswordSection shop={shop} />
+      <div className="grid items-start gap-10 lg:grid-cols-2">
+        <ShopDetailsForm shop={shop} onSaved={patchShop} onReload={reload} />
+        <StatusSection shop={shop} onChanged={patchShop} />
+        <OwnerSection shop={shop} onSaved={patchOwner} onReload={reload} />
+        <PasswordSection shop={shop} />
+      </div>
     </div>
   );
 }
@@ -175,8 +177,8 @@ function ShopDetailsForm({ shop, onSaved, onReload }: { shop: PlatformShopDetail
   };
 
   return (
-    <section aria-labelledby="shop-details" className="rounded-[20px] border border-line bg-panel p-5 shadow-card">
-      <h2 id="shop-details" className="text-lg font-bold text-ink">
+    <section aria-labelledby="shop-details" className="min-w-0">
+      <h2 id="shop-details" className="text-lg font-semibold text-ink">
         Shop details
       </h2>
       <form aria-label="Shop details" onSubmit={onSave} noValidate className="mt-4 space-y-4">
@@ -192,12 +194,12 @@ function ShopDetailsForm({ shop, onSaved, onReload }: { shop: PlatformShopDetail
           spellCheck={false}
         />
         {codeChanges && (
-          <p className="rounded-xl border border-line bg-surface px-3.5 py-2.5 text-[14px] text-ink">
+          <p className="rounded-xl bg-surface px-3.5 py-2.5 text-[14px] text-ink">
             Saving this stops old login links from working. Give the Owner the new link.
           </p>
         )}
         {formError && (
-          <p role="alert" className="rounded-xl border border-danger bg-danger-bg px-3.5 py-2.5 text-[14px] font-semibold text-ink">
+          <p role="alert" className="rounded-xl border border-danger bg-danger-bg px-3.5 py-2.5 text-[14px] font-medium text-ink">
             {formError}
           </p>
         )}
@@ -245,8 +247,8 @@ function StatusSection({ shop, onChanged }: { shop: PlatformShopDetail; onChange
   };
 
   return (
-    <section aria-labelledby="shop-status" className="rounded-[20px] border border-line bg-panel p-5 shadow-card">
-      <h2 id="shop-status" ref={headingRef} tabIndex={-1} className="text-lg font-bold text-ink focus:outline-none">
+    <section aria-labelledby="shop-status" className="min-w-0">
+      <h2 id="shop-status" ref={headingRef} tabIndex={-1} className="text-lg font-semibold text-ink focus:outline-none">
         Status
       </h2>
       {suspended ? (
@@ -259,7 +261,7 @@ function StatusSection({ shop, onChanged }: { shop: PlatformShopDetail; onChange
         </p>
       )}
       {!confirming && error && (
-        <p role="alert" className="mt-3 text-[14px] font-semibold text-ink">
+        <p role="alert" className="mt-3 text-[14px] font-medium text-ink">
           {error}
         </p>
       )}
@@ -282,7 +284,7 @@ function StatusSection({ shop, onChanged }: { shop: PlatformShopDetail; onChange
           {/* A template literal, not JSX text: Next's SWC drops the space before {shop.name} when a multi-line sentence has an &apos; entity. */}
           <p className="text-[14px] text-ink-muted [overflow-wrap:anywhere]">{`Everyone in ${shop.name} loses access straight away. Nobody can sign in until the shop is reactivated. Devices that are already signed in work again then.`}</p>
           {error && (
-            <p role="alert" className="mt-3 rounded-xl border border-danger bg-danger-bg px-3.5 py-2.5 text-[14px] font-semibold text-ink">
+            <p role="alert" className="mt-3 rounded-xl border border-danger bg-danger-bg px-3.5 py-2.5 text-[14px] font-medium text-ink">
               {error}
             </p>
           )}
@@ -357,8 +359,8 @@ function OwnerSection({ shop, onSaved, onReload }: { shop: PlatformShopDetail; o
   };
 
   return (
-    <section aria-labelledby="shop-owner" className="rounded-[20px] border border-line bg-panel p-5 shadow-card">
-      <h2 id="shop-owner" className="text-lg font-bold text-ink">
+    <section aria-labelledby="shop-owner" className="min-w-0">
+      <h2 id="shop-owner" className="text-lg font-semibold text-ink">
         Owner
       </h2>
       <p className="mt-1 text-[14px] text-ink-muted [overflow-wrap:anywhere]">
@@ -377,12 +379,12 @@ function OwnerSection({ shop, onSaved, onReload }: { shop: PlatformShopDetail; o
           spellCheck={false}
         />
         {userIdChanges && (
-          <p className="rounded-xl border border-line bg-surface px-3.5 py-2.5 text-[14px] text-ink">
+          <p className="rounded-xl bg-surface px-3.5 py-2.5 text-[14px] text-ink">
             Saving this signs the Owner out now. They must use the new User ID from now on.
           </p>
         )}
         {formError && (
-          <p role="alert" className="rounded-xl border border-danger bg-danger-bg px-3.5 py-2.5 text-[14px] font-semibold text-ink">
+          <p role="alert" className="rounded-xl border border-danger bg-danger-bg px-3.5 py-2.5 text-[14px] font-medium text-ink">
             {formError}
           </p>
         )}
@@ -438,8 +440,8 @@ function PasswordSection({ shop }: { shop: PlatformShopDetail }) {
   };
 
   return (
-    <section aria-labelledby="owner-password-heading" className="rounded-[20px] border border-line bg-panel p-5 shadow-card">
-      <h2 id="owner-password-heading" ref={headingRef} tabIndex={-1} className="text-lg font-bold text-ink focus:outline-none">
+    <section aria-labelledby="owner-password-heading" className="min-w-0">
+      <h2 id="owner-password-heading" ref={headingRef} tabIndex={-1} className="text-lg font-semibold text-ink focus:outline-none">
         Reset the Owner&apos;s password
       </h2>
       <div className="mt-4 space-y-4">
@@ -457,7 +459,7 @@ function PasswordSection({ shop }: { shop: PlatformShopDetail }) {
           disabled={busy}
         />
         {note && (
-          <p role="status" className="text-[14px] font-semibold text-ink [overflow-wrap:anywhere]">
+          <p role="status" className="text-[14px] font-medium text-ink [overflow-wrap:anywhere]">
             {note}
           </p>
         )}

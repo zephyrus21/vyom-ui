@@ -13,7 +13,7 @@ export function BranchGate({ children }: { children: ReactNode }) {
   // The notice's slot stays in the tree (empty when there is a branch), so the page keeps its state when a branch is given.
   const hasBranch = me.branches.length > 0 || me.user.role === "Owner";
   const notice = (
-    <p role="status" className="mb-5 rounded-[20px] border border-line bg-panel p-6 text-[15px] font-semibold text-ink">
+    <p role="status" className="mb-5 rounded-[22px] border border-line bg-panel p-6 text-[15px] font-medium text-ink">
       You have not been assigned to a branch. Please contact the shop owner.
     </p>
   );

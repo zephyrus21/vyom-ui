@@ -102,7 +102,7 @@ export function HistoryList({
 
   return (
     <section aria-labelledby="history-title" className="space-y-3">
-      <h3 id="history-title" ref={headingRef} tabIndex={-1} className="text-[15px] font-extrabold text-ink focus:outline-none">
+      <h3 id="history-title" ref={headingRef} tabIndex={-1} className="text-[15px] font-semibold text-ink focus:outline-none">
         History
       </h3>
       {error !== null && (
@@ -129,10 +129,10 @@ export function HistoryList({
       )}
       {items !== null && items.length === 0 && <p className="text-[14px] text-ink-muted">No stock movements yet.</p>}
       {items !== null && items.length > 0 && (
-        <ul className="divide-y divide-line-soft rounded-xl border border-line bg-panel">
+        <ul className="divide-y divide-line-soft">
           {items.map((m) => (
-            <li key={m.id} className="space-y-1 px-3.5 py-2.5">
-              <p className="flex flex-wrap items-baseline gap-x-2 text-[14px] font-bold text-ink">
+            <li key={m.id} className="space-y-1 py-2.5">
+              <p className="flex flex-wrap items-baseline gap-x-2 text-[14px] font-semibold text-ink">
                 <span>{TYPE[m.type]}</span>
                 {m.type !== "expiry_change" && (
                   <span className="num">

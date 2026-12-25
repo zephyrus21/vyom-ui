@@ -30,9 +30,9 @@ const WAYS: [Way, string, string][] = [
   ["upi", "UPI", "by UPI"],
   ["card", "Card", "by card"],
 ];
-const card = "space-y-1.5 rounded-xl border border-line bg-surface px-3.5 py-2.5 text-[14px] text-ink [overflow-wrap:anywhere]";
-const radioRow = "flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border border-line bg-panel px-3.5 py-2";
-const radio = "!h-5 !w-5 shrink-0 accent-primary";
+const card = "space-y-1.5 rounded-xl bg-ink/5 px-3.5 py-2.5 text-[14px] text-ink [overflow-wrap:anywhere]";
+const radioRow = "flex min-h-11 cursor-pointer items-center gap-3 rounded-xl bg-ink/5 px-3.5 py-2";
+const radio = "!h-5 !w-5 shrink-0 accent-primary-ink";
 
 // Taking goods back from a bill. It shows the figures returnFigures and settle give for the state the API sent; the
 // return is compared with them, so changed figures come back to be read again.
@@ -226,7 +226,7 @@ export function ReturnDialog({
         <p className={card}>{`This shop takes goods back only in exchange for other goods.${sells ? "" : " Someone who makes bills can do the exchange."}`}</p>
       )}
       {state.lateForGst && (
-        <p className="rounded-xl border border-line bg-warn-bg px-3.5 py-2.5 text-[14px] font-semibold text-ink">
+        <p className="rounded-xl bg-warn-bg px-3.5 py-2.5 text-sm font-medium text-warn">
           This invoice is too old for its tax to be lowered. Check with your accountant.
         </p>
       )}
@@ -239,31 +239,31 @@ export function ReturnDialog({
         }}
       />
       {errors.lines && (
-        <p role="alert" className="text-[14px] font-semibold text-danger">
+        <p role="alert" className="text-sm font-medium text-danger">
           {errors.lines}
         </p>
       )}
 
       {worth !== null && (
         <div className={card} aria-live="polite">
-          <p className="num text-[17px] font-extrabold">{`Worth ${rupees(worth.value)}`}</p>
+          <p className="num text-[17px] font-bold">{`Worth ${rupees(worth.value)}`}</p>
           {worth.cut > 0n && <p>{`${rupees(worth.cut)} was let go when these goods were sold, so it is not part of that.`}</p>}
-          {worth.lowered > 0n && <p className="font-semibold">{`Udhaar lowered by ${rupees(worth.lowered)}.`}</p>}
+          {worth.lowered > 0n && <p className="font-medium">{`Udhaar lowered by ${rupees(worth.lowered)}.`}</p>}
           {worth.lost > 0n && <p>{`${rupees(worth.lost)} was written off, so it is not given back. After this return that write-off can't be undone.`}</p>}
           {worth.covered > 0n && <p>{`${rupees(worth.covered)} pays off what the customer owes on other bills.`}</p>}
-          {toGive === 0n && <p className="font-semibold">Nothing is handed out.</p>}
+          {toGive === 0n && <p className="font-medium">Nothing is handed out.</p>}
           {points !== null && points.back !== 0 && <p>{`Points used on the bill, given back: ${points.back}`}</p>}
           {points !== null && points.taken !== 0 && <p>{`Points taken back: ${points.taken}`}</p>}
         </div>
       )}
 
       {barred && (
-        <p role="alert" className="rounded-xl border border-danger bg-danger-bg px-3.5 py-2.5 text-[14px] font-semibold text-ink [overflow-wrap:anywhere]">
+        <p role="alert" className="rounded-xl border border-danger bg-danger-bg px-3.5 py-2.5 text-sm font-medium text-ink [overflow-wrap:anywhere]">
           {`${why} Only someone who may return outside the rules can take it. Ask the owner.`}
         </p>
       )}
       {why !== null && !barred && (!blocked || exchanges) && (
-        <div className="space-y-2 rounded-xl border border-line bg-warn-bg px-3.5 py-2.5 text-[14px] font-semibold text-ink [overflow-wrap:anywhere]">
+        <div className="space-y-2 rounded-xl bg-warn-bg px-3.5 py-2.5 text-sm font-medium text-warn [overflow-wrap:anywhere]">
           <p>{why}</p>
           <label className="flex min-h-11 cursor-pointer items-center gap-3">
             <input
@@ -296,7 +296,7 @@ export function ReturnDialog({
             Exchange
           </button>
           {noExchange !== null && (
-            <p role="alert" className="rounded-xl border border-danger bg-danger-bg px-3.5 py-2.5 text-[14px] font-semibold text-ink">
+            <p role="alert" className="rounded-xl border border-danger bg-danger-bg px-3.5 py-2.5 text-sm font-medium text-ink">
               {noExchange}
             </p>
           )}
@@ -319,7 +319,7 @@ export function ReturnDialog({
                   clear("give");
                 }}
               />
-              <span className="min-w-0 text-[15px] font-bold text-ink [overflow-wrap:anywhere]">{g === "money" ? `Give ${amount} back` : `Keep ${amount} as credit`}</span>
+              <span className="min-w-0 text-[15px] font-medium text-ink [overflow-wrap:anywhere]">{g === "money" ? `Give ${amount} back` : `Keep ${amount} as credit`}</span>
             </label>
           ))}
           <FieldNotes id="return-give" error={errors.give} />
@@ -330,7 +330,7 @@ export function ReturnDialog({
           <legend className={labelClass}>Give it back by</legend>
           <div className="grid grid-cols-3 gap-2">
             {WAYS.map(([value, text]) => (
-              <label key={value} className="flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl border border-line bg-panel px-2 text-[14px] font-bold text-ink">
+              <label key={value} className="flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-full bg-ink/5 px-2 text-sm font-medium text-ink">
                 <input
                   id={`return-way-${value}`}
                   type="radio"

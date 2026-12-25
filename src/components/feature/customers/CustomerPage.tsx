@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, Loader2 } from "lucide-react";
+import { ArrowLeft, Loader2, X } from "lucide-react";
 import type { z } from "zod";
 import { BillView } from "@/components/feature/bills/BillView.tsx";
 import { primaryButton, secondaryButton } from "@/components/feature/settings/Field.tsx";
@@ -44,8 +44,10 @@ const TYPE: Record<Entry["type"], string> = {
 // The entry's name inside a sentence.
 const WHAT: Partial<Record<Entry["type"], string>> = { opening: "opening balance", payment: "payment", write_off: "let go" };
 const wrap = "[overflow-wrap:anywhere]";
-const card = "rounded-[20px] border border-line bg-panel px-4 py-3 shadow-card";
-const linkButton = "min-h-11 text-left text-[14px] font-bold text-ink underline [overflow-wrap:anywhere]";
+const rows = "divide-y divide-line border-y border-line";
+const linkButton = "min-h-11 text-left text-[14px] font-medium text-ink underline [overflow-wrap:anywhere]";
+// Beside the list from 1024 px: a sheet of its own fill, which scrolls in itself. Alone below that.
+const panel = "min-w-0 space-y-4 lg:max-h-[calc(100dvh-96px)] lg:overflow-y-auto lg:rounded-[22px] lg:bg-surface lg:p-5";
 
 // What an undo says: the entry it undid, when that entry is on a loaded page.
 function undoText(e: Entry, items: Entry[], currency: string): string {
@@ -118,7 +120,7 @@ function Older({ busy, onClick, label }: { busy: boolean; onClick: () => void; l
 }
 
 // A customer: details, the udhaar account and their bills. Buttons and data only with their rights.
-export function CustomerPage({ id, onBack, onOpen }: { id: string; onBack: () => void; onOpen: (id: string) => void }) {
+export function CustomerPage({ id, onBack, onOpen, onChanged }: { id: string; onBack: () => void; onOpen: (id: string) => void; onChanged?: () => void }) {
   const { me } = useSession();
   const can = (key: PermissionKey) => hasPermission(me.user, key);
   const currency = me.shop.currency;
@@ -133,7 +135,10 @@ export function CustomerPage({ id, onBack, onOpen }: { id: string; onBack: () =>
   const [error, setError] = useState<string | null>(null);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
-  const reload = useCallback(() => setStamp((n) => n + 1), []);
+  const reload = useCallback(() => {
+    setStamp((n) => n + 1);
+    onChanged?.();
+  }, [onChanged]);
   const close = useCallback(() => setDialog(null), []);
 
   useEffect(() => {
@@ -172,14 +177,19 @@ export function CustomerPage({ id, onBack, onOpen }: { id: string; onBack: () =>
     );
 
   const back = (
-    <button type="button" onClick={onBack} className={secondaryButton}>
-      <ArrowLeft size={18} aria-hidden />
-      All customers
-    </button>
+    <div className="flex justify-between gap-2">
+      <button type="button" onClick={onBack} className={`${secondaryButton} lg:hidden`}>
+        <ArrowLeft size={18} aria-hidden />
+        All customers
+      </button>
+      <button type="button" onClick={onBack} aria-label="Close" className="ml-auto hidden h-11 w-11 shrink-0 items-center justify-center rounded-full bg-ink/5 text-ink-muted lg:flex">
+        <X size={18} aria-hidden />
+      </button>
+    </div>
   );
   if (loaded === null) {
     return (
-      <div className="space-y-3">
+      <div className={panel}>
         {back}
         {error !== null ? (
           <RetryNotice message={error} onRetry={reload} />
@@ -222,14 +232,14 @@ export function CustomerPage({ id, onBack, onOpen }: { id: string; onBack: () =>
   ];
 
   return (
-    <div className="min-w-0 space-y-4">
+    <div className={panel}>
       {back}
-      <h1 ref={heading} tabIndex={-1} className={`text-2xl font-extrabold text-ink focus:outline-none ${wrap}`}>
+      <h2 ref={heading} tabIndex={-1} className={`text-[26px] leading-tight font-semibold text-ink focus:outline-none ${wrap}`}>
         {nameOf(c)}
-      </h1>
+      </h2>
       {error !== null && <RetryNotice message={error} onRetry={reload} />}
-      <div className={`${card} space-y-3`}>
-        <p className={`num text-2xl font-extrabold text-ink ${wrap}`}>{owesText(balance, currency)}</p>
+      <div className="space-y-3">
+        <p className={`num w-fit max-w-full rounded-2xl text-[32px] leading-tight font-bold ${wrap} ${balance > 0n ? "bg-warn-bg px-4 py-2 text-warn" : "text-ink"}`}>{owesText(balance, currency)}</p>
         <div className="flex flex-wrap gap-2">
           {can("credit.receive") && balance > 0n && action("pay", "Receive udhaar", true)}
           {manage && balance < 0n && action("refund", "Hand back")}
@@ -239,42 +249,42 @@ export function CustomerPage({ id, onBack, onOpen }: { id: string; onBack: () =>
           {can("customers.edit") && action("edit", "Edit")}
           {can("customers.edit") && action("delete", "Delete")}
         </div>
-        {closed && <p className="text-[14px] font-semibold text-ink">This branch is closed. Payments can still be received here.</p>}
+        {closed && <p className="font-medium text-ink">This branch is closed. Payments can still be received here.</p>}
       </div>
 
-      <dl className={`${card} grid gap-x-6 gap-y-2 sm:grid-cols-2`}>
+      <dl className="grid grid-cols-2 gap-x-6 gap-y-3 border-t border-line pt-4">
         {facts
           .filter(([, value]) => value !== "")
           .map(([label, value]) => (
             <div key={label} className="min-w-0">
-              <dt className="text-[13px] font-semibold text-ink-muted">{label}</dt>
-              <dd className={`text-[15px] font-bold text-ink ${wrap}`}>{value}</dd>
+              <dt className="text-sm text-ink-muted">{label}</dt>
+              <dd className={`text-ink ${wrap}`}>{value}</dd>
             </div>
           ))}
       </dl>
 
       <section aria-labelledby="account-title" className="space-y-2">
-        <h2 id="account-title" className="text-lg font-extrabold text-ink">
+        <h2 id="account-title" className="text-xl font-semibold text-ink">
           Udhaar account
         </h2>
         {entries.error !== null && <RetryNotice message={entries.error} onRetry={entries.retry} />}
         {entries.page?.items.length === 0 && <p className="text-[14px] text-ink-muted">Nothing on this account yet.</p>}
         {entries.page !== null && entries.page.items.length > 0 && (
-          <ul className={`${card} divide-y divide-line-soft`}>
+          <ul className={rows}>
             {entries.page.items.map((e) => {
               const down = e.amount.startsWith("-");
               const items = entries.page?.items ?? [];
               const mark = undoneMark(e, items);
               return (
                 <li key={e.id} data-entry className="space-y-1 py-2.5">
-                  <p className="flex flex-wrap items-baseline justify-between gap-x-3 text-[15px] font-bold text-ink">
+                  <p className="flex flex-wrap items-baseline justify-between gap-x-3 font-semibold text-ink">
                     <span>
                       {e.type === "reversal" ? undoText(e, items, currency) : e.noCash ? NO_CASH : TYPE[e.type]}
                       {mark !== null && <span className="ml-2 text-[13px] font-semibold text-ink-muted">{mark}</span>}
                     </span>
-                    <span className="num">{`${down ? "−" : "+"}${money(down ? e.amount.slice(1) : e.amount, currency)}`}</span>
+                    <span className="num text-lg font-bold">{`${down ? "−" : "+"}${money(down ? e.amount.slice(1) : e.amount, currency)}`}</span>
                   </p>
-                  <p className="num text-[14px] font-semibold text-ink-muted">{owesText(paiseOf(e.balance), currency)}</p>
+                  <p className="num text-sm text-ink-muted">{owesText(paiseOf(e.balance), currency)}</p>
                   <p className={`text-[13px] text-ink-muted ${wrap}`}>{`${dayText(e.on)} · by ${e.actorName} · ${e.branchName}`}</p>
                   {(e.method !== null || e.receiptNo !== null) && (
                     <p className={`text-[13px] text-ink-muted ${wrap}`}>{[e.method && METHOD[e.method], e.receiptNo && `Receipt ${e.receiptNo}`].filter(Boolean).join(" · ")}</p>
@@ -326,18 +336,18 @@ export function CustomerPage({ id, onBack, onOpen }: { id: string; onBack: () =>
 
       {c.loyalty && (
         <section aria-labelledby="points-title" className="space-y-2">
-          <h2 id="points-title" className="text-lg font-extrabold text-ink">
+          <h2 id="points-title" className="text-xl font-semibold text-ink">
             Points
           </h2>
-          <p className="num text-[17px] font-extrabold text-ink">{pointsText(c.loyalty.points)}</p>
+          <p className="num text-2xl font-bold text-ink">{pointsText(c.loyalty.points)}</p>
           {points.error !== null && <RetryNotice message={points.error} onRetry={points.retry} />}
           {points.page !== null && points.page.items.length > 0 && (
-            <ul className={`${card} divide-y divide-line-soft`}>
+            <ul className={rows}>
               {points.page.items.map((e) => (
                 <li key={e.id} className="space-y-1 py-2.5">
-                  <p className="flex flex-wrap items-baseline justify-between gap-x-3 text-[15px] font-bold text-ink">
+                  <p className="flex flex-wrap items-baseline justify-between gap-x-3 font-semibold text-ink">
                     <span>{POINTS_TYPE[e.type]}</span>
-                    <span className="num">{`${e.points < 0 ? "−" : "+"}${Math.abs(e.points)}`}</span>
+                    <span className="num text-lg font-bold">{`${e.points < 0 ? "−" : "+"}${Math.abs(e.points)}`}</span>
                   </p>
                   <p className="num text-[14px] font-semibold text-ink-muted">{`Then ${pointsText(e.balance)}`}</p>
                   <p className={`text-[13px] text-ink-muted ${wrap}`}>{[dayOf(e.at, me.shop.timezone), `by ${e.actorName}`, e.branchName, e.returnNumber && `Return ${e.returnNumber}`].filter(Boolean).join(" · ")}</p>
@@ -358,20 +368,20 @@ export function CustomerPage({ id, onBack, onOpen }: { id: string; onBack: () =>
 
       {can("bill.history") && (
         <section aria-labelledby="bills-title" className="space-y-2">
-          <h2 id="bills-title" className="text-lg font-extrabold text-ink">
+          <h2 id="bills-title" className="text-xl font-semibold text-ink">
             Bills
           </h2>
           {bills.error !== null && <RetryNotice message={bills.error} onRetry={bills.retry} />}
           {bills.page?.items.length === 0 && <p className="text-[14px] text-ink-muted">No bills yet.</p>}
           {bills.page !== null && bills.page.items.length > 0 && (
-            <ul className={`${card} divide-y divide-line-soft`}>
+            <ul className={rows}>
               {bills.page.items.map((b) => (
                 <li key={b.id} className="py-1.5">
                   <p className="flex flex-wrap items-center justify-between gap-x-3">
                     <button type="button" onClick={() => setDialog({ kind: "bill", billId: b.id })} className={linkButton}>
                       {b.number}
                     </button>
-                    <span className="num text-[15px] font-bold text-ink">{money(b.total, currency)}</span>
+                    <span className="num text-lg font-bold text-ink">{money(b.total, currency)}</span>
                   </p>
                   <p className={`text-[13px] text-ink-muted ${wrap}`}>
                     {[dayText(b.date), b.branchName, paiseOf(b.udhaar) > 0n && `Udhaar ${money(b.udhaar, currency)}`, b.cancelled && "Cancelled"].filter(Boolean).join(" · ")}

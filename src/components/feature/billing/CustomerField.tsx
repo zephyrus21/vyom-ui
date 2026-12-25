@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
-import { FieldNotes, TextField, inputClass, labelClass, secondaryButton } from "@/components/feature/settings/Field.tsx";
+import { FieldNotes, TextField, inputClass, labelClass, secondaryButton, selectClass } from "@/components/feature/settings/Field.tsx";
 import { api } from "@/lib/api.ts";
 import type { CartCustomer } from "@/lib/cart.ts";
 import { money, phoneOf } from "@/lib/payment.ts";
@@ -103,8 +103,8 @@ export function CustomerField({
   const needed = (key: "name" | "address") => ((registered || required.includes(key)) && customer[key].trim() === "" ? "Needed for this bill." : null);
 
   return (
-    <fieldset className="min-w-0 space-y-3 rounded-xl border border-line-soft p-3">
-      <legend className="px-1 text-[13px] font-bold text-ink-muted">Customer</legend>
+    <fieldset className="min-w-0 space-y-3">
+      <legend className="text-[13px] font-medium text-ink-muted">Customer</legend>
       <TextField
         id="pay-phone"
         label="Phone number"
@@ -117,13 +117,13 @@ export function CustomerField({
         onChange={(text) => onChange((c) => ({ ...c, phone: text, ...(c.known && phoneOf(text) !== phoneOf(c.phone) && { name: "", known: false }) }))}
         error={customer.phone.trim() !== "" && phone === null && customer.phone.replace(/\D/g, "").length >= 10 ? "Enter a 10-digit phone number." : null}
       />
-      <div role="status" className={`text-[14px] font-semibold text-ink empty:hidden ${wrap}`}>
+      <div role="status" className={`text-[14px] font-medium text-ink empty:hidden ${wrap}`}>
         {looking === "busy" && <p>Looking…</p>}
         {looking === "new" && <p>A new customer.</p>}
         {looking === "failed" && (
           <p>
             {"Couldn't look up this number. "}
-            <button type="button" onClick={() => setRetry((n) => n + 1)} className="min-h-11 font-bold underline">
+            <button type="button" onClick={() => setRetry((n) => n + 1)} className="min-h-11 font-medium underline">
               Look again
             </button>
           </p>
@@ -137,7 +137,7 @@ export function CustomerField({
       </div>
       {rewards}
       {customer.known ? (
-        <p className={`text-[15px] font-bold text-ink ${wrap}`}>{customer.name}</p>
+        <p className={`text-[15px] font-semibold text-ink ${wrap}`}>{customer.name}</p>
       ) : (
         <TextField id="pay-name" label="Customer name" autoComplete="off" maxLength={80} value={customer.name} onChange={(name) => set({ name })} error={needed("name")} />
       )}
@@ -159,7 +159,7 @@ export function CustomerField({
           <label htmlFor="pay-place" className={labelClass}>
             Place of supply
           </label>
-          <select id="pay-place" value={place} onChange={(event) => set({ placeOfSupply: event.target.value })} className="min-h-11 w-full min-w-0 rounded-xl border-[1.5px] border-line bg-panel px-3 text-[15px] text-ink">
+          <select id="pay-place" value={place} onChange={(event) => set({ placeOfSupply: event.target.value })} className={selectClass}>
             {!GST_STATES.some(([code]) => code === place) && <option value={place}>{stateText(place) || "Choose a state"}</option>}
             {GST_STATES.map(([code]) => (
               <option key={code} value={code}>

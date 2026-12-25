@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countedAtText, kindText, signedMoneyText, whenFor } from "./cashbook.ts";
+import { countedAtText, kindText, periodText, signedMoneyText, whenFor } from "./cashbook.ts";
 
 const TZ = "Asia/Kolkata";
 
@@ -15,6 +15,16 @@ describe("cash book words", () => {
   it("writes a signed amount with its sign in front", () => {
     expect(signedMoneyText("-5000.00", "₹")).toBe("− ₹5,000");
     expect(signedMoneyText("500.00", "₹")).toBe("+ ₹500");
+  });
+
+  it("names the period of the filter's dates", () => {
+    const today = "2026-12-25";
+    expect(periodText("", "", today)).toBe("All time");
+    expect(periodText(today, today, today)).toBe("Today");
+    expect(periodText("2026-12-01", "2026-12-01", today)).toBe("1 Dec 2026");
+    expect(periodText("2026-12-01", today, today)).toBe("1 Dec 2026 – 25 Dec 2026");
+    expect(periodText("2026-12-01", "", today)).toBe("From 1 Dec 2026");
+    expect(periodText("", today, today)).toBe("Up to 25 Dec 2026");
   });
 
   it("says when a drawer was counted: the weekday this week, the date too when older", () => {

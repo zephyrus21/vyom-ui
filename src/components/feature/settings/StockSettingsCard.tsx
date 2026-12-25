@@ -41,14 +41,14 @@ export function StockSettingsCard() {
   }, [load]);
 
   return (
-    <section aria-labelledby="stock-settings" className="min-w-0 rounded-[20px] border border-line bg-panel p-5 shadow-card">
-      <h2 id="stock-settings" className="text-lg font-bold text-ink">
+    <section aria-labelledby="stock-settings" className="min-w-0">
+      <h2 id="stock-settings" className="text-lg font-semibold text-ink">
         Stock settings
       </h2>
 
       {loadError && (
         <div className="mt-4 flex flex-wrap items-center gap-3">
-          <p role="alert" className="text-[14px] font-semibold text-ink">
+          <p role="alert" className="text-[14px] font-medium text-ink">
             {loadError}
           </p>
           <button type="button" onClick={() => void load()} className={secondaryButton}>
@@ -111,7 +111,7 @@ function SettingsForm({ stored, onSaved }: { stored: Settings; onSaved: (next: S
 
   const toggle = (key: SwitchKey, label: string, hint: string) => (
     <div>
-      <label htmlFor={key} className="flex min-h-11 items-center justify-between gap-4 text-[15px] font-bold text-ink">
+      <label htmlFor={key} className="flex min-h-11 items-center justify-between gap-4 text-[15px] font-semibold text-ink">
         {label}
         <input
           id={key}
@@ -120,7 +120,7 @@ function SettingsForm({ stored, onSaved }: { stored: Settings; onSaved: (next: S
           checked={values[key] === true}
           onChange={(event) => change({ [key]: event.target.checked } as Partial<Values>)}
           {...fieldAria(key, { hint })}
-          className="h-6 w-11 shrink-0 accent-primary"
+          className="h-6 w-11 shrink-0 accent-primary-ink"
         />
       </label>
       <FieldNotes id={key} hint={hint} />
@@ -164,7 +164,7 @@ function SettingsForm({ stored, onSaved }: { stored: Settings; onSaved: (next: S
         <FieldNotes id="expiring-soon-days" hint={DAYS_HINT} error={errors.expiringSoonDays} />
       </div>
 
-      <h3 className="border-t border-line-soft pt-4 text-[16px] font-bold text-ink">Billing</h3>
+      <h3 className="border-t border-line-soft pt-4 text-[16px] font-semibold text-ink">Billing</h3>
       {toggle("sellWithoutStock", "Sell even when stock shows too little", "On: the bill warns and the sale is recorded. Off: the bill is refused.")}
       {toggle("showTiles", "Show product tiles when billing", "Off: scan or type to find products.")}
       {toggle("roundBills", "Round the bill to the nearest rupee", "The difference is shown on the bill as “Round off”.")}
@@ -184,7 +184,7 @@ function SettingsForm({ stored, onSaved }: { stored: Settings; onSaved: (next: S
       </div>
 
       {formError && (
-        <p role="alert" className="rounded-xl border border-danger bg-danger-bg px-3.5 py-2.5 text-[14px] font-semibold text-ink">
+        <p role="alert" className="rounded-xl border border-danger bg-danger-bg px-3.5 py-2.5 text-[14px] font-medium text-ink">
           {formError}
         </p>
       )}

@@ -5,15 +5,11 @@ import { Loader2 } from "lucide-react";
 import { useSession } from "@/components/system/SessionProvider.tsx";
 import { api, messageOf } from "@/lib/api.ts";
 import { toast } from "@/lib/ui-store.ts";
-import { DEFAULT_THEME, THEME_PRESETS, themeProblem, themeTokens, type Theme } from "@/shared/theme.ts";
-import { themeBody, type Shop } from "@/shared/schemas.ts";
+import { DEFAULT_THEME, THEME_PRESETS, themeTokens, type Theme } from "@/shared/theme.ts";
+import type { Shop } from "@/shared/schemas.ts";
 import { changedFields, onRefused, useSavedForm } from "./form.ts";
-import { FieldNotes, labelClass, primaryButton, secondaryButton } from "./Field.tsx";
+import { labelClass, primaryButton, secondaryButton } from "./Field.tsx";
 
-const FORMAT = "Enter colours as # and six hex digits, such as #7c4a1e.";
-export const BACKGROUND_PROBLEM = "Choose a lighter background.";
-export const FAR_FROM_BACKGROUND_PROBLEM = "Main colour is too close to the background.";
-const ERROR_ID = "theme-error";
 const TOKEN_PROPERTIES = Object.keys(themeTokens(DEFAULT_THEME)).map((name) => `--color-${name}`);
 
 // The preview sets the page's custom properties from the same tokens the server prints. Clearing them lets the
@@ -38,18 +34,13 @@ export function ThemeCard() {
   const [error, setError] = useState<string | null>(null);
   const draft = form.values;
   const { primary, background } = draft;
-  const problem = themeBody.safeParse(draft).success ? themeProblem(draft) : FORMAT;
   const dirty = Object.keys(changedFields(saved, draft)).length > 0;
-  // Only the input the message names is marked invalid; a format problem does not say which one.
-  const invalidPrimary = problem === FAR_FROM_BACKGROUND_PROBLEM;
-  const invalidBackground = problem === BACKGROUND_PROBLEM;
-
-  // The preview follows the picks while they are readable. When there is nothing to preview (the draft is the saved
-  // theme, or it is unreadable), the page's own saved style is used. Leaving the card restores the saved colours too.
+  // The preview follows the pick. When there is nothing to preview (the draft is the saved theme), the page's own
+  // saved style is used. Leaving the card restores the saved colours too.
   useEffect(() => {
-    if (problem || !dirty) clearTheme();
+    if (!dirty) clearTheme();
     else applyTheme({ primary, background });
-  }, [primary, background, problem, dirty]);
+  }, [primary, background, dirty]);
   useEffect(() => clearTheme, []);
 
   const cancel = () => {
@@ -59,7 +50,7 @@ export function ThemeCard() {
 
   const onSave = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (saving || problem || !dirty) return;
+    if (saving || !dirty) return;
     setSaving(true);
     setError(null);
     form.begin();
@@ -80,15 +71,15 @@ export function ThemeCard() {
     }
   };
 
-  const isPicked = (theme: Theme) => theme.primary === primary && theme.background === background;
+  const isPicked = (theme: Theme) => theme.primary === primary;
 
   return (
-    <section aria-labelledby="theme" className="rounded-[20px] border border-line bg-panel p-5 shadow-card">
-      <h2 id="theme" className="text-lg font-bold text-ink">
+    <section aria-labelledby="theme" className="min-w-0">
+      <h2 id="theme" className="text-lg font-semibold text-ink">
         Colours
       </h2>
       <p className="mt-1 text-[13px] text-ink-muted">
-        The colours show here as you pick them. Other shades are worked out from the main colour and the background.
+        The colour shows here as you pick it. The other shades are worked out from it.
       </p>
 
       <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label="Presets">
@@ -97,9 +88,9 @@ export function ThemeCard() {
             key={preset.name}
             type="button"
             aria-pressed={isPicked(preset.theme)}
-            onClick={() => form.set(preset.theme)}
-            className={`flex min-h-11 items-center gap-2 rounded-xl border px-3 text-[13px] font-bold text-ink ${
-              isPicked(preset.theme) ? "border-primary bg-surface" : "border-line bg-panel"
+            onClick={() => form.set({ primary: preset.theme.primary })}
+            className={`flex min-h-11 items-center gap-2 rounded-full border px-3.5 text-sm font-medium text-ink ${
+              isPicked(preset.theme) ? "border-primary-ink bg-tint" : "border-line bg-panel"
             }`}
           >
             <span aria-hidden className="h-5 w-5 rounded-full border border-line" style={{ background: preset.theme.primary }} />
@@ -109,44 +100,25 @@ export function ThemeCard() {
       </div>
 
       <form onSubmit={onSave} noValidate className="mt-5 space-y-4">
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div>
-            <label htmlFor="theme-primary" className={labelClass}>
-              Main colour
-            </label>
-            <input
-              id="theme-primary"
-              type="color"
-              value={primary}
-              onChange={(event) => form.set({ primary: event.target.value })}
-              className="h-11 w-full cursor-pointer p-1"
-              aria-invalid={invalidPrimary || undefined}
-              aria-describedby={problem ? ERROR_ID : undefined}
-            />
-          </div>
-          <div>
-            <label htmlFor="theme-background" className={labelClass}>
-              Background colour
-            </label>
-            <input
-              id="theme-background"
-              type="color"
-              value={background}
-              onChange={(event) => form.set({ background: event.target.value })}
-              className="h-11 w-full cursor-pointer p-1"
-              aria-invalid={invalidBackground || undefined}
-              aria-describedby={problem ? ERROR_ID : undefined}
-            />
-          </div>
+        <div>
+          <label htmlFor="theme-primary" className={labelClass}>
+            Main colour
+          </label>
+          <input
+            id="theme-primary"
+            type="color"
+            value={primary}
+            onChange={(event) => form.set({ primary: event.target.value })}
+            className="h-11 w-full cursor-pointer p-1"
+          />
         </div>
-        <FieldNotes id="theme" error={problem} />
         {error && (
-          <p role="alert" className="rounded-xl border border-danger bg-danger-bg px-3.5 py-2.5 text-[14px] font-semibold text-ink">
+          <p role="alert" className="rounded-xl border border-danger bg-danger-bg px-3.5 py-2.5 text-[14px] font-medium text-ink">
             {error}
           </p>
         )}
         <div className="flex flex-col gap-2.5 sm:flex-row">
-          <button type="submit" disabled={saving || !!problem || !dirty} className={`${primaryButton} sm:flex-1`}>
+          <button type="submit" disabled={saving || !dirty} className={`${primaryButton} sm:flex-1`}>
             {saving && <Loader2 size={18} className="animate-spin" />}
             {saving ? "Saving…" : "Save theme"}
           </button>

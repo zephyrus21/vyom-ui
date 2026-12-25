@@ -1,8 +1,7 @@
 "use client";
 
 import { X } from "lucide-react";
-import { labelClass, secondaryButton, FieldNotes, fieldAria } from "@/components/feature/settings/Field.tsx";
-import { selectClass } from "@/components/feature/stock/TextBox.tsx";
+import { labelClass, secondaryButton, FieldNotes, fieldAria, selectClass } from "@/components/feature/settings/Field.tsx";
 import { CashQuestion } from "@/components/feature/cashbook/CashQuestion.tsx";
 import { useSession } from "@/components/system/SessionProvider.tsx";
 import type { CashHere, useWhen } from "@/lib/cashbook.ts";
@@ -11,8 +10,8 @@ import { formatMoney } from "@/shared/decimal.ts";
 import { paiseOf, WAY_TEXT, type Part, type PayValues } from "@/lib/expense-form.ts";
 import { EXPENSE_WAYS, MAX_EXPENSE_PARTS, type ExpenseWay } from "@/shared/expense-schemas.ts";
 
-export const chip = "flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-line bg-panel px-3 text-[14px] font-bold text-ink has-[:checked]:border-primary has-[:checked]:bg-surface";
-export const radio = "!h-5 !w-5 shrink-0 accent-primary";
+export const chip = "flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-line bg-panel px-3 text-[14px] font-medium text-ink has-[:checked]:border-primary-ink has-[:checked]:bg-surface";
+export const radio = "!h-5 !w-5 shrink-0 accent-primary-ink";
 
 // The branch's account is filled in; it is asked only when the shop has several.
 function Account({ id, label, way, value, here, onChange }: { id: string; label: string; way: ExpenseWay; value: string | null; here: CashHere | null; onChange: (id: string) => void }) {
@@ -54,7 +53,7 @@ export function PayFields({ values, onChange, here, amount, error }: { values: P
             ))}
             <button
               type="button"
-              className="min-h-11 px-2 text-[14px] font-bold text-ink underline"
+              className="min-h-11 px-2 text-[14px] font-medium text-ink underline"
               onClick={() => onChange({ split: [{ way: values.way, accountId: values.accountId, amount: "" }, { way: values.way === "cash" ? "upi" : "cash", accountId: null, amount: "" }] })}
             >
               Split

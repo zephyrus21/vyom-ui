@@ -42,6 +42,9 @@ describe("the platform admin area's guard", () => {
     const m = await render();
     expect(m.container.textContent).toContain("Platform admin");
     expect(m.container.textContent).toContain("Shop area content");
+    // The frame of the app, with the work on a white sheet.
+    expect(m.container.querySelector("header")?.closest(".bg-primary")).not.toBeNull();
+    expect(m.container.querySelector("main .bg-panel")?.textContent).toBe("Shop area content");
     m.unmount();
   });
 });

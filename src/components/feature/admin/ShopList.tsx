@@ -36,7 +36,7 @@ export function ShopList() {
 
   const failure = loadError && (
     <div className="flex flex-wrap items-center gap-3">
-      <p role="alert" className="text-[14px] font-semibold text-ink">
+      <p role="alert" className="text-[14px] font-medium text-ink">
         {loadError}
       </p>
       <button
@@ -55,14 +55,14 @@ export function ShopList() {
   return (
     <section className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-extrabold text-ink">Shops</h1>
+        <h1 className="text-[26px] font-semibold leading-tight text-ink">Shops</h1>
         <button type="button" onClick={() => setAdding(true)} className={primaryButton}>
           <Plus size={18} />
           New shop
         </button>
       </div>
 
-      <div className="rounded-[20px] border border-line bg-panel p-5 shadow-card">
+      <div className="min-w-0">
         {shops === null && !loadError && (
           <p className="flex items-center gap-2 text-[14px] text-ink-muted">
             <Loader2 size={16} className="animate-spin" /> Loading shops…
@@ -79,7 +79,7 @@ export function ShopList() {
                 {shops.map((shop) => (
                   <li key={shop.id} className="flex flex-col gap-3 py-4 first:pt-0 last:pb-0 sm:flex-row sm:items-center">
                     <div className="min-w-0 flex-1">
-                      <Link href={`/admin/shops/${shop.id}`} className="inline-flex min-h-11 items-center text-[15px] font-bold text-ink underline-offset-2 hover:underline [overflow-wrap:anywhere]">
+                      <Link href={`/admin/shops/${shop.id}`} className="inline-flex min-h-11 items-center text-[15px] font-semibold text-ink underline-offset-2 hover:underline [overflow-wrap:anywhere]">
                         {shop.name}
                       </Link>
                       <p className="text-[13px] text-ink-muted [overflow-wrap:anywhere]">
@@ -88,7 +88,7 @@ export function ShopList() {
                       </p>
                     </div>
                     <span
-                      className={`self-start rounded-lg px-2.5 py-1 text-[12.5px] font-bold text-ink sm:self-center ${shop.status === "suspended" ? "bg-danger-bg" : "bg-success-bg"}`}
+                      className={`self-start rounded-full px-3 py-1 text-[12.5px] font-medium text-ink sm:self-center ${shop.status === "suspended" ? "bg-danger-bg" : "bg-success-bg"}`}
                     >
                       {shop.status === "suspended" ? "Suspended" : "Active"}
                     </span>

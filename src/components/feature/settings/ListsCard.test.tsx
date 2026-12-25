@@ -107,11 +107,11 @@ describe("ListsCard display", () => {
     expect(mounted!.container.textContent).toContain("Usually a loss");
   });
 
-  it("keeps the bordered shape on the move buttons", async () => {
+  it("keeps the button shape on the move buttons", async () => {
     serve();
     await renderCard();
     const up = button(document.body, "Move Bread up");
-    expect(up.className).toContain("border-primary");
+    expect(up.className).toContain("rounded-full");
     expect(up.className).toContain("min-w-11");
   });
 

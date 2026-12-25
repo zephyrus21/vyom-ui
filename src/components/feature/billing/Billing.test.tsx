@@ -7,10 +7,12 @@ import type { BillingProduct } from "@/shared/billing-schemas.ts";
 import type { PermissionKey } from "@/shared/permissions.ts";
 import { bp, vid } from "@/test/billing.ts";
 import { makeBill } from "@/test/bill-detail.ts";
-import { apiError, branchRow, button, field, json, makeMe, typeInto } from "@/test/dom.tsx";
+import { apiError, branchRow, button, field, json, makeMe, mount, typeInto } from "@/test/dom.tsx";
 import type { Reply } from "@/test/products.tsx";
 import { B1, B2, choice, down, held, key, keys, renderStock, scan, server, settle, switchBranch } from "@/test/stock.tsx";
 import { Billing } from "./Billing.tsx";
+import { useCounted } from "./Cart.tsx";
+import { Tiles } from "./Tiles.tsx";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }), usePathname: () => "/billing" }));
 
@@ -181,7 +183,7 @@ describe("scanning", () => {
     await scanned("HINGE");
     await click("Hold");
     await scanned("HINGE");
-    await click("Held bills (1)");
+    await click("1 held bill");
     await scanned("HINGE");
     expect(view!.container.querySelector('[role="dialog"]')).not.toBeNull();
     expect(qty("Hinge")).toBe("2");
@@ -255,7 +257,7 @@ describe("a scan while a number box on the bill has the focus", () => {
     await settled("HINGE");
     expect(box("Price of Repair").value).toBe("900");
     expect(lines()).toEqual(["Repair", "Hinge"]);
-    await click("Discount on the bill");
+    await click("Add discount on the bill");
     typed("Discount on the bill", "10");
     await settled("SCREW");
     expect(box("Discount on the bill").value).toBe("10");
@@ -360,7 +362,7 @@ describe("a scan with a pause in it", () => {
       label: "Discount on the bill",
       ready: async () => {
         const opened = await onBill("HINGE");
-        await click("Discount on the bill");
+        await click("Add discount on the bill");
         return opened;
       },
     },
@@ -478,16 +480,16 @@ describe("Enter in the search box", () => {
   });
 
   it.each([
-    ["two products match", [hinge, screw], "More than one product matches. Tap the one you want."],
-    ["the one has options", [shoe], "Choose the option."],
-    ["nothing matches", [], "No product has the barcode “hin”."],
-  ])("adds nothing when %s, and keeps the words", async (_, items, said) => {
+    ["two products match a code", [hinge, screw], "hin5", "More than one product matches. Tap the one you want."],
+    ["the one a code finds has options", [shoe], "hin5", "Choose the option."],
+    ["nothing matches", [], "hin", "No product has the barcode “hin”."],
+  ])("adds nothing when %s, and keeps the words", async (_, items, words, said) => {
     await open({ extra: searched(items) });
-    await byHand("hin");
+    await byHand(words);
     expect(lines()).toEqual([]);
     expect(text()).toContain(said);
     if (items.length > 0) expect(text()).not.toContain("No product has the barcode");
-    expect(box("Scan or search").value).toBe("hin");
+    expect(box("Scan or search").value).toBe(words);
   });
 
   it.each(["35", "00035", "890123"])("never searches for %s: digits are a barcode, whole or not at all", async (digits) => {
@@ -607,6 +609,7 @@ describe("the bill's lines", () => {
     await open({ permissions: ["bill.create"] });
     await scanned("HINGE");
     expect(text()).not.toContain("Discount");
+    expect(text()).not.toContain("Add discount");
     view!.unmount();
     useBills.setState({ bills: {} });
     localStorage.clear();
@@ -615,7 +618,7 @@ describe("the bill's lines", () => {
     await click("Discount on Hinge");
     typeInto(box("Discount on Hinge"), "10");
     expect(total()).toBe("₹41");
-    await click("Discount on the bill");
+    await click("Add discount on the bill");
     typeInto(box("Discount on the bill"), "101");
     expect(text()).toContain("A discount can be up to 100 percent.");
   });
@@ -706,17 +709,17 @@ describe("keeping the bill", () => {
     await click("Hold");
     expect(lines()).toEqual([]);
     await scanned("SCREW");
-    await click("Held bills (1)");
+    await click("1 held bill");
     await click("Take back");
     expect(lines()).toEqual(["Hinge"]);
-    expect(button(view!.container, "Held bills (1)")).toBeDefined();
+    expect(button(view!.container, "1 held bill")).toBeDefined();
   });
 
   it("shows a held list another tab has changed", async () => {
     await open();
     await scanned("HINGE");
     await click("Hold");
-    await click("Held bills (1)");
+    await click("1 held bill");
     const key = Object.keys(localStorage).find((k) => k.startsWith("vyom-bill:"))!;
     const data = JSON.parse(localStorage.getItem(key)!);
     data.held = [];
@@ -729,9 +732,9 @@ describe("keeping the bill", () => {
     await open();
     await scanned("HINGE");
     await click("Hold");
-    await click("Held bills (1)");
+    await click("1 held bill");
     await click("Delete");
-    expect(button(view!.container, "Held bills (1)")).toBeDefined();
+    expect(button(view!.container, "1 held bill")).toBeDefined();
     await click("Delete for good");
     expect(text()).toContain("No bills are held.");
   });
@@ -885,5 +888,319 @@ describe("words typed fast into the payment", () => {
     await scanned(LONG);
     expect(box("Customer name").value).toBe("Ravi");
     expect(text()).toContain("A barcode was scanned and not added.");
+  });
+});
+
+describe("the new look", () => {
+  const CATEGORY = LISTS.categories[0]!.id;
+  const nail = bp(5, { name: "Nail", categoryId: CATEGORY, photoVersion: "p1" }, { price: "5.00" });
+  const tiles = (o: Parameters<typeof open>[0] = {}) => open({ ...o, extra: { "GET /billing/products": json(200, { total: 2, items: [hinge, nail] }), ...o.extra } });
+  const tile = (name: string) => view!.container.querySelector(`button[aria-label^="Add ${name},"]`)!;
+
+  it("colours a tile by its category and shows a photo", async () => {
+    await tiles();
+    expect(tile("Nail").classList).toContain("tone-0");
+    expect(tile("Hinge").classList).toContain("tone-none");
+    expect(tile("Nail").querySelector("img")!.getAttribute("src")).toContain("/photo?v=p1");
+    expect(tile("Hinge").querySelector("img")).toBeNull();
+  });
+
+  it("says on the tile how much is on the bill, and in how many lines when packs and pieces are both on it", async () => {
+    await open();
+    expect(tile("Hinge").getAttribute("aria-label")).toBe("Add Hinge, ₹45");
+    await scanned("HINGE");
+    await scanned("HINGE");
+    expect(tile("Hinge").getAttribute("aria-label")).toBe("Add Hinge, ₹45, 2 on the bill");
+    expect(tile("Hinge").querySelector("em")!.textContent).toBe("2");
+    await scanned("SCREW");
+    act(() => choice(view!.container, "pcs").click());
+    await scanned("SCREW");
+    expect(tile("Wood screw").getAttribute("aria-label")).toContain(", 2 lines on the bill");
+  });
+
+  it("outlines the tile named as first", async () => {
+    vi.stubGlobal("fetch", server(routes()).fetchMock);
+    view = renderStock(<Tiles search="" showTiles categories={[]} currency="₹" counts={{}} first={hinge} onPick={() => {}} />, makeMe());
+    await settle();
+    // And shows it first, once.
+    expect([...view!.container.querySelectorAll("li button")].map((b) => b.getAttribute("aria-label")!.split(",")[0])).toEqual(["Add Hinge", "Add Wood screw", "Add Shoe", "Add Repair"]);
+    expect(tile("Hinge").classList).toContain("ring-ink");
+    expect(tile("Shoe").classList).not.toContain("ring-ink");
+  });
+
+  it("has Hold and Take payment at the foot of the bill, both off while it is empty", async () => {
+    await open();
+    const bill = view!.container.querySelector('section[aria-labelledby="bill-title"]')!;
+    const total = bill.querySelector('[data-testid="total"]')!;
+    for (const name of ["Hold", "Take payment"]) {
+      const found = button(bill, name);
+      expect(found.getAttribute("aria-disabled")).toBe("true");
+      expect(total.compareDocumentPosition(found) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+    await scanned("HINGE");
+    expect(bar()).toContain("1 item, view bill");
+  });
+
+  it("asks for nothing more before the first products", async () => {
+    const { sent } = await open();
+    expect(sent.map((s) => s.path).sort()).toEqual(["/billing/products?offset=0", "/branches", "/lists", "/shop/settings"]);
+  });
+});
+
+describe("the fix round", () => {
+  it("shows the whole quantity, however long", async () => {
+    await open();
+    await scanned("HINGE");
+    const input = box("Quantity of Hinge");
+    typeInto(input, "10000");
+    expect(input.style.width).toContain("6ch");
+  });
+
+  it("scrolls the lines only to a line that was added or brought back", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(min-width: 1024px)", media: query, addEventListener: () => {}, removeEventListener: () => {} }));
+    const shown: (string | null)[] = [];
+    Element.prototype.scrollIntoView = function (this: Element) {
+      shown.push(this.getAttribute("aria-label"));
+    };
+    try {
+      await open();
+      await scanned("HINGE");
+      await scanned("SCREW");
+      expect(shown).toEqual(["Hinge", "Wood screw"]);
+      await click("Remove Hinge");
+      expect(shown).toHaveLength(2);
+      await click("Undo");
+      expect(shown.at(-1)).toBe("Hinge");
+    } finally {
+      delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+    }
+  });
+
+  it("names its buttons by what they show", async () => {
+    await open();
+    await scanned("HINGE");
+    expect(button(view!.container, "Add discount on the bill").textContent).toBe("Add discount");
+    expect(button(view!.container, "Discount on Hinge").textContent).toBe("Discount");
+    await click("Hold");
+    expect(button(view!.container, "1 held bill").textContent).toBe("1 held");
+  });
+
+  it("keeps a line's controls together, and Add discount beside the GST", async () => {
+    await open({ branches: [branchRow({ id: B1, name: "Main", code: "MN", gstin: "29ABCDE1234F1Z5", gstStateCode: "29" })] });
+    await scanned("SCREW");
+    expect(button(view!.container, "Remove Wood screw").parentElement!.contains(choice(view!.container, "pcs"))).toBe(true);
+    expect(button(view!.container, "Add discount on the bill").closest("div")!.textContent).toContain("GST included");
+  });
+
+  it("writes a long price smaller, never broken inside, and colours a failed photo by its category", async () => {
+    const dear = bp(6, { name: "Lathe", categoryId: LISTS.categories[0]!.id, photoVersion: "p1" }, { price: "9999999.50" });
+    await open({ extra: { "GET /billing/products": json(200, { total: 1, items: [dear] }) } });
+    const tile = view!.container.querySelector('button[aria-label^="Add Lathe,"]')!;
+    const price = tile.querySelector("span.num")!;
+    expect(price.className).toContain("text-[14px]");
+    expect(price.className).not.toContain("overflow-wrap");
+    act(() => void tile.querySelector("img")!.dispatchEvent(new Event("error")));
+    expect(tile.querySelector("div[aria-hidden]")!.classList).toContain("tone-0");
+  });
+});
+
+describe("the counting total", () => {
+  function Total({ value, reading }: { value: bigint; reading: boolean }) {
+    return <p>{String(useCounted(value, () => reading))}</p>;
+  }
+  const frames: FrameRequestCallback[] = [];
+  const motion = (allowed: boolean) => {
+    frames.length = 0;
+    vi.stubGlobal("matchMedia", () => ({ matches: allowed }));
+    vi.stubGlobal("requestAnimationFrame", (tick: FrameRequestCallback) => frames.push(tick));
+    vi.stubGlobal("cancelAnimationFrame", () => {});
+  };
+  const frame = (now: number) => act(() => frames.shift()!(now));
+
+  it("counts to the new amount and ends on it", () => {
+    motion(true);
+    const total = mount(<Total value={10_000n} reading={false} />);
+    total.rerender(<Total value={100_000n} reading={false} />);
+    expect(total.container.textContent).toBe("10000");
+    frame(0);
+    frame(125);
+    expect(Number(total.container.textContent)).toBeGreaterThan(10_000);
+    expect(Number(total.container.textContent)).toBeLessThan(100_000);
+    frame(250);
+    expect(total.container.textContent).toBe("100000");
+    total.unmount();
+  });
+
+  it.each([
+    ["while a scan is being read", true, true],
+    ["with reduced motion", false, false],
+  ])("stands still %s", (_name, allowed, reading) => {
+    motion(allowed);
+    const total = mount(<Total value={10_000n} reading={reading} />);
+    total.rerender(<Total value={100_000n} reading={reading} />);
+    expect(total.container.textContent).toBe("100000");
+    expect(frames).toHaveLength(0);
+    total.unmount();
+  });
+});
+
+describe("typing a quantity", () => {
+  const tape = bp(10, { name: "Measuring tape 5 m" }, { price: "120.00", barcode: "TP5" });
+  const boot = bp(11, { name: "Boot", optionNames: ["Size"] }, { price: "900.00", optionValues: ["6"] }, { price: "950.00", optionValues: ["7"] });
+  const star = bp(12, { name: "5 Star bar" });
+  const stock = [hinge, tape, boot, star];
+  // As the server searches: every word somewhere in the name or a barcode.
+  const search: Reply = (_i, url) => {
+    const words = (url.searchParams.get("search") ?? "").toLowerCase().split(" ");
+    const items = stock.filter((p) => words.every((w) => [p.name, ...p.variants.map((v) => v.barcode)].join(" ").toLowerCase().includes(w)));
+    return json(200, { total: items.length, items });
+  };
+  const start = (extra: Record<string, Reply> = {}) => open({ extra: { "GET /billing/products": search, ...extra } });
+  const type = async (words: string) => {
+    act(() => box("Scan or search").focus());
+    spaced(words, 200);
+    await settle(100);
+  };
+  const enter = async () => {
+    key("Enter", 200);
+    await settle();
+  };
+  const hint = () => view!.container.querySelector("#bill-scan-hint")?.textContent ?? "";
+  const outlined = () => [...view!.container.querySelectorAll("li button.ring-ink")].map((b) => b.getAttribute("aria-label"));
+
+  it("says what Enter will do, outlines that product, and Enter does it", async () => {
+    await start();
+    await type("2 tape");
+    expect(hint()).toBe("Enter adds 2 × Measuring tape 5 m");
+    expect(outlined()).toEqual(["Add Measuring tape 5 m, ₹120"]);
+    await enter();
+    expect(lines()).toEqual(["Measuring tape 5 m"]);
+    expect(qty("Measuring tape 5 m")).toBe("2");
+    expect(hint()).toBe("");
+    await type("2 tape");
+    await enter();
+    expect(qty("Measuring tape 5 m")).toBe("4");
+  });
+
+  it("adds the right product when Enter comes before the list has answered", async () => {
+    await start();
+    act(() => box("Scan or search").focus());
+    spaced("3 tape", 200);
+    await enter();
+    expect(lines()).toEqual(["Measuring tape 5 m"]);
+    expect(qty("Measuring tape 5 m")).toBe("3");
+  });
+
+  it("adds 1 where the number belongs to the name", async () => {
+    await start();
+    await type("5 star");
+    expect(hint()).toBe("Enter adds 1 × 5 Star bar");
+    await enter();
+    expect(qty("5 Star bar")).toBe("1");
+  });
+
+  it("takes a barcode equal to the text before any name, and gives no hint of another", async () => {
+    const coded = bp(13, { name: "Coded" }, { barcode: "2 tape" });
+    stock.push(coded);
+    await start({ "GET /billing/scan": json(200, { product: coded, variantId: coded.variants[0]!.id }) });
+    await type("2 tape");
+    expect(hint()).toBe("");
+    await enter();
+    expect(lines()).toEqual(["Coded"]);
+    expect(qty("Coded")).toBe("1");
+    stock.pop();
+  });
+
+  it("adds the typed quantity when the outlined tile is tapped, and 1 of any other", async () => {
+    await start();
+    await type("2 tape");
+    await click("Add Measuring tape 5 m, ₹120");
+    expect(qty("Measuring tape 5 m")).toBe("2");
+    await type("2 tape");
+    // The hint is gone once the text changes: a tap is a plain tap again.
+    spaced("x", 200);
+    await click("Add Measuring tape 5 m, ₹120, 2 on the bill");
+    expect(qty("Measuring tape 5 m")).toBe("3");
+  });
+
+  it("keeps the typed quantity through the options of the outlined tile", async () => {
+    await start();
+    await type("2 boot");
+    await click("Add Boot, ₹900 – ₹950");
+    await click("7, ₹950");
+    expect(qty("Boot · 7")).toBe("2");
+  });
+
+  it("asks which option, then adds that many of it", async () => {
+    await start();
+    await type("2 boot");
+    expect(hint()).toBe("Enter asks which option, then adds 2 × Boot");
+    await enter();
+    expect(lines()).toEqual([]);
+    await click("7, ₹950");
+    expect(lines()).toEqual(["Boot · 7"]);
+    expect(qty("Boot · 7")).toBe("2");
+  });
+
+  it("keeps a second chooser until the first is answered", async () => {
+    await start();
+    act(() => box("Scan or search").focus());
+    spaced("2 boot", 200);
+    key("Enter", 200);
+    spaced("3 boot", 200);
+    await enter();
+    await click("7, ₹950");
+    await click("6, ₹900");
+    expect(lines()).toEqual(["Boot · 7", "Boot · 6"]);
+    expect([qty("Boot · 7"), qty("Boot · 6")]).toEqual(["2", "3"]);
+  });
+
+  it("puts a part quantity of a whole unit on the line as typed, and says what is wrong", async () => {
+    await start();
+    await type("1.5 tape");
+    await enter();
+    expect(qty("Measuring tape 5 m")).toBe("1.5");
+    expect([...view!.container.querySelectorAll('[role="alert"]')].map((a) => a.textContent)).toContain("Added Measuring tape 5 m, 1.5 now. Enter a whole number, such as 2. “pcs” can't be split.");
+  });
+
+  it("drops the hint the moment the text changes", async () => {
+    await start();
+    await type("2 tape");
+    spaced("x", 200);
+    expect(hint()).toBe("");
+    key("Backspace");
+    typeInto(box("Scan or search"), "2 tape");
+    expect(hint()).toBe("");
+    expect(outlined()).toEqual([]);
+  });
+
+  it.each(["tape", "2 tape"])("guesses nothing by name from a scanner's fast %s in the box", async (code) => {
+    const { sent } = await start();
+    act(() => box("Scan or search").focus());
+    await scanned(code);
+    expect(lines()).toEqual([]);
+    expect(text()).toContain(`No product has the barcode “${code}”.`);
+    expect(sent.filter((s) => s.path.includes(`search=${code[0]}`))).toEqual([]);
+  });
+
+  it("tries typed words again as typed words", async () => {
+    let offline = true;
+    await start({ "GET /billing/scan": (init, url) => (offline ? down() : (scanRoute as Exclude<Reply, Response>)(init, url)) });
+    await type("2 tape");
+    await enter();
+    offline = false;
+    await click("Try again");
+    expect(qty("Measuring tape 5 m")).toBe("2");
+  });
+
+  it("adds only a single match for a code without a space that holds a digit", async () => {
+    await start();
+    await type("tp");
+    await enter();
+    expect(lines()).toEqual(["Measuring tape 5 m"]);
+    await type("p5");
+    expect(hint()).toBe("Enter adds 1 × Measuring tape 5 m");
+    await enter();
+    expect(qty("Measuring tape 5 m")).toBe("2");
   });
 });

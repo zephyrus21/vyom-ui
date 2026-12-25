@@ -50,19 +50,25 @@ export function CountFigures({ count }: { count: Row & { start: string | null; m
   );
 }
 
-// The counts of this branch's drawer; without cashbook.view the server gives only one's own.
-export function Counts({ stamp }: { stamp: number }) {
+// The counts of this branch's drawer, in a window; without cashbook.view the server gives only one's own.
+// A count opened from it takes the window's place and gives it back.
+export function Counts({ stamp, onClose }: { stamp: number; onClose: () => void }) {
   const { me } = useSession();
   const { currency, timezone } = me.shop;
   const [changed, setChanged] = useState(0);
   const first = useGet<Page>("/cashbook/counts", stamp + changed);
-  // Older pages, after the newest; a change starts from the newest again.
-  const [older, setOlder] = useState<{ of: Page; counts: Row[]; more: boolean } | null>(null);
+  // Older pages, after the newest; a new count starts from the newest again. Reading the same ones again keeps them.
+  const [older, setOlder] = useState<{ of: number | undefined; counts: Row[]; more: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
   const [opened, setOpened] = useState<number | null>(null);
-  const opener = useRef<HTMLElement | null>(null);
-  const extra = older !== null && older.of === first.data ? older : null;
+  // The count just closed: the list is drawn again, and its row takes the focus.
+  const last = useRef<number | null>(null);
+  useEffect(() => {
+    if (opened !== null) last.current = opened;
+    else if (last.current !== null) document.getElementById(`count-${last.current}`)?.focus();
+  }, [opened]);
+  const extra = older !== null && older.of === first.data?.counts[0]?.no ? older : null;
   const counts = [...(first.data?.counts ?? []), ...(extra?.counts ?? [])];
   const more = extra ? extra.more : (first.data?.more ?? false);
 
@@ -72,7 +78,7 @@ export function Counts({ stamp }: { stamp: number }) {
     setFailed(null);
     try {
       const page = await api<Page>("GET", `/cashbook/counts?before=${counts.at(-1)!.no}`);
-      setOlder({ of: first.data, counts: [...(extra?.counts ?? []), ...page.counts], more: page.more });
+      setOlder({ of: first.data.counts[0]?.no, counts: [...(extra?.counts ?? []), ...page.counts], more: page.more });
     } catch (error) {
       setFailed(messageOf(error));
     } finally {
@@ -80,7 +86,9 @@ export function Counts({ stamp }: { stamp: number }) {
     }
   };
 
+  if (opened !== null) return <CountView no={opened} onClose={() => setOpened(null)} onNoted={() => setChanged((n) => n + 1)} />;
   return (
+    <Modal title="All counts" onClose={onClose}>
     <div className="min-w-0 space-y-3">
       {first.error !== null && <RetryNotice message={first.error} onRetry={first.reload} />}
       {first.data === null && first.error === null && (
@@ -90,21 +98,18 @@ export function Counts({ stamp }: { stamp: number }) {
       )}
       {first.data !== null && counts.length === 0 && <p className="text-[14px] text-ink-muted">No counts yet.</p>}
       {counts.length > 0 && (
-        <ul className="divide-y divide-line-soft rounded-[20px] border border-line bg-panel px-4 py-1 shadow-card">
+        <ul className="divide-y divide-line-soft">
           {counts.map((c) => (
             <li key={c.no}>
               <button
+                id={`count-${c.no}`}
                 type="button"
-                onClick={(event) => {
-                  event.currentTarget.focus();
-                  opener.current = event.currentTarget;
-                  setOpened(c.no);
-                }}
-                className="grid min-h-11 w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 py-2.5 text-left"
+                onClick={() => setOpened(c.no)}
+                className="grid min-h-11 w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 rounded-[14px] px-2 py-3 text-left hover:bg-ink/5 "
               >
-                <span className={`min-w-0 text-[14px] text-ink ${wrap}`}>{`${dayOf(c.at, timezone)}, ${timeText(c.at, timezone)} · ${c.by}`}</span>
-                <span className="num whitespace-nowrap text-[15px] font-bold text-ink">{differenceText(c, currency)}</span>
-                <span className="num col-span-2 text-[13px] text-ink-muted">{`Counted ${balanceText(c.counted, currency)}`}</span>
+                <span className={`min-w-0 text-ink ${wrap}`}>{`${dayOf(c.at, timezone)}, ${timeText(c.at, timezone)} · ${c.by}`}</span>
+                <span className={`num text-right text-lg font-bold whitespace-nowrap ${c.difference.startsWith("-") ? "text-danger" : "text-ink"}`}>{differenceText(c, currency)}</span>
+                <span className="num col-span-2 text-sm text-ink-muted">{`Counted ${balanceText(c.counted, currency)}`}</span>
               </button>
             </li>
           ))}
@@ -121,17 +126,8 @@ export function Counts({ stamp }: { stamp: number }) {
           Show older counts
         </button>
       )}
-      {opened !== null && (
-        <CountView
-          no={opened}
-          onClose={() => {
-            setOpened(null);
-            opener.current?.focus();
-          }}
-          onNoted={() => setChanged((n) => n + 1)}
-        />
-      )}
     </div>
+    </Modal>
   );
 }
 
@@ -238,9 +234,9 @@ function CountView({ no, onClose, onNoted }: { no: number; onClose: () => void; 
             )}
             {data.lines && data.lines.length > 0 && (
               <div className="space-y-1">
-                <h3 className="text-[15px] font-extrabold text-ink">Lines of this count</h3>
+                <h3 className="text-[15px] font-semibold text-ink">Lines of this count</h3>
                 <LineRows lines={data.lines} onOpen={setOpened} />
-                {data.moreLines && <p className="text-[14px] font-semibold text-ink">Only the newest 500 lines are shown. See All lines for the rest.</p>}
+                {data.moreLines && <p className="text-[14px] font-semibold text-ink">Only the newest 500 lines are shown. See the cash book for the rest.</p>}
               </div>
             )}
           </>

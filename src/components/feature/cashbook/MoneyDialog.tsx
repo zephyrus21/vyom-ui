@@ -3,10 +3,10 @@
 import { useState } from "react";
 import { Loader2 } from "lucide-react";
 import type { z } from "zod";
-import { labelClass, FieldNotes, fieldAria } from "@/components/feature/settings/Field.tsx";
+import { labelClass, FieldNotes, fieldAria, selectClass } from "@/components/feature/settings/Field.tsx";
 import { fieldErrors, withoutKeys, type Errors } from "@/components/feature/settings/form.ts";
 import { RetryNotice } from "@/components/feature/stock/RetryNotice.tsx";
-import { selectClass, TextBox } from "@/components/feature/stock/TextBox.tsx";
+import { TextBox } from "@/components/feature/stock/TextBox.tsx";
 import { ActionDialog, typedAmount } from "@/components/feature/customers/PaymentForm.tsx";
 import { kindText, useHere, useWhen } from "@/lib/cashbook.ts";
 import { firstDay } from "@/lib/expense-form.ts";

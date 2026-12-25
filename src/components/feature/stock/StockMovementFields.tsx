@@ -1,15 +1,14 @@
 "use client";
 
 import type { z } from "zod";
-import { FieldNotes, TextField, fieldAria, labelClass } from "@/components/feature/settings/Field.tsx";
+import { FieldNotes, TextField, fieldAria, labelClass, selectClass } from "@/components/feature/settings/Field.tsx";
 import type { Errors } from "@/components/feature/settings/form.ts";
 import { PAST_DATE, chooseText, isPast, shortText, variantOptionLabel, type Fields, type Reason } from "@/lib/stock-form.ts";
 import { stockText } from "@/shared/stock-rules.ts";
 import type { productDetail } from "@/shared/product-schemas.ts";
 
 export type Detail = z.infer<typeof productDetail>;
-const selectClass = "min-h-11 w-full min-w-0 rounded-xl border-[1.5px] border-line bg-panel px-3 text-[15px] text-ink outline-none focus:border-primary aria-invalid:border-danger";
-const choiceClass = "flex min-h-11 items-center gap-3 text-[15px] font-semibold text-ink";
+const choiceClass = "flex min-h-11 items-center gap-3 text-[15px] font-medium text-ink";
 
 // The fields of a stock-in or stock-out line for a chosen product. The shell decides what is sent.
 export function StockMovementFields({

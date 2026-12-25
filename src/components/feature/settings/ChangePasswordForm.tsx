@@ -88,7 +88,7 @@ export function ChangePasswordForm({ forced }: { forced: boolean }) {
       })}
 
       {formError && (
-        <p role="alert" className="rounded-xl border border-danger bg-danger-bg px-3.5 py-2.5 text-[14px] font-semibold text-ink">
+        <p role="alert" className="rounded-xl border border-danger bg-danger-bg px-3.5 py-2.5 text-[14px] font-medium text-ink">
           {formError}
         </p>
       )}

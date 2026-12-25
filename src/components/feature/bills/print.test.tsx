@@ -125,3 +125,19 @@ describe("PrintBar", () => {
     expect(open).not.toHaveBeenCalled();
   });
 });
+
+describe("the paper's font", () => {
+  it("is fetched as soon as a Print button shows, so the first print already has it", () => {
+    const load = vi.fn(async () => []);
+    Object.defineProperty(document, "fonts", { configurable: true, value: { load } });
+    document.documentElement.style.setProperty("--font-figtree", "Figtree");
+    mounted = mount(
+      <SessionProvider me={makeMe()}>
+        <PrintBar bill={makeBill()} />
+      </SessionProvider>,
+    );
+    for (const weight of [400, 700, 800]) expect(load).toHaveBeenCalledWith(`${weight} 1em Figtree`, "A₹");
+    document.documentElement.removeAttribute("style");
+    delete (document as { fonts?: unknown }).fonts;
+  });
+});

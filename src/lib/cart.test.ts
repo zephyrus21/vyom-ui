@@ -171,4 +171,13 @@ describe("addItem with a number of pieces", () => {
     const cart = addItem(add(EMPTY_CART, row), row, row.variants[0]!.id, { qty: "3" });
     expect(cart.lines.map((l) => l.qty)).toEqual(["4"]);
   });
+
+  it("gives a line whose quantity is empty or invalid that many", () => {
+    const row = bp(1);
+    const had = add(EMPTY_CART, row);
+    for (const qty of ["", "x"]) {
+      const cart = addItem(setLine(had, had.lines[0]!.key, { qty }), row, row.variants[0]!.id, { qty: "3" });
+      expect(cart.lines.map((l) => l.qty)).toEqual(["3"]);
+    }
+  });
 });

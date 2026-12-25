@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ALL_PERMISSIONS, PRESET_ROLES, ROLE_PRESETS, type Access } from "@/shared/permissions.ts";
-import { navItems, landingPath, phoneMenu } from "./nav.ts";
+import { navItems, landingPath, fitMenu } from "./nav.ts";
 
 const owner: Access = { role: "Owner", permissions: ALL_PERMISSIONS };
 const storekeeper: Access = { role: "Staff", permissions: ROLE_PRESETS.Storekeeper };
@@ -44,18 +44,21 @@ describe("the expenses entry", () => {
   });
 });
 
-describe("phoneMenu", () => {
-  const keys = (who: Access) => {
-    const menu = phoneMenu(navItems(who));
-    return [menu.shown.map((item) => item.key), menu.more.map((item) => item.key)];
+describe("fitMenu", () => {
+  const items = (n: number) => Array.from({ length: n }, (_, i) => ({ key: `k${i}`, href: `/k${i}`, label: `L${i}` }));
+  const sizes = (n: number, room: number) => {
+    const menu = fitMenu(items(n), room);
+    return [menu.shown.length, menu.more.length];
   };
 
-  it("keeps the first four and puts the rest under More", () => {
-    expect(keys(owner)).toEqual([["billing", "bills", "stock", "customers"], ["cashbook", "expenses", "settings"]]);
+  it("shows all that fit, else one place less and the rest under More", () => {
+    expect([4, 5, 6, 9].map((n) => sizes(n, 5))).toEqual([[4, 0], [5, 0], [4, 2], [4, 5]]);
+    expect([4, 8, 9].map((n) => sizes(n, 8))).toEqual([[4, 0], [8, 0], [7, 2]]);
   });
 
-  it("shows five or fewer as they are", () => {
-    expect(keys({ role: "Staff", permissions: ["bill.create", "bill.history", "stock.view", "customers.view"] })).toEqual([["billing", "bills", "stock", "customers", "settings"], []]);
+  it("keeps the order", () => {
+    const menu = fitMenu(navItems(owner), 5);
+    expect([menu.shown.map((item) => item.key), menu.more.map((item) => item.key)]).toEqual([["billing", "bills", "stock", "customers"], ["cashbook", "expenses", "settings"]]);
   });
 });
 

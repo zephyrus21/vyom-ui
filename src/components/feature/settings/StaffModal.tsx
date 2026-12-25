@@ -34,8 +34,8 @@ const MANAGER_BRANCH_ERROR = "Choose at least one of your branches.";
 const USER_ID_HINT = "Used with the shop code to sign in. It can't be changed later.";
 const ARCHIVED_NOTE = "Archived branches aren't listed here. They stay assigned.";
 const roleChip = (pressed: boolean) =>
-  `min-h-11 rounded-xl border px-4 text-[14px] font-bold text-ink disabled:cursor-not-allowed disabled:opacity-60 ${
-    pressed ? "border-primary bg-surface" : "border-line bg-panel"
+  `min-h-11 rounded-full border px-4 text-[14px] font-semibold text-ink disabled:cursor-not-allowed disabled:opacity-60 ${
+    pressed ? "border-primary-ink bg-tint" : "border-line bg-panel"
   }`;
 
 // Adds a person or edits one. Only the Owner may leave branches empty; staff must give at least one of their own.
@@ -220,15 +220,15 @@ export function StaffModal({ person, choices, onClose, onChanged }: Props) {
     return (
       <Modal title="Staff added" onClose={onClose}>
         <div role="status" className="space-y-4 text-[14px] text-ink">
-          <p>{added.name} can now sign in.</p>
+          <p className="[overflow-wrap:anywhere]">{added.name} can now sign in.</p>
           <p>Pass on the shop code, the User ID and the temporary password.</p>
-          <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-5 gap-y-2 rounded-xl border border-line-soft bg-surface p-3.5">
-            <dt className="font-semibold text-ink-muted">Shop code</dt>
-            <dd className="font-bold [overflow-wrap:anywhere]">{me.shop.slug}</dd>
-            <dt className="font-semibold text-ink-muted">User ID</dt>
-            <dd className="font-bold [overflow-wrap:anywhere]">{added.userId}</dd>
-            <dt className="font-semibold text-ink-muted">Password</dt>
-            <dd className="font-bold">The temporary password you set</dd>
+          <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-5 gap-y-2 rounded-xl bg-surface p-3.5">
+            <dt className="font-medium text-ink-muted">Shop code</dt>
+            <dd className="font-semibold [overflow-wrap:anywhere]">{me.shop.slug}</dd>
+            <dt className="font-medium text-ink-muted">User ID</dt>
+            <dd className="font-semibold [overflow-wrap:anywhere]">{added.userId}</dd>
+            <dt className="font-medium text-ink-muted">Password</dt>
+            <dd className="font-semibold">The temporary password you set</dd>
           </dl>
           <p className="text-ink-muted">
             They must choose a new password at their first login. The password is not shown again after you close this.
@@ -244,8 +244,8 @@ export function StaffModal({ person, choices, onClose, onChanged }: Props) {
   return (
     <Modal title={title} onClose={onClose} busy={busy}>
       {newer && person && (
-        <div role="status" className="mb-5 rounded-xl border border-line bg-surface px-3.5 py-2.5 text-[14px] text-ink">
-          <p className="font-bold">This person was changed by someone else while you were editing.</p>
+        <div role="status" className="mb-5 rounded-xl bg-surface px-3.5 py-2.5 text-[14px] text-ink">
+          <p className="font-semibold">This person was changed by someone else while you were editing.</p>
           <p className="mt-1 text-ink-muted">
             Now: {roleLabel(person)}, with {person.branchIds.length} {person.branchIds.length === 1 ? "branch" : "branches"}. Check the access before you save.
           </p>
@@ -271,7 +271,7 @@ export function StaffModal({ person, choices, onClose, onChanged }: Props) {
         {base ? (
           <div>
             <p className={labelClass}>User ID</p>
-            <p className="text-[15px] font-semibold text-ink [overflow-wrap:anywhere]">{base.userId}</p>
+            <p className="text-[15px] font-medium text-ink [overflow-wrap:anywhere]">{base.userId}</p>
           </div>
         ) : (
           <div>
@@ -342,19 +342,19 @@ export function StaffModal({ person, choices, onClose, onChanged }: Props) {
               </p>
             ))}
           <p className="mt-2 text-[13px] text-ink-muted">
-            Current role: <span className="font-bold text-ink">{roleLabel({ role: "Staff", permissions: values.permissions })}</span>
+            Current role: <span className="font-semibold text-ink">{roleLabel({ role: "Staff", permissions: values.permissions })}</span>
           </p>
         </fieldset>
 
         <fieldset className="min-w-0">
           <legend className={labelClass}>Permissions</legend>
-          <div className="space-y-2">
+          <div className="divide-y divide-line-soft">
             {GRID.map((meta) => {
               const locked = !grantable.has(meta.key);
               return (
                 <label
                   key={meta.key}
-                  className={`flex min-h-11 items-start gap-3 rounded-xl border border-line-soft bg-panel px-3.5 py-2.5 ${locked ? "opacity-60" : ""}`}
+                  className={`flex min-h-11 items-start gap-3 py-2.5 ${locked ? "opacity-60" : ""}`}
                 >
                   <input
                     type="checkbox"
@@ -362,9 +362,9 @@ export function StaffModal({ person, choices, onClose, onChanged }: Props) {
                     checked={values.permissions.includes(meta.key)}
                     disabled={locked || busy}
                     onChange={() => set({ permissions: togglePermission(values.permissions, meta.key) })}
-                    className="mt-0.5 h-5 w-5 shrink-0 accent-primary"
+                    className="mt-0.5 h-5 w-5 shrink-0 accent-primary-ink"
                   />
-                  <span className="min-w-0 text-[14px] font-semibold text-ink">
+                  <span className="min-w-0 text-[14px] font-medium text-ink">
                     {meta.label}
                     <span className="block text-[13px] font-normal text-ink-muted">{meta.hint}</span>
                   </span>
@@ -392,7 +392,7 @@ export function StaffModal({ person, choices, onClose, onChanged }: Props) {
               {offered.map((branch) => (
                 <label
                   key={branch.id}
-                  className="flex min-h-11 items-center gap-3 rounded-xl border border-line-soft bg-panel px-3.5 py-2.5 text-[14px] font-semibold text-ink"
+                  className="flex min-h-11 items-center gap-3 py-1.5 text-[15px] text-ink"
                 >
                   <input
                     type="checkbox"
@@ -400,7 +400,7 @@ export function StaffModal({ person, choices, onClose, onChanged }: Props) {
                     checked={values.branchIds.includes(branch.id)}
                     disabled={busy}
                     onChange={() => toggleBranch(branch.id)}
-                    className="h-5 w-5 shrink-0 accent-primary"
+                    className="h-5 w-5 shrink-0 accent-primary-ink"
                   />
                   <span className="min-w-0 [overflow-wrap:anywhere]">
                     {branch.name} ({branch.code})
@@ -414,7 +414,7 @@ export function StaffModal({ person, choices, onClose, onChanged }: Props) {
         </fieldset>
 
         {formError && (
-          <p role="alert" className="rounded-xl border border-danger bg-danger-bg px-3.5 py-2.5 text-[14px] font-semibold text-ink">
+          <p role="alert" className="rounded-xl border border-danger bg-danger-bg px-3.5 py-2.5 text-[14px] font-medium text-ink">
             {formError}
           </p>
         )}
@@ -431,7 +431,7 @@ export function StaffModal({ person, choices, onClose, onChanged }: Props) {
 
       {base && (
         <section aria-labelledby="staff-reset" className="mt-6 space-y-3 border-t border-line-soft pt-5">
-          <h3 id="staff-reset" className="text-[15px] font-bold text-ink">
+          <h3 id="staff-reset" className="text-[15px] font-semibold text-ink">
             Reset password
           </h3>
           <p className="text-[13px] text-ink-muted [overflow-wrap:anywhere]">
@@ -450,7 +450,7 @@ export function StaffModal({ person, choices, onClose, onChanged }: Props) {
             disabled={busy}
           />
           {resetNote && (
-            <p role="status" className="text-[14px] font-semibold text-ink">
+            <p role="status" className="text-[14px] font-medium text-ink">
               {resetNote}
             </p>
           )}

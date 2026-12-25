@@ -1,15 +1,42 @@
 "use client";
 
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { primaryButton, secondaryButton } from "@/components/feature/settings/Field.tsx";
 import { billKindOf, billParts, cartTotals, exchangeFigures, lineShown, loyaltyFigures, lineWarning, linePrice, qtyOf, setLine, signedMoneyText, taxOf, type BillSettings, type Cart as Bill, type CartLine as Line, type Unit } from "@/lib/cart.ts";
 import { OFFER_NAME } from "@/lib/loyalty.ts";
 import { shortfall } from "@/lib/payment.ts";
 import { CartLine, DiscountField } from "./CartLine.tsx";
 
-const alert = "rounded-xl border border-danger bg-danger-bg px-3 py-2 text-[14px] font-semibold text-ink [overflow-wrap:anywhere]";
+const alert = "rounded-xl border border-danger bg-danger-bg px-3 py-2 text-[14px] font-medium text-ink [overflow-wrap:anywhere]";
+const link = "min-h-11 text-base font-medium text-primary-ink";
 
 const KIND = { gst: "GST invoice", normal: "Normal bill", supply: "Bill of supply" } as const;
+
+// The total counts up or down to what it has become. It stands still while a scan is being read, and where motion is off.
+export function useCounted(value: bigint, reading: () => boolean): bigint {
+  const [step, setStep] = useState<{ to: bigint; at: bigint } | null>(null);
+  const before = useRef(value);
+  useLayoutEffect(() => {
+    const from = before.current;
+    before.current = value;
+    if (from === value || reading() || !window.matchMedia?.("(prefers-reduced-motion: no-preference)").matches) return setStep(null);
+    let start: number | null = null;
+    const tick = (now: number) => {
+      start ??= now;
+      const done = Math.min(1, (now - start) / 250);
+      // Whole rupees on the way, so that paise do not flicker.
+      const at = from + (((value - from) * BigInt(Math.round((1 - (1 - done) ** 3) * 1000))) / 100_000n) * 100n;
+      setStep(done < 1 ? { to: value, at } : null);
+      if (done < 1) frame = requestAnimationFrame(tick);
+    };
+    setStep({ to: value, at: from });
+    let frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+    // Only a new total counts; `reading` is asked then.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value]);
+  return step?.to === value ? step.at : value;
+}
 
 // The bill: its lines, the total and the two buttons. `messages` says what just happened, next to the buttons.
 export function Cart({
@@ -23,6 +50,7 @@ export function Cart({
   locked,
   messages,
   open,
+  reading,
   onChange,
   onRemove,
   onScan,
@@ -44,6 +72,8 @@ export function Cart({
   messages: ReactNode;
   // On a phone, whether the bill is on screen.
   open?: boolean;
+  // A scan is arriving.
+  reading: () => boolean;
   onChange: (change: (cart: Bill) => Bill) => void;
   onRemove: (line: Line) => void;
   onScan: (code: string) => void;
@@ -68,6 +98,13 @@ export function Cart({
     if (added === null || !window.matchMedia?.("(max-width: 1023px)").matches) return;
     [...sectionRef.current!.querySelectorAll("li[data-line]")].at(-1)?.scrollIntoView?.({ block: "center" });
   }, [added]);
+  // Where the lines scroll on their own, a line added or brought back is shown. Removing one leaves the list where it is.
+  const seen = useRef(cart.lines.map((l) => l.key));
+  useEffect(() => {
+    const at = cart.lines.findLastIndex((l) => !seen.current.includes(l.key));
+    seen.current = cart.lines.map((l) => l.key);
+    if (at >= 0 && window.matchMedia?.("(min-width: 1024px)").matches) sectionRef.current!.querySelectorAll("li[data-line]")[at]?.scrollIntoView?.({ block: "nearest" });
+  }, [cart.lines]);
   const rows: [string, string][] = [];
   if (totals.discount > 0n || totals.roundOff !== 0n || (kind === "gst" && !settings.pricesIncludeGst)) rows.push(["Subtotal", money(totals.subtotal)]);
   // The offer and the points are part of the discount, each with its own line and reason.
@@ -75,9 +112,12 @@ export function Cart({
   if (other > 0n) rows.push(["Discount", money(-other)]);
   if (rewards?.offer) rows.push([OFFER_NAME[rewards.offer], money(-totals.offer)]);
   if (rewards && totals.points > 0n) rows.push([`Points used (${rewards.used})`, money(-totals.points)]);
-  if (kind === "gst") rows.push([settings.pricesIncludeGst ? "GST included" : "GST", money(tax)]);
+  // GST that is in the prices comes last, on the line it shares with "Add discount".
+  if (kind === "gst" && !settings.pricesIncludeGst) rows.push(["GST", money(tax)]);
   if (totals.roundOff !== 0n) rows.push(["Round off", money(totals.roundOff)]);
+  if (kind === "gst" && settings.pricesIncludeGst) rows.push(["GST included", money(tax)]);
   const empty = cart.lines.length === 0;
+  const offersDiscount = canDiscount && !empty;
   const notes: string[] = [];
   if (exchange) {
     // Short of what came back, "Still to add" says it all: fewer rows, so that the bill's lines stay in view on a phone.
@@ -89,88 +129,83 @@ export function Cart({
     if (exchange.covered > 0n) notes.push(`${money(exchange.covered)} pays off what the customer owes on other bills.`);
     if (exchange.lost > 0n) notes.push(`${money(exchange.lost)} was written off, so it is not given back.`);
   }
-  const [label, amount] = !exchange
-    ? ["Total", money(totals.total)]
+  const [label, figure]: [string, bigint | null] = !exchange
+    ? ["Total", totals.total]
     : empty
-      ? ["Add what goes out", ""]
+      ? ["Add what goes out", null]
       : short !== null
-      ? ["Still to add", money(short)]
-      : exchange.toPay > 0n
-      ? ["To pay", money(exchange.toPay)]
-      : exchange.give > 0n
-        ? ["To give", money(exchange.give)]
-        : ["Nothing to pay or give", ""];
+        ? ["Still to add", short]
+        : exchange.toPay > 0n
+          ? ["To pay", exchange.toPay]
+          : exchange.give > 0n
+            ? ["To give", exchange.give]
+            : ["Nothing to pay or give", null];
+  const counted = useCounted(figure ?? 0n, reading);
+  const amount = figure === null ? "" : money(counted);
 
   return (
-    <section ref={sectionRef} aria-labelledby="bill-title" className="flex min-w-0 flex-col rounded-[20px] border border-line bg-panel shadow-card lg:max-h-[calc(100dvh-101px)]">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line-soft px-4 py-2.5">
-        <h2 id="bill-title" className="text-lg font-extrabold text-ink">
+    <section ref={sectionRef} aria-labelledby="bill-title" className="flex min-w-0 flex-1 flex-col lg:min-h-0">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 px-4 pb-1 pt-4 lg:px-6 lg:pt-3">
+        <h2 id="bill-title" className="text-2xl font-semibold text-ink">
           Bill
         </h2>
-        <div className="flex gap-2">
-          {heldCount > 0 && !exchange && (
-            <button type="button" aria-label={`Held bills (${heldCount})`} onClick={onHeld} className={secondaryButton}>
-              Held {heldCount}
-            </button>
-          )}
-          <button type="button" onClick={onBack} className={`${secondaryButton} lg:hidden`}>
+        <div className="flex gap-4">
+          <button type="button" onClick={onBack} className={`${link} lg:hidden`}>
             Products
           </button>
+          {heldCount > 0 && !exchange && (
+            <button type="button" aria-label={`${heldCount} held ${heldCount === 1 ? "bill" : "bills"}`} onClick={onHeld} className={link}>
+              {`${heldCount} held`}
+            </button>
+          )}
         </div>
         {settings.kinds.length > 1 ? (
-          <fieldset disabled={locked} className="flex w-full flex-wrap gap-x-5">
+          <fieldset disabled={locked} className="flex w-full min-w-0 flex-wrap gap-2 py-1 lg:py-0">
             <legend className="sr-only">Kind of bill</legend>
             {settings.kinds.map((k) => (
-              <label key={k} className="flex min-h-11 items-center gap-2 text-[14px] font-semibold text-ink">
-                <input type="radio" name="bill-kind" checked={kind === k} onChange={() => onChange((c) => ({ ...c, kind: k }))} className="h-5 w-5 shrink-0 accent-primary" style={{ width: 20 }} />
+              <label key={k} className="flex min-h-11 items-center gap-2 rounded-full bg-ink/5 px-3.5 text-[15px] font-medium text-ink has-[:checked]:ring-2 has-[:checked]:ring-inset has-[:checked]:ring-primary-ink">
+                <input type="radio" name="bill-kind" checked={kind === k} onChange={() => onChange((c) => ({ ...c, kind: k }))} className="h-4 w-4 shrink-0 accent-primary-ink" style={{ width: 16 }} />
                 {KIND[k]}
               </label>
             ))}
           </fieldset>
         ) : (
-          kind === "supply" && <p className="w-full text-[13px] font-semibold text-ink-muted">{KIND.supply}</p>
+          kind === "supply" && <p className="w-full text-[13px] font-medium text-ink-muted">{KIND.supply}</p>
         )}
       </div>
 
-      <fieldset disabled={locked} className="min-h-0 min-w-0 flex-1 px-4 lg:overflow-y-auto">
-        {empty ? (
-          <p className="py-6 text-[14px] text-ink-muted">Scan or tap a product to start the bill.</p>
-        ) : (
-          <ul className="divide-y divide-line-soft">
-            {cart.lines.map((line, i) => (
-              <CartLine
-                key={line.key}
-                line={line}
-                amount={linePrice(line) === null || qtyOf(line) === null ? null : lineShown(totals.lines[i]!)}
-                warning={lineWarning(line, cart.lines, settings, cart.exchange)}
-                swapped={swapped.reduce((n, p) => (p.line.key === line.key ? n + p.qty : n), 0n)}
-                units={units}
-                currency={currency}
-                canDiscount={canDiscount}
-                onChange={(patch) => onChange((c) => setLine(c, line.key, patch))}
-                onRemove={() => onRemove(line)}
-                onScan={onScan}
-              />
-            ))}
-          </ul>
-        )}
-        {cart.customer?.name ? <p className="border-t border-line-soft py-2 text-[14px] text-ink [overflow-wrap:anywhere]">{`Customer: ${cart.customer.name}`}</p> : null}
-        {canDiscount && !empty && (
-          <div className="border-t border-line-soft py-2">
-            <DiscountField
-              // A held bill taken back brings its own discount.
-              key={cart.lines[0]!.key}
-              label="Discount on the bill"
-              currency={currency}
-              value={cart.discount}
-              onChange={(discount) => onChange((c) => ({ ...c, discount }))}
-              onScan={onScan}
-            />
-          </div>
-        )}
-      </fieldset>
+      {/* The lines scroll; the total and the buttons stay in view. */}
+      <div className="relative min-h-0 flex-1 lg:min-h-24 lg:overflow-y-auto">
+        <fieldset disabled={locked} className="min-w-0 px-4 lg:px-6">
+          {empty ? (
+            <div className="py-10 text-center text-[15px] text-ink-muted">
+              <p className="font-semibold text-ink">Nothing on the bill</p>
+              <p>Scan or tap a product to start the bill.</p>
+            </div>
+          ) : (
+            <ul>
+              {cart.lines.map((line, i) => (
+                <CartLine
+                  key={line.key}
+                  line={line}
+                  amount={linePrice(line) === null || qtyOf(line) === null ? null : lineShown(totals.lines[i]!)}
+                  warning={lineWarning(line, cart.lines, settings, cart.exchange)}
+                  swapped={swapped.reduce((n, p) => (p.line.key === line.key ? n + p.qty : n), 0n)}
+                  units={units}
+                  currency={currency}
+                  canDiscount={canDiscount}
+                  onChange={(patch) => onChange((c) => setLine(c, line.key, patch))}
+                  onRemove={() => onRemove(line)}
+                  onScan={onScan}
+                />
+              ))}
+            </ul>
+          )}
+          {cart.customer?.name ? <p className="py-2 text-[15px] text-ink [overflow-wrap:anywhere]">{`Customer: ${cart.customer.name}`}</p> : null}
+        </fieldset>
+      </div>
 
-      <div className="sticky bottom-[75px] z-10 space-y-2 rounded-b-[20px] border-t border-line bg-panel px-4 py-3 lg:static">
+      <div className="sticky bottom-[75px] z-10 space-y-2 border-t border-line-soft bg-panel px-4 py-3 lg:static lg:space-y-1 lg:px-6 lg:pb-4 lg:pt-2">
         {messages}
         {exchange?.stale && (
           <p role="alert" className={alert}>
@@ -181,15 +216,40 @@ export function Cart({
           <p role="alert" className={alert}>{`The new items are worth ${money(short)} less than what came back. Add more items: no money or credit is given here.`}</p>
         )}
         <dl className="space-y-0.5">
-          {rows.map(([label, value]) => (
-            <div key={label} className="flex flex-wrap justify-between gap-x-3 text-[14px] text-ink-muted">
-              <dt>{label}</dt>
-              <dd className="num min-w-0 [overflow-wrap:anywhere]">{value}</dd>
+          {(offersDiscount ? rows.slice(0, -1) : rows).map(([label, value]) => (
+            <div key={label} className="flex flex-wrap justify-between gap-x-3 text-base">
+              <dt className="text-ink-muted">{label}</dt>
+              <dd className="num min-w-0 text-ink [overflow-wrap:anywhere]">{value}</dd>
             </div>
           ))}
-          <div className="flex flex-wrap items-baseline justify-between gap-x-3 font-extrabold text-ink">
-            <dt className="text-[16px]">{label}</dt>
-            <dd data-testid="total" className="num min-w-0 text-2xl [overflow-wrap:anywhere]">
+        </dl>
+        {offersDiscount && (
+          <div className="flex flex-wrap items-center justify-between gap-x-3">
+            {rows.slice(-1).map(([label, value]) => (
+              <dl key={label} className="flex min-w-0 flex-wrap gap-x-2 text-base">
+                <dt className="text-ink-muted">{label}</dt>
+                <dd className="num min-w-0 text-ink [overflow-wrap:anywhere]">{value}</dd>
+              </dl>
+            ))}
+            <fieldset disabled={locked} className="ml-auto min-w-0">
+              <DiscountField
+                // A held bill taken back brings its own discount.
+                key={cart.lines[0]!.key}
+                label="Discount on the bill"
+                text="Add discount"
+                currency={currency}
+                value={cart.discount}
+                onChange={(discount) => onChange((c) => ({ ...c, discount }))}
+                onScan={onScan}
+              />
+            </fieldset>
+          </div>
+        )}
+        <dl>
+          <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-ink">
+            <dt className="text-[19px] font-medium">{label}</dt>
+            {/* A long amount is written smaller, so that it stays on one line. */}
+            <dd data-testid="total" className={`num ml-auto min-w-0 text-right font-bold leading-tight [overflow-wrap:anywhere] ${amount.length > 10 ? "text-[36px]" : "text-[48px] min-[1181px]:text-[54px]"}`}>
               {amount}
             </dd>
           </div>
@@ -199,16 +259,18 @@ export function Cart({
             {text}
           </p>
         ))}
-        <div className="flex gap-2.5">
+        <div className="flex gap-2">
           {!exchange && (
-            <button type="button" aria-disabled={empty || locked} onClick={onHold} className={`${secondaryButton} aria-disabled:opacity-60`}>
+            <button type="button" aria-disabled={empty || locked} onClick={onHold} className={`${secondaryButton} min-h-14 w-[104px] shrink-0 aria-disabled:opacity-45`}>
               Hold
             </button>
           )}
           {/* An exchange with nothing going out has nothing to save. */}
-          {!(exchange && empty) && <button type="button" aria-disabled={empty || blocked || short !== null || exchange?.stale} onClick={onPay} className={`${primaryButton} flex-1 aria-disabled:opacity-60`}>
-            {locked ? (exchange ? "Open exchange" : "Open payment") : exchange && exchange.toPay === 0n ? "Save exchange" : "Take payment"}
-          </button>}
+          {!(exchange && empty) && (
+            <button type="button" aria-disabled={empty || blocked || short !== null || exchange?.stale} onClick={onPay} className={`${primaryButton} min-h-14 flex-1 text-[18px] aria-disabled:opacity-45`}>
+              {locked ? (exchange ? "Open exchange" : "Open payment") : exchange && exchange.toPay === 0n ? "Save exchange" : "Take payment"}
+            </button>
+          )}
         </div>
       </div>
     </section>

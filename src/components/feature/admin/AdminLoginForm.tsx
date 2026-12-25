@@ -37,7 +37,7 @@ export function AdminLoginForm() {
 
   return (
     <form onSubmit={onSubmit} noValidate className="space-y-5">
-      <p className="rounded-xl border border-line-soft bg-surface px-3.5 py-2.5 text-[13px] text-ink-muted">
+      <p className="rounded-xl bg-surface px-3.5 py-2.5 text-[13px] text-ink-muted">
         Signing in here ends any shop session in this browser. Signing in to a shop later ends this admin session.
       </p>
       <TextField

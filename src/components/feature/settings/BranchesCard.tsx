@@ -70,9 +70,9 @@ export function BranchesCard() {
   };
 
   return (
-    <section aria-labelledby="branches" className="rounded-[20px] border border-line bg-panel p-5 shadow-card">
+    <section aria-labelledby="branches" className="min-w-0">
       <div className="flex items-center justify-between gap-3">
-        <h2 id="branches" ref={headingRef} tabIndex={-1} className="rounded text-lg font-bold text-ink outline-none">
+        <h2 id="branches" ref={headingRef} tabIndex={-1} className="rounded text-lg font-semibold text-ink outline-none">
           Branches
         </h2>
         {owner && (
@@ -85,7 +85,7 @@ export function BranchesCard() {
 
       {loadError && (
         <div className="mt-4 flex flex-wrap items-center gap-3">
-          <p role="alert" className="text-[14px] font-semibold text-ink">
+          <p role="alert" className="text-[14px] font-medium text-ink">
             {loadError}
           </p>
           <button type="button" onClick={load} className={secondaryButton}>
@@ -105,12 +105,12 @@ export function BranchesCard() {
           {rows.map((row) => (
             <li key={row.id} className="flex flex-col gap-3 py-4 first:pt-0 last:pb-0 sm:flex-row sm:items-center">
               <div className="min-w-0 flex-1">
-                <p className="flex min-w-0 flex-wrap items-center gap-2 text-[15px] font-bold text-ink">
+                <p className="flex min-w-0 flex-wrap items-center gap-2 text-[15px] font-semibold text-ink">
                   <span className="min-w-0 [overflow-wrap:anywhere]">{row.name}</span>
-                  <span className="rounded-lg bg-surface px-2 py-0.5 text-[12px] font-bold text-ink-muted">{row.code}</span>
-                  {row.archivedAt && <span className="rounded-lg bg-surface-dark px-2 py-0.5 text-[12px] font-bold text-ink">Archived</span>}
+                  <span className="rounded-lg bg-surface px-2 py-0.5 text-[12px] font-medium text-ink-muted">{row.code}</span>
+                  {row.archivedAt && <span className="rounded-lg bg-surface-dark px-2 py-0.5 text-[12px] font-medium text-ink">Archived</span>}
                 </p>
-                <p className="mt-1 text-[13px] text-ink-muted">
+                <p className="mt-1 text-[13px] text-ink-muted [overflow-wrap:anywhere]">
                   {row.address || "No address"} · {row.phone || "No phone"}
                 </p>
                 <p className="mt-0.5 text-[13px] text-ink-muted">
@@ -171,7 +171,7 @@ export function BranchesCard() {
             It leaves the branch list and the header. You can restore it later. Its code stays reserved, so no new branch can use it.
           </p>
           {archiveError && (
-            <p role="alert" className="mt-3 rounded-xl border border-danger bg-danger-bg px-3.5 py-2.5 text-[14px] font-semibold text-ink">
+            <p role="alert" className="mt-3 rounded-xl border border-danger bg-danger-bg px-3.5 py-2.5 text-[14px] font-medium text-ink">
               {archiveError}
             </p>
           )}

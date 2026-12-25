@@ -11,7 +11,7 @@ import { toast } from "@/lib/ui-store.ts";
 import { branchCreateBody, branchPatchBody, type BranchRow } from "@/shared/schemas.ts";
 import { applyBranch, loadBranches } from "./branches.ts";
 import { changedFields, fieldErrors, onRefused, type Errors, useSavedForm } from "./form.ts";
-import { FieldNotes, fieldAria, inputClass, labelClass, primaryButton, secondaryButton, textareaClass } from "./Field.tsx";
+import { FieldNotes, fieldAria, inputClass, labelClass, primaryButton, secondaryButton, selectClass, textareaClass } from "./Field.tsx";
 import { Modal } from "@/components/ui/Modal.tsx";
 import { GST_STATES, stateText } from "@/shared/gst-states.ts";
 import type { bankAccountsResponse } from "@/shared/cashbook-schemas.ts";
@@ -215,7 +215,7 @@ export function BranchModal({ mode, branch, onClose, onSaved }: Props) {
                 id="branch-state"
                 value={values.gstStateCode}
                 onChange={(event) => set("gstStateCode")(event.target.value)}
-                className="min-h-11 w-full min-w-0 rounded-xl border-[1.5px] border-line bg-panel px-3 text-[15px] text-ink outline-none focus:border-primary aria-invalid:border-danger"
+                className={selectClass}
                 {...fieldAria("branch-state", { hint: GST_NOTE, error: errors.gstStateCode })}
               >
                 <option value="">Not set</option>
@@ -237,7 +237,7 @@ export function BranchModal({ mode, branch, onClose, onSaved }: Props) {
                   id="branch-scheme"
                   value={values.gstScheme}
                   onChange={(event) => set("gstScheme")(event.target.value)}
-                  className="min-h-11 w-full min-w-0 rounded-xl border-[1.5px] border-line bg-panel px-3 text-[15px] text-ink outline-none focus:border-primary"
+                  className={selectClass}
                   {...fieldAria("branch-scheme", { hint: SCHEME_HINT, error: errors.gstScheme })}
                 >
                   {Object.entries(SCHEMES).map(([value, label]) => (
@@ -276,7 +276,7 @@ export function BranchModal({ mode, branch, onClose, onSaved }: Props) {
                   id={`branch-${way}`}
                   value={value}
                   onChange={(event) => setPicked((p) => ({ ...p, [key]: event.target.value }))}
-                  className="min-h-11 w-full min-w-0 rounded-xl border-[1.5px] border-line bg-panel px-3 text-[15px] text-ink outline-none focus:border-primary"
+                  className={selectClass}
                 >
                   {banks.data!.accounts
                     .filter((a) => !a.archived || a.id === value)
@@ -291,7 +291,7 @@ export function BranchModal({ mode, branch, onClose, onSaved }: Props) {
           })}
 
         {formError && (
-          <p role="alert" className="rounded-xl border border-danger bg-danger-bg px-3.5 py-2.5 text-[14px] font-semibold text-ink">
+          <p role="alert" className="rounded-xl border border-danger bg-danger-bg px-3.5 py-2.5 text-[14px] font-medium text-ink">
             {formError}
           </p>
         )}
@@ -312,12 +312,12 @@ export function BranchModal({ mode, branch, onClose, onSaved }: Props) {
 // Fields the person may not change, shown as text rather than as inputs that would be refused.
 function TextRows({ rows, note }: { rows: [string, string][]; note?: string }) {
   return (
-    <div className="rounded-xl border border-line-soft bg-surface p-3.5">
+    <div className="rounded-xl bg-surface p-3.5">
       <dl className="grid grid-cols-[max-content_1fr] gap-x-5 gap-y-2 text-[14px]">
         {rows.map(([label, value]) => (
           <div key={label} className="contents">
-            <dt className="font-semibold text-ink-muted">{label}</dt>
-            <dd className="font-semibold text-ink">{value}</dd>
+            <dt className="font-medium text-ink-muted">{label}</dt>
+            <dd className="font-medium text-ink">{value}</dd>
           </div>
         ))}
       </dl>

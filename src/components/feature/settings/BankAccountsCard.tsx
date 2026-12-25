@@ -55,8 +55,8 @@ export function BankAccountsCard() {
   };
 
   return (
-    <section aria-labelledby="banks-title" className="min-w-0 rounded-[20px] border border-line bg-panel p-5 shadow-card">
-      <h2 id="banks-title" className="text-lg font-bold text-ink">
+    <section aria-labelledby="banks-title" className="min-w-0">
+      <h2 id="banks-title" className="text-lg font-semibold text-ink">
         Bank accounts
       </h2>
       <p className="mt-1 text-[13px] text-ink-muted">Each branch says which account its UPI and card money goes to.</p>
@@ -72,9 +72,9 @@ export function BankAccountsCard() {
             <ul className="divide-y divide-line-soft">
               {data.accounts.map((a) => (
                 <li key={a.id} className="space-y-2 py-2.5">
-                  <p className="text-[15px] font-bold text-ink [overflow-wrap:anywhere]">
+                  <p className="text-[15px] font-semibold text-ink [overflow-wrap:anywhere]">
                     {a.name}
-                    {a.archived && <span className="ml-2 text-[13px] font-semibold text-ink-muted">Put away</span>}
+                    {a.archived && <span className="ml-2 text-[13px] font-medium text-ink-muted">Put away</span>}
                   </p>
                   <div className="flex flex-wrap gap-2">
                     {button("Rename", { kind: "rename", account: a })}

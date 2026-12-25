@@ -16,7 +16,7 @@ const DEFAULT_MANIFEST = {
   start_url: "/",
   scope: "/",
   display: "standalone",
-  background_color: DEFAULT_THEME.background,
+  background_color: DEFAULT_THEME.primary,
   theme_color: DEFAULT_THEME.primary,
   icons: VYOM_ICONS,
 };
@@ -66,7 +66,7 @@ async function shopManifest(slug: string, incoming: Headers) {
     ...DEFAULT_MANIFEST,
     name,
     short_name: shortName(name),
-    background_color: shop.theme.background,
+    background_color: shop.theme.primary,
     theme_color: shop.theme.primary,
     icons: [...VYOM_ICONS, ...(await logoIcon(slug, shop.logoUrl, incoming))],
   };

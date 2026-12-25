@@ -42,7 +42,7 @@ const CHANGED_ENTRY = "Someone else changed this list, so it has been loaded aga
 const SAVED_NOT_LOADED = "Saved, but the list could not be loaded.";
 const READ_FAILED = "The latest list could not be loaded.";
 const SLOW_MS = 500;
-const ALERT = "rounded-xl border border-danger bg-danger-bg px-3.5 py-2.5 text-[14px] font-semibold text-ink [overflow-wrap:anywhere]";
+const ALERT = "rounded-xl border border-danger bg-danger-bg px-3.5 py-2.5 text-[14px] font-medium text-ink [overflow-wrap:anywhere]";
 // Buttons fade only if the lock lasts; the delay keeps quick actions from blinking. Presses are ignored from the first moment.
 const LOCKED = "transition-opacity delay-200 aria-disabled:opacity-50 aria-disabled:cursor-not-allowed";
 
@@ -281,13 +281,13 @@ export function ListsCard() {
   const held = dialog?.mode === "delete" ? (dialog.snapshot?.productCount ?? 0) : 0;
 
   return (
-    <section aria-labelledby="lists-card" aria-busy={locked || undefined} className="min-w-0 rounded-[20px] border border-line bg-panel p-5 shadow-card">
-      <h2 id="lists-card" className="text-lg font-bold text-ink">
+    <section aria-labelledby="lists-card" aria-busy={locked || undefined} className="min-w-0">
+      <h2 id="lists-card" className="text-lg font-semibold text-ink">
         Lists
       </h2>
       {loadError && (
         <div className="mt-4 flex flex-wrap items-center gap-3">
-          <p role="alert" className="text-[14px] font-semibold text-ink [overflow-wrap:anywhere]">
+          <p role="alert" className="text-[14px] font-medium text-ink [overflow-wrap:anywhere]">
             {savedNotLoaded ? SAVED_NOT_LOADED : loadError}
           </p>
           <button ref={retryRef} type="button" onClick={() => void refresh()} className={secondaryButton}>
@@ -348,7 +348,7 @@ export function ListsCard() {
           </p>
           {dialog.read === "failed" && (
             <div className="mt-3 flex flex-wrap items-center gap-3">
-              <p role="alert" className="text-[14px] font-semibold text-ink [overflow-wrap:anywhere]">
+              <p role="alert" className="text-[14px] font-medium text-ink [overflow-wrap:anywhere]">
                 {READ_FAILED}
               </p>
               <button type="button" onClick={() => void retryDialog()} disabled={dialogBusy} className={secondaryButton}>
@@ -404,7 +404,7 @@ function ListSection({
   return (
     <div className="mt-6 border-t border-line-soft pt-5 first:mt-4 first:border-t-0 first:pt-0">
       <div className="flex items-center justify-between gap-3">
-        <h3 id={headingId(kind)} tabIndex={-1} className="rounded text-[15px] font-bold text-ink outline-none">
+        <h3 id={headingId(kind)} tabIndex={-1} className="rounded text-[15px] font-semibold text-ink outline-none">
           {title}
         </h3>
         <button id={`add-${kind}`} type="button" aria-disabled={locked || undefined} onClick={onAdd} className={`${primaryButton} px-3.5 ${LOCKED}`}>
@@ -419,10 +419,10 @@ function ListSection({
           {entries.map((entry, index) => (
             <li key={entry.id} className="flex min-w-0 flex-col gap-3 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center [overflow-wrap:anywhere]">
               <div className="min-w-0 flex-1">
-                <p className="flex min-w-0 flex-wrap items-center gap-2 text-[15px] font-bold text-ink [overflow-wrap:anywhere]">
+                <p className="flex min-w-0 flex-wrap items-center gap-2 text-[15px] font-semibold text-ink [overflow-wrap:anywhere]">
                   <span className="min-w-0 [overflow-wrap:anywhere]">{entry.name}</span>
-                  {entry.isLoss && <span className="rounded-lg bg-surface-dark px-2 py-0.5 text-[12px] font-bold text-ink">Usually a loss</span>}
-                  {entry.allowsDecimals && <span className="rounded-lg bg-surface px-2 py-0.5 text-[12px] font-bold text-ink-muted">Decimals allowed</span>}
+                  {entry.isLoss && <span className="rounded-lg bg-surface-dark px-2 py-0.5 text-[12px] font-medium text-ink">Usually a loss</span>}
+                  {entry.allowsDecimals && <span className="rounded-lg bg-surface px-2 py-0.5 text-[12px] font-medium text-ink-muted">Decimals allowed</span>}
                 </p>
                 {entry.productCount !== undefined && entry.productCount > 0 && (
                   <p className="mt-1 text-[13px] text-ink-muted">
@@ -565,7 +565,7 @@ function EntryModal({
         {read === "reading" && <p className="flex items-center gap-2 text-[14px] text-ink-muted">Loading the latest list…</p>}
         {read === "failed" && (
           <div className="flex flex-wrap items-center gap-3">
-            <p role="alert" className="text-[14px] font-semibold text-ink [overflow-wrap:anywhere]">
+            <p role="alert" className="text-[14px] font-medium text-ink [overflow-wrap:anywhere]">
               {READ_FAILED}
             </p>
             <button type="button" onClick={onRetry} disabled={busy} className={secondaryButton}>
@@ -598,9 +598,9 @@ function EntryModal({
                 disabled={locked}
                 onChange={(event) => change({ allowsDecimals: event.target.checked })}
                 aria-describedby={locked ? "entry-decimals-hint" : undefined}
-                className="h-6 w-6 shrink-0 accent-primary"
+                className="h-6 w-6 shrink-0 accent-primary-ink"
               />
-              <label htmlFor="entry-decimals" className="flex min-h-11 flex-1 items-center text-[15px] font-bold text-ink">
+              <label htmlFor="entry-decimals" className="flex min-h-11 flex-1 items-center text-[15px] font-semibold text-ink">
                 Allow decimals, such as 2.5
               </label>
             </div>
@@ -619,9 +619,9 @@ function EntryModal({
               type="checkbox"
               checked={isLoss}
               onChange={(event) => change({ isLoss: event.target.checked })}
-              className="h-6 w-6 shrink-0 accent-primary"
+              className="h-6 w-6 shrink-0 accent-primary-ink"
             />
-            <label htmlFor="entry-loss" className="flex min-h-11 flex-1 items-center text-[15px] font-bold text-ink">
+            <label htmlFor="entry-loss" className="flex min-h-11 flex-1 items-center text-[15px] font-semibold text-ink">
               Usually a loss
             </label>
           </div>

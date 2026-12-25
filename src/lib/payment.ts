@@ -65,6 +65,13 @@ export function amountsOf(pay: Pay, total: bigint, caps: { credit: bigint }): Am
 
 export const amountText = (paise: bigint) => formatMoney(paise).replace(/\.00$/, "");
 
+// The round amounts a customer is likely to hand over: the next ₹100, ₹500 and ₹2,000 above what is to be paid.
+export const quickAmounts = (toPay: bigint): bigint[] => (toPay > 0n ? [...new Set([10000n, 50000n, 200000n].map((note) => (toPay / note + 1n) * note))] : []);
+
+// "Save bill" lies where "Take payment" was, and "New bill" where "Save bill" was: the second click of a double click or
+// tap is not meant for them. A keyboard's click (detail 0) counts at once.
+export const tooSoon = (event: { detail: number }, openedAt: number) => event.detail > 0 && Date.now() - openedAt < 600;
+
 export const chooseMethod = (pay: Pay, method: Method): Pay => ({ ...startPay(method), received: method === "cash" ? pay.received : "" });
 
 // The new method takes what is left; the one that held it keeps its amount until it is changed.

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { MessageCircle, Printer } from "lucide-react";
 import { useSession } from "@/components/system/SessionProvider.tsx";
 import { ReturnSlip } from "@/components/feature/returns/ReturnSlip.tsx";
@@ -9,27 +9,43 @@ import type { BillDetail } from "@/shared/billing-schemas.ts";
 import type { ReturnDetail } from "@/shared/return-schemas.ts";
 import { hasPermission } from "@/shared/permissions.ts";
 import { A4Invoice } from "./A4Invoice.tsx";
-import { printPaper, readPaper, savePaper, type Paper } from "./print.ts";
+import { loadPaperFont, printPaper, readPaper, savePaper, type Paper } from "./print.ts";
 import { PaymentReceipt, Receipt } from "./Receipt.tsx";
 
-type Props =
+// `foot`: in the Bills page's panel Print, WhatsApp and the `children` stay at the bottom; the paper size scrolls.
+type Props = { foot?: boolean; children?: ReactNode } & (
   | { bill: BillDetail; duplicate?: boolean; payment?: never; note?: never }
   | ({ payment: PaymentEntry; bill?: never; note?: never } & Marks)
-  | { note: ReturnDetail; bill?: never; payment?: never };
+  | { note: ReturnDetail; bill?: never; payment?: never }
+);
+// Over the panel's own padding, on the panel's own ground.
+const FOOT = "sticky -bottom-5 z-10 -mx-5 -mb-5 space-y-2 bg-panel px-5 pt-2 pb-5 in-data-beside:bg-surface";
 
 const SIZES: [Paper, string][] = [
   [80, "80 mm"],
   [58, "58 mm"],
   ["a4", "A4"],
 ];
-const BUTTON = "flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 text-sm font-bold";
+const BUTTON = "flex min-h-12 flex-1 items-center justify-center gap-2 rounded-full px-5 text-base font-medium";
 
 // Size, Print and WhatsApp for a bill, a return slip or a payment receipt. Nothing without bill.print.
 export function PrintBar(props: Props) {
   const { me } = useSession();
   const [paper, setPaper] = useState(readPaper);
   const source = useRef<HTMLDivElement>(null);
-  if (!hasPermission(me.user, "bill.print")) return null;
+  useEffect(loadPaperFont, []);
+  // A foot is no use below the screen: the panel is brought wholly into view.
+  const footRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    footRef.current?.closest('[role="region"]')?.scrollIntoView?.({ block: "nearest" });
+  }, []);
+  const { foot, children } = props;
+  const atFoot = (content: ReactNode) => (
+    <div ref={footRef} className={FOOT}>
+      {content}
+    </div>
+  );
+  if (!hasPermission(me.user, "bill.print")) return foot ? atFoot(children) : children;
 
   const { timezone } = me.shop;
   const phone = (props.bill ? props.bill.customer : props.note ? props.note.customer : props.payment.customer)?.phone ?? "";
@@ -41,9 +57,20 @@ export function PrintBar(props: Props) {
   // A payment receipt is a slip also on A4 paper.
   const width = paper === 58 ? 58 : 80;
 
-  return (
-    <div className="flex flex-wrap items-center gap-2">
-      <div role="group" aria-label="Paper size" className="flex gap-1 rounded-xl border border-line bg-panel p-1">
+  const actions = (
+    <>
+      <button type="button" onClick={() => printPaper(source.current!.firstElementChild as HTMLElement, paper)} className={`${BUTTON} bg-primary text-on-primary`}>
+        <Printer size={18} aria-hidden />
+        Print
+      </button>
+      <a href={whatsAppUrl(phone, text)} target="_blank" rel="noopener noreferrer" className={`${BUTTON} bg-ink/5 text-ink`}>
+        <MessageCircle size={18} aria-hidden />
+        WhatsApp
+      </a>
+    </>
+  );
+  const sizes = (
+      <div role="group" aria-label="Paper size" className="flex w-full justify-center gap-1 rounded-full bg-ink/5 p-1">
         {SIZES.map(([size, label]) => (
           <button
             key={label}
@@ -53,20 +80,15 @@ export function PrintBar(props: Props) {
               setPaper(size);
               savePaper(size);
             }}
-            className={`min-h-11 rounded-lg px-3 text-sm font-bold ${paper === size ? "bg-primary text-on-primary" : "text-ink-muted"}`}
+            className={`min-h-11 flex-1 rounded-full px-3 text-sm font-medium ${paper === size ? "bg-ink text-panel" : "text-ink-muted"}`}
           >
             {label}
           </button>
         ))}
       </div>
-      <button type="button" onClick={() => printPaper(source.current!.firstElementChild as HTMLElement, paper)} className={`${BUTTON} bg-primary text-on-primary`}>
-        <Printer size={18} aria-hidden />
-        Print
-      </button>
-      <a href={whatsAppUrl(phone, text)} target="_blank" rel="noopener noreferrer" className={`${BUTTON} border border-line bg-panel text-ink`}>
-        <MessageCircle size={18} aria-hidden />
-        WhatsApp
-      </a>
+  );
+  const copy = (
+    <>
       {/* What Print copies. */}
       <div ref={source} hidden>
         {props.note ? (
@@ -79,6 +101,31 @@ export function PrintBar(props: Props) {
           <Receipt bill={props.bill} width={width} duplicate={props.duplicate} />
         )}
       </div>
-    </div>
+    </>
+  );
+
+  if (foot) {
+    return (
+      <>
+        {sizes}
+        {atFoot(
+          <>
+            <div className="flex flex-wrap gap-2">{actions}</div>
+            {children}
+          </>,
+        )}
+        {copy}
+      </>
+    );
+  }
+  return (
+    <>
+      <div className="flex flex-wrap items-center gap-2">
+        {sizes}
+        {actions}
+        {copy}
+      </div>
+      {children}
+    </>
   );
 }

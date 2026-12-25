@@ -169,7 +169,7 @@ describe("on the Billing screen", () => {
     expect(strip()!.textContent).toContain("The bill you were making was held.");
     expect(strip()!.textContent).toContain("Shoe, 1 pcs back");
     expect(has("Hold")).toBe(false);
-    expect(has("Held bills (1)")).toBe(false);
+    expect(has("1 held bill")).toBe(false);
   });
 
   it("swaps an option in one tap and saves an even swap with one button and no payment step", async () => {

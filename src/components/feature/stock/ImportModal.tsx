@@ -295,7 +295,7 @@ export function ImportModal({ onClose, onDone }: { onClose: () => void; onDone: 
                     reset();
                   }}
                   onChange={(event) => void pick(event.target.files?.[0])}
-                  className="min-h-11 w-full min-w-0 text-[15px] text-ink file:mr-3 file:min-h-11 file:rounded-xl file:border file:border-primary file:bg-panel file:px-4 file:font-bold file:text-ink disabled:opacity-50"
+                  className="min-h-11 w-full min-w-0 text-[15px] text-ink file:mr-3 file:min-h-11 file:rounded-full file:border-0 file:bg-ink/5 file:px-5 file:font-medium file:text-ink disabled:opacity-50"
                 />
               </div>
             )}

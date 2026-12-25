@@ -18,6 +18,16 @@ describe("Settings tabs", () => {
     unmount();
   });
 
+  it("reaches the sections from a list: at the left on wide screens, as buttons in rows on phones, with no cards", () => {
+    const { unmount, container } = mount(<SessionProvider me={makeMe()}><Settings /></SessionProvider>);
+    const nav = container.querySelector('nav[aria-label="Settings sections"]')!;
+    expect(nav.classList).toContain("flex-wrap");
+    expect(nav.parentElement!.className).toContain("lg:grid-cols-[200px_minmax(0,1fr)]");
+    expect(nav.nextElementSibling!.querySelector("h2")).not.toBeNull();
+    expect(container.querySelector("section.shadow-card")).toBeNull();
+    unmount();
+  });
+
   it("shows Staff without Shop or Branches to a staff manager who may not change the store", () => {
     const manager = makeMe({ role: "Staff", permissions: ["staff.manage"] });
     const { unmount } = mount(<SessionProvider me={manager}><Settings /></SessionProvider>);

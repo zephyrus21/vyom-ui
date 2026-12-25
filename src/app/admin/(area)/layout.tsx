@@ -9,6 +9,7 @@ import { ThemeStyle } from "@/components/system/ThemeStyle.tsx";
 import { messageOf } from "@/lib/api.ts";
 import { logFailure } from "@/lib/log.ts";
 import { getPlatformMe } from "@/lib/server-api.ts";
+import { Sheet } from "@/components/ui/Page.tsx";
 import { DEFAULT_THEME } from "@/shared/theme.ts";
 
 export const metadata: Metadata = { title: "Platform admin · Vyom" };
@@ -22,9 +23,9 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   } catch (error) {
     logFailure("GET", "/platform/me", error);
     return (
-      <main className="flex min-h-screen items-center justify-center p-4">
-        <div className="w-full max-w-[420px] space-y-5 rounded-[24px] border border-line bg-panel p-7 text-center shadow-card">
-          <p role="alert" className="text-[15px] font-semibold text-ink">
+      <main className="flex min-h-dvh items-center justify-center bg-primary p-4">
+        <div className="w-full max-w-[420px] space-y-5 rounded-[28px] bg-panel p-7 text-center ring-1 ring-line">
+          <p role="alert" className="text-[15px] font-medium text-ink">
             {messageOf(error)}
           </p>
           <TryAgain />
@@ -38,14 +39,19 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     <>
       <ThemeStyle theme={DEFAULT_THEME} />
       <AppManifest slug={null} theme={DEFAULT_THEME} />
-      <header className="sticky top-0 z-40 flex items-center gap-3 border-b border-line bg-panel px-4 py-3 lg:px-8">
-        <div className="min-w-0 flex-1">
-          <p className="text-base font-extrabold text-ink">Vyom</p>
-          <p className="text-[13px] text-ink-muted">Platform admin</p>
-        </div>
-        <AdminSignOut />
-      </header>
-      <main className="mx-auto w-full max-w-[1100px] p-4 lg:px-8 lg:py-6">{children}</main>
+      {/* The same frame as a shop's pages, in the default colour. */}
+      <div className="app-frame flex min-h-dvh flex-col bg-primary">
+        <header className="sticky top-0 z-40 flex shrink-0 items-center gap-3 bg-primary px-4 py-2 text-on-primary lg:h-16 lg:px-[22px] lg:py-0">
+          <div className="min-w-0 flex-1">
+            <p className="shop-name text-[21px] leading-tight">Vyom</p>
+            <p className="text-[13px]">Platform admin</p>
+          </div>
+          <AdminSignOut />
+        </header>
+        <main className="flex min-w-0 flex-1 flex-col lg:px-[var(--edge)] lg:pb-[var(--edge)]">
+          <Sheet>{children}</Sheet>
+        </main>
+      </div>
     </>
   );
 }

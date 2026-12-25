@@ -113,7 +113,7 @@ describe("paying", () => {
     expect(said()).toContain("₹45");
     expect(pressed("Cash")).toBe(true);
     await type("Cash received", "100");
-    expect(said()).toContain("Change ₹55");
+    expect(said()).toContain("Give back ₹55");
     await save();
     expect(bills()[0]!.body).toMatchObject({ payments: { cash: "45.00" }, cashReceived: "100.00", seenTotal: "45.00" });
     expect(said()).toContain("MN/N2627/0007");
@@ -238,7 +238,7 @@ describe("paying", () => {
 
   it("needs no method for a bill of nothing", async () => {
     const { bills } = await open({ permissions: ["bill.create", "bill.discount"] });
-    await click("Discount on the bill");
+    await click("Add discount on the bill");
     act(() => typeInto(field(view!.container, "Discount on the bill") as HTMLInputElement, "100"));
     await click("Take payment");
     await save();
@@ -252,6 +252,152 @@ describe("paying", () => {
     await scanned("HINGE");
     expect(dialog()).toBeNull();
     expect(lines()).toEqual(["Hinge"]);
+  });
+});
+
+describe("in the bill's place", () => {
+  const quick = () => [...(dialog()!.querySelector('[aria-label="Round amounts"]')?.querySelectorAll("button") ?? [])];
+  const strip = () => [...dialog()!.querySelectorAll(".bg-ink.text-panel")].map((e) => e.textContent);
+  // The sheet over the bill's place, in a layer over the whole page.
+  const placed = () => {
+    expect(dialog()!.getAttribute("aria-modal")).toBe("true");
+    expect(dialog()!.className).toContain("lg:w-[var(--bill-w)]");
+    expect(dialog()!.parentElement!.className).toContain("fixed inset-0");
+  };
+
+  it("offers round amounts for cash; a tap fills Cash received and saves nothing", async () => {
+    const { bills } = await open();
+    await click("Take payment");
+    expect(quick().map((b) => b.textContent)).toEqual(["₹100", "₹500", "₹2,000"]);
+    expect(quick().every((b) => b.className.includes("min-h-[50px]"))).toBe(true);
+    await click("₹500");
+    expect(box("Cash received").value).toBe("500");
+    expect(quick()[1]!.getAttribute("aria-pressed")).toBe("true");
+    expect(bills()).toEqual([]);
+    await click("UPI");
+    expect(quick()).toEqual([]);
+  });
+
+  it("offers none where nothing is to be paid", async () => {
+    await open({ permissions: ["bill.create", "bill.discount"] });
+    await click("Add discount on the bill");
+    act(() => typeInto(field(view!.container, "Discount on the bill") as HTMLInputElement, "100"));
+    await click("Take payment");
+    expect(quick()).toEqual([]);
+  });
+
+  it("shows the same Give back while paying and after saving, on a dark strip", async () => {
+    await open();
+    await click("Take payment");
+    placed();
+    await type("Cash received", "100");
+    expect(strip()).toContain("Give back ₹55");
+    await save();
+    placed();
+    expect(strip()).toContain("Give back ₹55");
+  });
+
+  it("lets nothing onto the bill from the page behind", async () => {
+    const { sent } = await open();
+    await click("Take payment");
+    placed();
+    const before = sent.length;
+    // Typing does not reach the scan box, and a scan adds nothing.
+    act(() => dialog()!.focus());
+    key("h");
+    expect(dialog()!.contains(document.activeElement)).toBe(true);
+    await scanned("HINGE");
+    // Tab goes round inside the payment.
+    const inside = [...dialog()!.querySelectorAll<HTMLElement>("button, input")];
+    act(() => inside.at(-1)!.focus());
+    key("Tab");
+    expect(document.activeElement).toBe(inside[0]);
+    expect(sent.slice(before)).toEqual([]);
+    expect(lines()).toEqual(["Hinge"]);
+    key("Escape");
+    await settle();
+    expect(dialog()).toBeNull();
+  });
+
+  it("marks udhaar yellow when it is chosen", async () => {
+    await open();
+    await click("Take payment");
+    await customer("9876543210", "Ravi");
+    await click("Udhaar");
+    expect(button(dialog()!, "Udhaar").className).toContain("bg-warn-bg");
+    expect(button(dialog()!, "Cash").className).not.toContain("bg-warn-bg");
+  });
+
+  it("keeps the save button above the phone's keyboard", async () => {
+    const viewport = Object.assign(new EventTarget(), { height: window.innerHeight, offsetTop: 0, scale: 1 });
+    vi.stubGlobal("visualViewport", viewport);
+    await open();
+    await click("Take payment");
+    const foot = () => button(dialog()!, "Save bill").parentElement!;
+    expect(foot().style.bottom).toBe("");
+    act(() => {
+      viewport.height = window.innerHeight - 300;
+      viewport.dispatchEvent(new Event("resize"));
+    });
+    // 20 px of the panel's padding lie under the foot.
+    expect(foot().style.bottom).toBe("280px");
+  });
+
+  // A mouse or finger click carries a count in `detail`; a keyboard's click carries 0.
+  const pointer = async (name: string) => {
+    act(() => void button(dialog()!, name).dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 })));
+    await settle();
+  };
+  const later = () => {
+    const now = Date.now();
+    vi.spyOn(Date, "now").mockReturnValue(now + 600);
+  };
+
+  it("takes no pointer click on Save bill or New bill just after they appear", async () => {
+    const { bills } = await open();
+    await click("Take payment");
+    await pointer("Save bill");
+    expect(bills()).toEqual([]);
+    later();
+    await pointer("Save bill");
+    expect(bills()).toHaveLength(1);
+    await pointer("New bill");
+    expect(said()).toContain("MN/N2627/0007");
+    later();
+    await pointer("New bill");
+    expect(dialog()).toBeNull();
+  });
+
+  it("takes a keyboard click on them at once", async () => {
+    const { bills } = await open();
+    await click("Take payment");
+    await save();
+    expect(bills()).toHaveLength(1);
+    await click("New bill");
+    expect(dialog()).toBeNull();
+  });
+
+  it("leaves room under a field for the foot", async () => {
+    await open();
+    await click("Take payment");
+    expect(dialog()!.querySelector("form")!.className).toContain("[&_input]:scroll-mb-28");
+  });
+
+  it("opens locked, in the bill's place, after a reload with no answer", async () => {
+    extra["POST /bills"] = () => down();
+    await open();
+    await click("Take payment");
+    await save();
+    view!.unmount();
+    useBills.setState({ bills: {} });
+    useSend.setState({ byKey: {} });
+    await open({ items: [] });
+    await click("Open payment");
+    placed();
+    expect(has("Try again")).toBe(true);
+    expect(has("Save bill")).toBe(false);
+    expect(has("Cash")).toBe(false);
+    expect(quick()).toEqual([]);
   });
 });
 
@@ -420,7 +566,7 @@ describe("the right to give discounts taken away", () => {
   };
   const cart = () => Object.values(useBills.getState().bills)[0]!;
   const discount = async () => {
-    await click("Discount on the bill");
+    await click("Add discount on the bill");
     await type_("Discount on the bill", "10");
   };
   const type_ = async (label: string, value: string) => {
@@ -881,6 +1027,7 @@ describe("another tab", () => {
   it("says so when a sold bill can neither be written over nor removed", async () => {
     await open();
     await click("Take payment");
+    await type("Cash received", "100");
     vi.spyOn(Storage.prototype, "setItem").mockImplementation(full);
     const remove = Storage.prototype.removeItem;
     vi.spyOn(Storage.prototype, "removeItem").mockImplementation(function (this: Storage, key: string) {
@@ -889,6 +1036,8 @@ describe("another tab", () => {
     });
     await save();
     expect(said()).toContain("If it comes back after a reload, don't take payment for it again.");
+    const alert = dialog()!.querySelector('[role="alert"]')!;
+    expect(alert.previousElementSibling?.textContent).toBe("Give back ₹55");
     expect(lines()).toEqual([]);
   });
 });

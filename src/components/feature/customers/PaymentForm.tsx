@@ -223,7 +223,7 @@ export function ActionDialog<T>({
           {children}
         </fieldset>
         {waiting !== null && (
-          <p ref={questionRef} tabIndex={-1} className={`text-[15px] font-bold text-ink focus:outline-none ${wrap}`}>
+          <p ref={questionRef} tabIndex={-1} className={`text-[15px] font-medium text-ink focus:outline-none ${wrap}`}>
             {waiting.text}
           </p>
         )}
@@ -303,11 +303,11 @@ export function ActionDialog<T>({
 export function MethodChoice({ legend, value, onChange }: { legend: string; value: Method; onChange: (method: Method) => void }) {
   return (
     <fieldset className="min-w-0 border-0 p-0">
-      <legend className="mb-2 text-[13px] font-bold text-ink-muted">{legend}</legend>
+      <legend className="mb-2 text-[13px] font-medium text-ink-muted">{legend}</legend>
       <div className="flex flex-wrap gap-2">
         {METHODS.map(([method, label]) => (
-          <label key={method} className="flex min-h-11 flex-1 items-center gap-2 rounded-xl border border-line bg-panel px-3 text-[15px] font-bold text-ink">
-            <input type="radio" id={`pay-${method}`} name="pay-method" checked={value === method} onChange={() => onChange(method)} className="!h-5 !w-5 shrink-0 accent-primary" />
+          <label key={method} className="flex min-h-11 flex-1 items-center gap-2 rounded-xl border border-line bg-panel px-3 text-[15px] font-medium text-ink">
+            <input type="radio" id={`pay-${method}`} name="pay-method" checked={value === method} onChange={() => onChange(method)} className="!h-5 !w-5 shrink-0 accent-primary-ink" />
             {label}
           </label>
         ))}
@@ -387,7 +387,7 @@ export function PaymentForm({ person, onClose, onDone }: { person: Person; onClo
         onDone();
       }}
     >
-      <p className={`text-[15px] font-bold text-ink ${wrap}`}>{owesText(owed, currency)}</p>
+      <p className={`text-[15px] font-medium text-ink ${wrap}`}>{owesText(owed, currency)}</p>
       <TextBox
         id="pay-amount"
         label="Amount"
@@ -406,7 +406,7 @@ export function PaymentForm({ person, onClose, onDone }: { person: Person; onClo
       {method === "cash" && here === null && hereError !== null && <RetryNotice message={hereError} onRetry={reload} />}
       {lastCountAt !== null && (
         <details open={when.again || undefined}>
-          <summary className="flex min-h-11 cursor-pointer items-center text-[14px] font-bold text-ink-muted">
+          <summary className="flex min-h-11 cursor-pointer items-center text-[14px] font-medium text-ink-muted">
             {taken === "before" ? "Taken before the last count: yes" : "Taken before the last count?"}
           </summary>
           <CashQuestion
@@ -450,7 +450,7 @@ function Received({ entry, name, onClose }: { entry: PaymentEntry; name: string;
   const still = left > 0n ? `still owes ${money(entry.balanceAfter, entry.shop.currency)}` : "owes nothing now";
   return (
     <ReceiptDialog title="Payment received" entry={entry} onClose={onClose}>
-      <p ref={summary} tabIndex={-1} role="status" className={`text-[16px] font-extrabold text-ink focus:outline-none ${wrap}`}>
+      <p ref={summary} tabIndex={-1} role="status" className={`text-[16px] font-semibold text-ink focus:outline-none ${wrap}`}>
         {`${money(entry.amount, entry.shop.currency)} received. ${name} ${still}.`}
       </p>
     </ReceiptDialog>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Page } from "@/components/ui/Page.tsx";
 import { useSession } from "@/components/system/SessionProvider.tsx";
 import { hasPermission } from "@/shared/permissions.ts";
 import { BankAccountsCard } from "./BankAccountsCard.tsx";
@@ -39,48 +40,50 @@ export function Settings() {
   const current = tabs.some((tab) => tab.key === picked) ? picked : tabs[0].key;
 
   return (
-    <div className="space-y-5">
-      <h1 className="text-2xl font-extrabold text-ink">Settings</h1>
-      {tabs.length > 1 && (
-        <nav aria-label="Settings sections" className="flex max-w-full gap-1.5 overflow-x-auto rounded-xl bg-surface-dark p-1">
-          {tabs.map((tab) => (
-            <button
-              key={tab.key}
-              type="button"
-              aria-current={current === tab.key ? "true" : undefined}
-              onClick={() => setPicked(tab.key)}
-              className={`min-h-11 shrink-0 rounded-lg px-4 text-[14px] font-bold text-ink ${
-                current === tab.key ? "bg-panel shadow-card" : ""
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </nav>
-      )}
+    <Page title="Settings">
+      {/* The sections: a list at the left from 1024 px, a few buttons in a row above the chosen one below that. */}
+      <div className={tabs.length > 1 ? "grid items-start gap-6 lg:grid-cols-[200px_minmax(0,1fr)] lg:gap-10" : undefined}>
+        {tabs.length > 1 && (
+          <nav aria-label="Settings sections" className="flex min-w-0 flex-wrap gap-1 lg:sticky lg:top-20 lg:flex-col">
+            {tabs.map((tab) => (
+              <button
+                key={tab.key}
+                type="button"
+                aria-current={current === tab.key ? "true" : undefined}
+                onClick={() => setPicked(tab.key)}
+                className={`min-h-11 rounded-full px-4 text-left text-base text-ink ${current === tab.key ? "bg-ink/5 font-semibold" : "font-medium hover:bg-ink/5"}`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </nav>
+        )}
 
-      {current === "shop" && (
-        <div className="grid items-start gap-5 lg:grid-cols-2">
-          {storeTabs && (
-            <>
-              <ShopProfileCard />
-              <ThemeCard />
-              <ReturnsCard />
-              <BankAccountsCard />
-            </>
+        <div className="min-w-0">
+          {current === "shop" && (
+            <div className="grid items-start gap-10 xl:grid-cols-2">
+              {storeTabs && (
+                <>
+                  <ShopProfileCard />
+                  <ThemeCard />
+                  <ReturnsCard />
+                  <BankAccountsCard />
+                </>
+              )}
+              {loyaltyAllowed && <LoyaltyCard />}
+            </div>
           )}
-          {loyaltyAllowed && <LoyaltyCard />}
+          {current === "branches" && <BranchesCard />}
+          {current === "products" && (
+            <div className="grid items-start gap-10 xl:grid-cols-2">
+              {listsAllowed && <ListsCard />}
+              {settingsAllowed && <StockSettingsCard />}
+            </div>
+          )}
+          {current === "staff" && <StaffList />}
+          {current === "account" && <MyAccount />}
         </div>
-      )}
-      {current === "branches" && <BranchesCard />}
-      {current === "products" && (
-        <div className="grid items-start gap-5 lg:grid-cols-2">
-          {listsAllowed && <ListsCard />}
-          {settingsAllowed && <StockSettingsCard />}
-        </div>
-      )}
-      {current === "staff" && <StaffList />}
-      {current === "account" && <MyAccount />}
-    </div>
+      </div>
+    </Page>
   );
 }

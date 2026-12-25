@@ -6,10 +6,11 @@ import { lineName, linePrice, lineUnit, priceProblem, qtyOf, qtyProblem, stepQty
 import { moneyText } from "@/lib/money.ts";
 import { formatMoney, formatQty, parseMoney } from "@/shared/decimal.ts";
 import { useScanGuard } from "./ScanBox.tsx";
+import { selectClass } from "@/components/feature/settings/Field.tsx";
 
-const square = "flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-line bg-panel text-ink aria-disabled:opacity-40";
-const smallInput = "num min-h-11 min-w-0 rounded-xl border-[1.5px] border-line bg-panel px-2 py-2 text-ink aria-invalid:border-danger";
-const problemClass = "mt-1 text-[13px] font-semibold text-danger [overflow-wrap:anywhere]";
+const square = "flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink aria-disabled:opacity-40";
+const smallInput = "num min-h-11 min-w-0 px-2 py-2 aria-invalid:border-danger";
+const problemClass = "mt-1 text-[13px] font-medium text-danger [overflow-wrap:anywhere]";
 
 export function CartLine({
   line,
@@ -47,56 +48,48 @@ export function CartLine({
   const allSwapped = swapped > 0n && swapped === qtyOf(line);
 
   return (
-    <li data-line aria-label={name} className="space-y-2 py-3">
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <p className="text-[15px] font-bold text-ink [overflow-wrap:anywhere]">{name}</p>
+    // A new line slides in.
+    <li data-line aria-label={name} className="py-1 transition-[opacity,translate] duration-200 starting:translate-y-2.5 starting:opacity-0 motion-reduce:transition-none">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="min-w-16 flex-1">
+          <p className="text-base font-semibold leading-tight text-ink [overflow-wrap:anywhere]">{name}</p>
           {!line.row.asksPrice && price !== null && !allSwapped && (
-            <p className="num text-[13px] text-ink-muted [overflow-wrap:anywhere]">{`${moneyText(formatMoney(price), currency)} / ${lineUnit(line)}`}</p>
+            <p className="num text-[14px] text-ink-muted [overflow-wrap:anywhere]">{`${moneyText(formatMoney(price), currency)} / ${lineUnit(line)}`}</p>
           )}
-          {swapped > 0n && <p className="text-[13px] font-semibold text-ink-muted">{allSwapped ? "Swapped, at what was paid" : `${formatQty(swapped)} of these swapped, at what was paid`}</p>}
+          {swapped > 0n && <p className="text-[13px] font-medium text-ink-muted">{allSwapped ? "Swapped, at what was paid" : `${formatQty(swapped)} of these swapped, at what was paid`}</p>}
         </div>
-        <button type="button" aria-label={`Remove ${name}`} onClick={onRemove} className={square}>
-          <Trash2 size={18} aria-hidden />
-        </button>
+        <div className="flex shrink-0 items-center rounded-full bg-ink/5">
+          <button type="button" aria-label={`One less ${name}`} aria-disabled={atOne} onClick={() => step(-1)} className={square}>
+            <Minus size={18} aria-hidden />
+          </button>
+          <label htmlFor={`${id}-qty`} className="sr-only">
+            {`Quantity of ${name}`}
+          </label>
+          <input
+            id={`${id}-qty`}
+            inputMode="decimal"
+            autoComplete="off"
+            value={line.qty}
+            onChange={(event) => onChange({ qty: event.target.value })}
+            {...qtyGuard}
+            aria-invalid={qty !== null}
+            className="num min-h-11 bg-transparent px-0.5 py-1 text-center font-semibold aria-invalid:border-danger"
+            // The whole quantity is read: the box grows with it (and its padding and border).
+            style={{ width: `calc(max(40px, ${line.qty.length + 1}ch) + 7px)` }}
+          />
+          <button type="button" aria-label={`One more ${name}`} onClick={() => step(1)} className={square}>
+            <Plus size={18} aria-hidden />
+          </button>
+        </div>
+        <p className="num ml-auto max-w-full text-right text-lg font-bold text-ink [overflow-wrap:anywhere]">
+          {amount === null ? "—" : moneyText(formatMoney(amount), currency)}
+        </p>
       </div>
 
-      {line.row.packSize !== null && (
-        <fieldset className="flex min-w-0 flex-wrap gap-x-4">
-          <legend className="sr-only">{`Count ${name} in`}</legend>
-          {[false, true].map((pieces) => (
-            <label key={String(pieces)} className="flex min-h-11 items-center gap-2 text-[14px] font-semibold text-ink">
-              <input type="radio" name={`${id}-count`} checked={line.inPieces === pieces} onChange={() => onChange({ inPieces: pieces })} className="h-5 w-5 shrink-0 accent-primary" style={{ width: 20 }} />
-              {pieces ? line.row.pieceUnitName : line.row.unitName}
-            </label>
-          ))}
-        </fieldset>
-      )}
-
-      <div className="flex flex-wrap items-center gap-2">
-        <button type="button" aria-label={`One less ${name}`} aria-disabled={atOne} onClick={() => step(-1)} className={square}>
-          <Minus size={18} aria-hidden />
-        </button>
-        <label htmlFor={`${id}-qty`} className="sr-only">
-          {`Quantity of ${name}`}
-        </label>
-        <input
-          id={`${id}-qty`}
-          inputMode="decimal"
-          autoComplete="off"
-          value={line.qty}
-          onChange={(event) => onChange({ qty: event.target.value })}
-          {...qtyGuard}
-          aria-invalid={qty !== null}
-          className={`${smallInput} text-center`}
-          style={{ width: 76 }}
-        />
-        <button type="button" aria-label={`One more ${name}`} onClick={() => step(1)} className={square}>
-          <Plus size={18} aria-hidden />
-        </button>
+      <div className="-mt-2 flex flex-wrap items-center gap-x-3">
         {line.row.asksPrice && (
           <span className="flex items-center gap-1.5">
-            <span aria-hidden className="text-[14px] font-bold text-ink-muted">
+            <span aria-hidden className="text-[14px] font-medium text-ink-muted">
               × {currency}
             </span>
             <label htmlFor={`${id}-price`} className="sr-only">
@@ -116,9 +109,21 @@ export function CartLine({
             />
           </span>
         )}
-        <p className="num ml-auto min-w-0 text-right text-[16px] font-extrabold text-ink [overflow-wrap:anywhere]">
-          {amount === null ? "—" : moneyText(formatMoney(amount), currency)}
-        </p>
+        {line.row.packSize !== null && (
+          <fieldset className="flex min-w-0 flex-wrap gap-x-4">
+            <legend className="sr-only">{`Count ${name} in`}</legend>
+            {[false, true].map((pieces) => (
+              <label key={String(pieces)} className="flex min-h-11 items-center gap-2 text-[14px] font-medium text-ink">
+                <input type="radio" name={`${id}-count`} checked={line.inPieces === pieces} onChange={() => onChange({ inPieces: pieces })} className="h-5 w-5 shrink-0 accent-primary-ink" style={{ width: 20 }} />
+                {pieces ? line.row.pieceUnitName : line.row.unitName}
+              </label>
+            ))}
+          </fieldset>
+        )}
+        {canDiscount && !allSwapped && <DiscountField label={`Discount on ${name}`} currency={currency} value={line.discount} onChange={(discount) => onChange({ discount })} onScan={onScan} />}
+        <button type="button" aria-label={`Remove ${name}`} onClick={onRemove} className={`${square} ml-auto text-ink-muted hover:bg-ink/5`}>
+          <Trash2 size={18} aria-hidden />
+        </button>
       </div>
 
       {qty !== null && (
@@ -126,8 +131,7 @@ export function CartLine({
           {qty}
         </p>
       )}
-      {warning !== null && <p className="rounded-lg bg-warn-bg px-2.5 py-1.5 text-[13px] font-semibold text-warn [overflow-wrap:anywhere]">{warning}</p>}
-      {canDiscount && !allSwapped && <DiscountField label={`Discount on ${name}`} currency={currency} value={line.discount} onChange={(discount) => onChange({ discount })} onScan={onScan} />}
+      {warning !== null && <p className="rounded-lg bg-warn-bg px-2.5 py-1.5 text-[13px] font-medium text-warn [overflow-wrap:anywhere]">{warning}</p>}
     </li>
   );
 }
@@ -149,11 +153,14 @@ const read = (kind: "percent" | "amount", text: string): { discount: CartDiscoun
 // A discount as a percentage or an amount. What can't be read is no discount, and says why.
 export function DiscountField({
   label,
+  text: offer = "Discount",
   currency,
   value,
   onChange,
   onScan,
 }: {
+  // What the button that opens it says.
+  text?: string;
   label: string;
   currency: string;
   value: CartDiscount;
@@ -180,15 +187,15 @@ export function DiscountField({
 
   if (!open && value === null) {
     return (
-      <button type="button" aria-label={label} onClick={() => setOpen(true)} className="min-h-11 text-[14px] font-bold text-primary underline">
-        Discount
+      <button type="button" aria-label={label.replace(/^Discount/, offer)} onClick={() => setOpen(true)} className="min-h-11 text-[15px] font-medium text-primary-ink">
+        {offer}
       </button>
     );
   }
   return (
     <div>
       <div className="flex flex-wrap items-center gap-2">
-        <span aria-hidden className="text-[14px] font-semibold text-ink-muted">
+        <span aria-hidden className="text-[14px] font-medium text-ink-muted">
           Discount
         </span>
         <label htmlFor={id} className="sr-only">
@@ -208,7 +215,7 @@ export function DiscountField({
           }}
           onBlur={() => setTyping(false)}
           aria-invalid={error !== null} className={smallInput} style={{ width: 104 }} />
-        <select aria-label={`${label}: percent or amount`} value={kind} onChange={(event) => change(event.target.value as "percent" | "amount", text)} className="min-h-11 rounded-xl border-[1.5px] border-line bg-panel px-2 text-[15px] text-ink">
+        <select aria-label={`${label}: percent or amount`} value={kind} onChange={(event) => change(event.target.value as "percent" | "amount", text)} className={`${selectClass} w-auto! min-h-11!`}>
           <option value="percent">%</option>
           <option value="amount">{currency}</option>
         </select>

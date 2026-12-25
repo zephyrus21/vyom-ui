@@ -15,7 +15,7 @@ export const expensesChanged = () => useStore.setState((s) => ({ stale: s.stale 
 
 export const useWaiting = () => useStore((s) => s.count);
 
-/** Keeps the number fresh: on another branch or screen, and after a change. Used once, by the sidebar. */
+/** Keeps the number fresh: on another branch or screen, and after a change. Used once, by the top menu. */
 export function useWaitingWatch(): void {
   const { me } = useSession();
   const branch = useBranch((s) => s.activeBranchId);

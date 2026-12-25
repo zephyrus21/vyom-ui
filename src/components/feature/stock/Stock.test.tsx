@@ -8,7 +8,7 @@ import type { PermissionKey } from "@/shared/permissions.ts";
 import type { productRow } from "@/shared/product-schemas.ts";
 import type { Me } from "@/shared/schemas.ts";
 import { B1, B2, apiError, button, field, json, makeMe, mount, typeInto } from "@/test/dom.tsx";
-import { STOCK_LISTS, V, key, scan, screwDetail, shoeDetail } from "@/test/stock.tsx";
+import { P, STOCK_LISTS, V, key, scan, screwDetail, shoeDetail } from "@/test/stock.tsx";
 import { Stock } from "./Stock.tsx";
 
 type Row = z.infer<typeof productRow>;
@@ -1575,5 +1575,179 @@ describe("Stock screen: focus after a dialog opened from the actions menu", () =
     act(() => button(dialog(c), "Cancel").click());
     await settle();
     expect(document.activeElement).toBe(button(c, "Actions for Product 1"));
+  });
+});
+
+describe("Stock screen: the new look", () => {
+  it("shows two letters in the category's tone for a product without a photo", async () => {
+    vi.stubGlobal("fetch", fakeApi({ list: () => page([plain(1, { name: "Copper wire" }), plain(2, { categoryName: null })]) }));
+    const c = renderStock(OWNER());
+    await settle();
+    expect(rows(c)[0].querySelector(".tone-0")?.textContent).toBe("Co");
+    expect(rows(c)[1].querySelector(".tone-none")?.textContent).toBe("Pr");
+  });
+
+  it("names All and Low or out with their counts, and All clears the choice", async () => {
+    const fetchMock = fakeApi({ list: () => page([plain(1)]) });
+    vi.stubGlobal("fetch", fetchMock);
+    const c = renderStock(OWNER());
+    await settle();
+    expect(tile(c, "All")!.textContent).toBe("All 2");
+    expect(tile(c, "Low or out")!.textContent).toBe("Low or out 1");
+    expect(tile(c, "All")!.getAttribute("aria-pressed")).toBe("true");
+    tile(c, "Low or out")!.click();
+    await settle();
+    expect(tile(c, "All")!.getAttribute("aria-pressed")).toBe("false");
+    tile(c, "All")!.click();
+    await settle();
+    expect(callsTo(fetchMock, "/api/products").at(-1)!.url).not.toContain("status=");
+  });
+
+  it("opens a row's detail beside the list on a wide screen, and keeps the list usable", async () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }));
+    vi.stubGlobal(
+      "fetch",
+      fakeApi({
+        list: () => page([plain(1)]),
+        extra: {
+          [`GET /api/products/${uid(1)}`]: () => json(200, shoeDetail({ countsStock: false })),
+          [`GET /api/products/00000000-0000-4000-8000-000000000200/history`]: () => json(200, { items: [], next: null }),
+        },
+      }),
+    );
+    const c = renderStock(OWNER());
+    await settle();
+    await act(async () => rows(c)[0].click());
+    await settle();
+    expect(c.querySelector('[role="region"]')?.textContent).toContain("Stock isn't counted");
+    expect(c.querySelector('[role="dialog"]')).toBeNull();
+    expect(rows(c)).toHaveLength(1);
+  });
+});
+
+describe("Stock screen: the detail beside the list", () => {
+  const wide = () => vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }));
+  const detailUrl = `/api/products/${P.shoe}`;
+  const one = shoeDetail({ optionNames: [], variants: [{ ...shoeDetail().variants[0], optionValues: [] }] });
+  const api = (list: Handler = () => page([plain(1, { id: P.shoe })])) =>
+    fakeApi({
+      list,
+      extra: {
+        [`GET ${detailUrl}`]: () => json(200, one),
+        [`GET ${detailUrl}/batches`]: () => json(200, { items: [] }),
+        [`GET ${detailUrl}/history`]: () => json(200, { items: [], next: null }),
+        [`DELETE ${detailUrl}`]: () => json(200, null),
+        "POST /api/stock/in": () => json(200, { variantId: V.black6, stock: { packs: "9", loose: "0" }, status: "ok" }),
+      },
+    });
+  const region = (c: ParentNode) => c.querySelector<HTMLElement>('[role="region"]');
+  const heading = (c: ParentNode) => region(c)!.querySelector("h2");
+  const open = async () => {
+    wide();
+    const fetchMock = api();
+    vi.stubGlobal("fetch", fetchMock);
+    const c = renderStock(OWNER());
+    await settle();
+    await act(async () => rows(c)[0].click());
+    await settle();
+    await settle();
+    return { c, fetchMock };
+  };
+
+  it("reads batches and history again after a stock line saved from the list", async () => {
+    const { c, fetchMock } = await open();
+    const before = [callsTo(fetchMock, `${detailUrl}/batches`).length, callsTo(fetchMock, `${detailUrl}/history`).length];
+    await act(async () => button(c, "Stock in Product 1").click());
+    await settle();
+    await settle();
+    act(() => typeInto(field(dialog(c), "Quantity") as HTMLInputElement, "2"));
+    await act(async () => button(dialog(c), "Save stock in").click());
+    await settle();
+    await settle();
+    await settle();
+    expect(callsTo(fetchMock, `${detailUrl}/batches`).length).toBeGreaterThan(before[0]);
+    expect(callsTo(fetchMock, `${detailUrl}/history`).length).toBeGreaterThan(before[1]);
+  });
+
+  it("moves the focus to the heading when the open product is pressed again", async () => {
+    const { c } = await open();
+    searchBox(c).focus();
+    await act(async () => rows(c)[0].click());
+    expect(document.activeElement).toBe(heading(c));
+    searchBox(c).focus();
+    await openActions(c, "Product 1");
+    await act(async () => button(dialog(c), "Details").click());
+    await settle();
+    expect(document.activeElement).toBe(heading(c));
+  });
+
+  it("focuses the search box when it closes and its row is gone", async () => {
+    wide();
+    vi.stubGlobal("fetch", api((params) => page(params.get("status") ? [] : [plain(1, { id: P.shoe })])));
+    const c = renderStock(OWNER());
+    await settle();
+    await act(async () => rows(c)[0].click());
+    await settle();
+    await act(async () => tile(c, "Low or out")!.click());
+    await settle();
+    await act(async () => button(region(c)!, "Close").click());
+    expect(region(c)).toBeNull();
+    expect(document.activeElement).toBe(searchBox(c));
+  });
+
+  it("closes on a branch change and takes no focus", async () => {
+    act(() => useBranch.getState().setActive(OWNER().shop.id, B1));
+    const { c } = await open();
+    (document.activeElement as HTMLElement).blur();
+    await act(async () => useBranch.getState().setActive(OWNER().shop.id, B2));
+    await settle();
+    expect(region(c)).toBeNull();
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it("closes when its product is deleted", async () => {
+    const { c } = await open();
+    await openActions(c, "Product 1");
+    await act(async () => button(dialog(c), "Delete").click());
+    await act(async () => button(dialog(c), "Delete").click());
+    await settle();
+    expect(region(c)).toBeNull();
+  });
+});
+
+describe("Stock screen: what stands where", () => {
+  const behind = (el: Element | null) => el!.closest("#stock-filters") !== null;
+
+  it("keeps a warning with a count in view, and one at nothing behind Filters", async () => {
+    vi.stubGlobal("fetch", fakeApi({ extra: { "GET /api/products/summary": () => json(200, { ...SUMMARY, expiring: 0, short: 2 }) } }));
+    const c = renderStock(OWNER());
+    await settle();
+    expect(behind(tile(c, "Expiring"))).toBe(true);
+    expect(behind(tile(c, "Sold without stock"))).toBe(false);
+    await act(async () => tile(c, "Expiring")!.click());
+    await settle();
+    expect(behind(tile(c, "Expiring"))).toBe(false);
+  });
+
+  it("has one category box: behind Filters on a phone, in view from 640 px", async () => {
+    vi.stubGlobal("fetch", fakeApi());
+    const phone = renderStock(OWNER());
+    await settle();
+    expect(phone.querySelectorAll("#stock-category")).toHaveLength(1);
+    expect(behind(phone.querySelector("#stock-category"))).toBe(true);
+    unmountAll();
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(min-width: 640px)", addEventListener: () => {}, removeEventListener: () => {} }));
+    const desk = renderStock(OWNER());
+    await settle();
+    expect(behind(desk.querySelector("#stock-category"))).toBe(false);
+  });
+
+  it("keeps every dialog outside the list's container", async () => {
+    vi.stubGlobal("fetch", fakeApi({ list: () => page([plain(1)]) }));
+    const c = renderStock(OWNER());
+    await settle();
+    expect(rows(c)[0].closest('[class*="@container"]')).not.toBeNull();
+    await openActions(c, "Product 1");
+    expect(dialog(c).closest('[class*="@container"]')).toBeNull();
   });
 });

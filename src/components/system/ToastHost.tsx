@@ -22,7 +22,7 @@ export function ToastHost() {
   return (
     <div
       role={isError ? "alert" : "status"}
-      className={`fixed bottom-24 left-1/2 z-[300] flex max-w-[min(90vw,420px)] -translate-x-1/2 items-center rounded-2xl px-4 py-2.5 text-[13px] font-semibold [overflow-wrap:anywhere] shadow-card lg:bottom-6 ${
+      className={`fixed bottom-24 left-1/2 z-[300] flex max-w-[min(90vw,420px)] -translate-x-1/2 items-center rounded-2xl px-4 py-2.5 text-[13px] font-medium [overflow-wrap:anywhere] shadow-card lg:bottom-6 ${
         isError ? "border border-danger bg-danger-bg text-ink" : "bg-ink text-surface"
       }`}
     >

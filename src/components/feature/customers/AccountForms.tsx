@@ -4,9 +4,9 @@
 import { useBranch } from "@/lib/branch-store.ts";
 import { useState } from "react";
 import { useCashBack } from "@/components/feature/cashbook/CashQuestion.tsx";
-import { secondaryButton, labelClass } from "@/components/feature/settings/Field.tsx";
+import { secondaryButton, labelClass, selectClass } from "@/components/feature/settings/Field.tsx";
 import { changedFields, fieldErrors, useSavedForm, withoutKeys, type Errors } from "@/components/feature/settings/form.ts";
-import { selectClass, TextBox } from "@/components/feature/stock/TextBox.tsx";
+import { TextBox } from "@/components/feature/stock/TextBox.tsx";
 import { useSession } from "@/components/system/SessionProvider.tsx";
 import { api, type ApiError } from "@/lib/api.ts";
 import { MONTHS, monthDayProblem, monthDayText, monthDayValue, pointsText, useLoyalty } from "@/lib/loyalty.ts";
@@ -107,7 +107,7 @@ export function MoneyForm({ action, person, onClose, onDone }: { action: MoneyAc
         onClose();
       }}
     >
-      <p className="text-[15px] font-bold text-ink [overflow-wrap:anywhere]">{owesText(balance, currency)}</p>
+      <p className="text-[15px] font-medium text-ink [overflow-wrap:anywhere]">{owesText(balance, currency)}</p>
       <TextBox id="money-amount" label="Amount" inputMode="decimal" autoComplete="off" value={amount} frozen={false} onChange={change(setAmount, "amount")} error={errors.amount} />
       {action === "writeOff" && <TextBox id="money-reason" label="Reason" maxLength={200} autoComplete="off" value={reason} frozen={false} onChange={change(setReason, "reason")} error={errors.reason} />}
       {action === "opening" && <TextBox id="money-date" label="Owed since" type="date" max={today} value={date} frozen={false} onChange={change(setDate, "date")} error={errors.date} />}
@@ -186,8 +186,8 @@ export function LimitForm({ person, limit, onClose, onDone }: { person: Person; 
   const shown = money(value ?? "0", currency);
   const who = nameOf(person);
   const radio = (id: string, label: string, checked: boolean, on: () => void) => (
-    <label className="flex min-h-11 items-center gap-3 text-[15px] font-bold text-ink">
-      <input type="radio" id={id} name="limit" checked={checked} onChange={on} className="!h-5 !w-5 shrink-0 accent-primary" />
+    <label className="flex min-h-11 items-center gap-3 text-[15px] font-medium text-ink">
+      <input type="radio" id={id} name="limit" checked={checked} onChange={on} className="!h-5 !w-5 shrink-0 accent-primary-ink" />
       {label}
     </label>
   );
@@ -256,7 +256,7 @@ export function DeleteForm({ person, points = 0, onClose, onDone, onDeleted }: {
       }}
     >
       <p className="text-[14px] text-ink-muted">{"Their name and phone number are removed from Customers. Bills keep the name. This can't be undone."}</p>
-      {points > 0 && <p className="text-[15px] font-bold text-ink">{`Their ${pointsText(points)} will be lost.`}</p>}
+      {points > 0 && <p className="text-[15px] font-medium text-ink">{`Their ${pointsText(points)} will be lost.`}</p>}
     </ActionDialog>
   );
 }
@@ -389,7 +389,7 @@ export function CustomerForm({ stored, onClose, onSaved, onOpen }: { stored?: De
     >
       {conflict !== null && (
         <div className="rounded-xl border border-line bg-surface px-3.5 py-2.5 text-[14px] text-ink [overflow-wrap:anywhere]">
-          <p className="font-bold">Stored now</p>
+          <p className="font-semibold">Stored now</p>
           {FIELDS.filter((key) => dates || !isDate(key)).map((key) => (
             <p key={key}>{`${LABEL[key]}: ${shown(key, valuesOf(conflict)[key]) || "—"}`}</p>
           ))}

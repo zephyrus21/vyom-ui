@@ -48,13 +48,13 @@ export function LoyaltyCard() {
   }, [load]);
 
   return (
-    <section aria-labelledby="loyalty-title" className="min-w-0 rounded-[20px] border border-line bg-panel p-5 shadow-card">
-      <h2 id="loyalty-title" className="text-lg font-bold text-ink">
+    <section aria-labelledby="loyalty-title" className="min-w-0">
+      <h2 id="loyalty-title" className="text-lg font-semibold text-ink">
         Loyalty
       </h2>
       {loadError && (
         <div className="mt-4 flex flex-wrap items-center gap-3">
-          <p role="alert" className="text-[14px] font-semibold text-ink">
+          <p role="alert" className="text-[14px] font-medium text-ink">
             {loadError}
           </p>
           <button type="button" onClick={() => void load()} className={secondaryButton}>
@@ -136,7 +136,7 @@ function RulesForm({ stored, onSaved }: { stored: Settings; onSaved: (next: Sett
 
   return (
     <form onSubmit={onSubmit} noValidate className="mt-4 space-y-4">
-      <label htmlFor="loyalty-on" className="flex min-h-11 items-center justify-between gap-4 text-[15px] font-bold text-ink">
+      <label htmlFor="loyalty-on" className="flex min-h-11 items-center justify-between gap-4 text-[15px] font-semibold text-ink">
         Reward returning customers
         <input
           id="loyalty-on"
@@ -144,7 +144,7 @@ function RulesForm({ stored, onSaved }: { stored: Settings; onSaved: (next: Sett
           role="switch"
           checked={values.loyaltyEnabled}
           onChange={(event) => form.set({ loyaltyEnabled: event.target.checked })}
-          className="h-6 w-11 shrink-0 accent-primary"
+          className="h-6 w-11 shrink-0 accent-primary-ink"
         />
       </label>
 
@@ -155,18 +155,18 @@ function RulesForm({ stored, onSaved }: { stored: Settings; onSaved: (next: Sett
           {box("pointsPerRupee", `Points that make ${currency}1`)}
           {box("minPoints", "Fewest points that can be used")}
           {rates && (
-            <p data-rule="" className="rounded-xl border border-line-soft bg-surface px-3.5 py-2.5 text-[14px] font-semibold text-ink [overflow-wrap:anywhere]">
+            <p data-rule="" className="rounded-xl bg-surface px-3.5 py-2.5 text-[14px] font-medium text-ink [overflow-wrap:anywhere]">
               {`A bill of ${rupees(100_000n)} earns ${earned === 0 ? "no points" : `${pointsText(earned)}, worth ${rupees(pointsWorth(earned, rates))}`}.`}
             </p>
           )}
-          <h3 className="text-[15px] font-bold text-ink">Birthday and anniversary offer</h3>
+          <h3 className="text-[15px] font-semibold text-ink">Birthday and anniversary offer</h3>
           {box("offerPercent", "Offer, percent off", "0 switches the offer off.")}
           {box("offerCap", "Offer, at most")}
         </>
       )}
 
       {formError && (
-        <p role="alert" className="rounded-xl border border-danger bg-danger-bg px-3.5 py-2.5 text-[14px] font-semibold text-ink">
+        <p role="alert" className="rounded-xl border border-danger bg-danger-bg px-3.5 py-2.5 text-[14px] font-medium text-ink">
           {formError}
         </p>
       )}

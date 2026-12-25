@@ -36,9 +36,9 @@ export function ExchangeStrip({
     back.map((b) => ({ lineNo: b.lineNo, qty: parseQty(b.qty) })),
   );
   return (
-    <section aria-label="Exchange" className="space-y-2 rounded-xl border border-primary bg-surface px-3.5 py-2.5 text-ink">
-      <p className={`text-[15px] font-extrabold ${wrap}`}>{`Exchange: ${money(figures.value, currency)} from ${state.number}`}</p>
-      {exchange.heldFirst && <p className="text-[13px] font-semibold">The bill you were making was held.</p>}
+    <section aria-label="Exchange" className="space-y-2 rounded-xl border border-primary-ink bg-surface px-3.5 py-2.5 text-ink">
+      <p className={`text-[15px] font-semibold ${wrap}`}>{`Exchange: ${money(figures.value, currency)} from ${state.number}`}</p>
+      {exchange.heldFirst && <p className="text-[13px] font-medium">The bill you were making was held.</p>}
       <ul className="max-h-40 divide-y divide-line-soft overflow-y-auto">
         {back.map((b) => {
           const line = state.lines.find((l) => l.lineNo === b.lineNo)!;
@@ -60,7 +60,7 @@ export function ExchangeStrip({
       {!locked &&
         (asking ? (
           <div className="space-y-2">
-            <p role="alert" className="text-[14px] font-semibold">
+            <p role="alert" className="text-[14px] font-medium">
               Leave the exchange? What is on this new bill is thrown away. Nothing has been saved.
             </p>
             <div className="flex flex-wrap gap-2.5">
@@ -73,7 +73,7 @@ export function ExchangeStrip({
             </div>
           </div>
         ) : (
-          <button type="button" onClick={() => (started ? setAsking(true) : onLeave())} className="min-h-11 text-[14px] font-bold text-primary underline">
+          <button type="button" onClick={() => (started ? setAsking(true) : onLeave())} className="min-h-11 text-[14px] font-medium text-primary-ink underline">
             Leave exchange
           </button>
         ))}

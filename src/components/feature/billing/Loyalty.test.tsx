@@ -268,7 +268,7 @@ describe("points that can no longer be used", () => {
     await click("Close");
     await click("Hold");
     extra = { "POST /customers/lookup": found({ points: 40, offer: "birthday" }) };
-    await click("Held 1");
+    await click("1 held bill");
     await click("Take back");
     expect(page()).toContain(TAKEN);
     await click("Take payment");
@@ -296,7 +296,7 @@ describe("a held bill taken back", () => {
     await click("Close");
     await click("Hold");
     extra = { "POST /customers/lookup": () => new Promise<Response>(() => {}) };
-    await click("Held 1");
+    await click("1 held bill");
     await click("Take back");
     expect(page()).not.toContain("Birthday offer");
     await click("Take payment");
@@ -309,7 +309,7 @@ describe("a held bill taken back", () => {
     await click("Close");
     await click("Hold");
     extra = { "POST /customers/lookup": found({ points: 40, offer: null }) };
-    await click("Held 1");
+    await click("1 held bill");
     await click("Take back");
     expect(page()).not.toContain("Birthday offer");
   });
@@ -348,7 +348,7 @@ describe("a held bill taken back while the number can't be read", () => {
     await click("Close");
     await click("Hold");
     extra = offline;
-    await click("Held 1");
+    await click("1 held bill");
     await click("Take back");
   };
   const paysWithPoints = async () => {

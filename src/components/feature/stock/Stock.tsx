@@ -4,13 +4,17 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Ellipsis, Loader2, PackageMinus, PackagePlus, Plus, Upload } from "lucide-react";
 import type { z } from "zod";
 import { useSession } from "@/components/system/SessionProvider.tsx";
-import { inputClass, labelClass, primaryButton, secondaryButton } from "@/components/feature/settings/Field.tsx";
+import { pill } from "@/components/feature/customers/PagedList.tsx";
+import { inputClass, labelClass, primaryButton, secondaryButton, selectClass } from "@/components/feature/settings/Field.tsx";
+import { Filters } from "@/components/ui/Filters.tsx";
 import { Modal } from "@/components/ui/Modal.tsx";
+import { Page, useMedia } from "@/components/ui/Page.tsx";
 import { useBranch } from "@/lib/branch-store.ts";
 import { ApiError, api, messageOf } from "@/lib/api.ts";
 import { moneyText } from "@/lib/money.ts";
 import { shortText } from "@/lib/stock-form.ts";
 import { toast } from "@/lib/ui-store.ts";
+import { toneOf } from "@/lib/tone.ts";
 import { hasPermission, type PermissionKey } from "@/shared/permissions.ts";
 import type { productListResponse, summaryResponse } from "@/shared/product-schemas.ts";
 import { ProductRow, ROW_COLUMNS, type ProductListRow } from "./ProductRow.tsx";
@@ -40,7 +44,6 @@ export type StockDialog =
   | { kind: "product"; productId?: string }
   | { kind: "stockIn"; productId?: string }
   | { kind: "stockOut"; productId?: string }
-  | { kind: "detail"; productId: string }
   | { kind: "count"; productId: string }
   | { kind: "import" };
 
@@ -52,10 +55,9 @@ const SORTS: { value: Sort; label: string }[] = [
   { value: "stock", label: "Stock (low first)" },
   { value: "expiry", label: "Expiry (soonest)" },
 ];
-const selectClass = "min-h-11 w-full min-w-0 rounded-xl border-[1.5px] border-line bg-panel px-3 text-[15px] text-ink outline-none focus:border-primary";
-const menuItemClass = "flex min-h-11 w-full items-center rounded-xl border border-line bg-panel px-4 text-left text-[15px] font-bold text-ink";
-const tileClass = (pressed: boolean, tone: string) =>
-  `min-h-11 min-w-0 flex-1 basis-0 rounded-2xl border px-2 py-2 text-left lg:flex-none ${tone} ${pressed ? "border-primary ring-2 ring-primary" : "border-line"}`;
+const menuItemClass = `${secondaryButton} w-full justify-start`;
+// As tall as the category box beside them.
+const pillClass = `${pill} !min-h-12`;
 
 function listPath(query: Query, offset: number): string {
   const params = new URLSearchParams({ sort: query.sort, offset: String(offset) });
@@ -88,7 +90,7 @@ function foundText(row: ProductListRow, code: string): string {
   return `Found ${row.name}${variant ? `, ${variant.optionValues.join(" / ")}` : ""}`;
 }
 
-// The stock screen: tiles, search and filters, and the products of the active branch, 50 at a time.
+// The stock screen: search and filters, and the products of the active branch, 50 at a time.
 // Each load carries the key it answers; only the newest load's answer is kept, and a branch change clears the rows.
 export function Stock() {
   const { me } = useSession();
@@ -109,6 +111,18 @@ export function Stock() {
   const [found, setFound] = useState<string | null>(null);
   const [menuRow, setMenuRow] = useState<ProductListRow | null>(null);
   const [dialog, setDialog] = useState<StockDialog | null>(null);
+  // The product whose detail is open: beside the list on a wide screen, so the list and its dialogs stay in use.
+  const [detailId, setDetailId] = useState<string | null>(null);
+  // Counts the presses on the product that is already open.
+  const [again, setAgain] = useState(0);
+  // Another branch: the detail closes, and is gone before anything could take the focus.
+  const [detailBranch, setDetailBranch] = useState(branchId);
+  if (detailBranch !== branchId) {
+    setDetailBranch(branchId);
+    setDetailId(null);
+  }
+  // From 640 px the category box stands beside the pills; on a phone it is behind "Filters".
+  const roomy = useMedia("(min-width: 640px)");
   const [deleting, setDeleting] = useState<ProductListRow | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
@@ -340,12 +354,14 @@ export function Stock() {
     try {
       await api<null>("DELETE", `/products/${row.id}`);
       setDeleting(null);
+      setDetailId((open) => (open === row.id ? null : open));
       toast("Product deleted", "success");
       focusPlan.current = { index };
       reload();
     } catch (failed) {
       if (failed instanceof ApiError && failed.code === "NOT_FOUND") {
         setDeleting(null);
+        setDetailId((open) => (open === row.id ? null : open));
         toast("Someone else has already deleted this product.", "info");
         focusPlan.current = { index };
         reload();
@@ -370,6 +386,27 @@ export function Stock() {
 
   const setFilter = (patch: Partial<Query>) => setQuery((q) => ({ ...q, ...patch }));
   const statusTile = (status: "low" | "expiring" | "short") => setFilter({ status: query.status === status ? null : status });
+  // What is chosen in the category box or behind "Filters"; the Low pill shows itself. Sort is no filter.
+  const chosenCount = (query.categoryId ? 1 : 0) + (query.status === "expiring" || query.status === "short" ? 1 : 0);
+
+  // Runs after a closing menu has given the focus back.
+  useEffect(() => {
+    if (again > 0) document.querySelector<HTMLElement>('[role="region"] h2')?.focus({ preventScroll: true });
+  }, [again]);
+  const showDetail = (id: string) => (id === detailId ? setAgain((n) => n + 1) : setDetailId(id));
+  const closeDetail = () => {
+    // Its row may have gone with a search, a filter or a reload; then there is no button to give the focus back to.
+    if (document.getElementById(`product-${detailId}`) === null) searchRef.current?.focus({ preventScroll: true });
+    setDetailId(null);
+  };
+
+  // The row's actions button takes the focus first, so the detail or dialog gives it back there.
+  const openDetail = (row: ProductListRow) => {
+    document.getElementById(`actions-${row.id}`)?.focus({ preventScroll: true });
+    showDetail(row.id);
+  };
+  const categories = shopShown?.categories ?? [];
+  const toneFor = (row: ProductListRow) => toneOf(categories.find((c) => c.name === row.categoryName)?.id ?? null, categories);
 
   const actionsButton = (row: ProductListRow) =>
     canMenu ? (
@@ -383,90 +420,156 @@ export function Stock() {
           event.currentTarget.focus();
           setMenuRow(row);
         }}
-        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-line bg-panel text-ink"
+        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink-muted"
       >
         <Ellipsis size={20} aria-hidden />
       </button>
     ) : null;
 
+  // A figure of the previous query is dimmed with its rows.
+  const figure = (n: number) => (
+    <span aria-busy={busy} className={`num font-normal ${stale ? "opacity-60" : ""}`}>
+      {n}
+    </span>
+  );
+
+  // The two warnings stand beside the other pills while they count something or are chosen, else behind "Filters".
+  // "Sold without stock" is not offered at all while nothing is short.
+  const warning = (status: "expiring" | "short", label: string, count: number) => ({
+    shown: count > 0 || query.status === status,
+    pill: (
+      <button key={status} type="button" aria-pressed={query.status === status} onClick={() => statusTile(status)} className={`${pillClass} self-end`}>
+        {label} {figure(count)}
+      </button>
+    ),
+  });
+  const warnings = [
+    ...(shown !== null && shopShown?.usesExpiry ? [warning("expiring", "Expiring", shown.summary.expiring)] : []),
+    ...(shown !== null && (shown.summary.short > 0 || query.status === "short") ? [warning("short", "Sold without stock", shown.summary.short)] : []),
+  ];
+
+  const categoryBox = (pill: boolean) => (
+    <>
+      <label htmlFor="stock-category" className={pill ? "sr-only" : labelClass}>
+        Category
+      </label>
+      <select id="stock-category" value={query.categoryId} onChange={(event) => setFilter({ categoryId: event.target.value })} className={pill ? `${selectClass} !rounded-full` : selectClass}>
+        <option value="">All categories</option>
+        {categories.map((category) => (
+          <option key={category.id} value={category.id}>
+            {category.name}
+          </option>
+        ))}
+      </select>
+    </>
+  );
+
+  const headerActions = (
+    <>
+      {!closed && can("stock.in") && (
+        <button type="button" onClick={() => setDialog({ kind: "stockIn" })} className={secondaryButton}>
+          <PackagePlus size={18} aria-hidden />
+          Stock in
+        </button>
+      )}
+      {!closed && can("stock.out") && (
+        <button type="button" onClick={() => setDialog({ kind: "stockOut" })} className={secondaryButton}>
+          <PackageMinus size={18} aria-hidden />
+          Stock out
+        </button>
+      )}
+      {can("items.create") && (
+        <button type="button" onClick={() => setDialog({ kind: "import" })} className={secondaryButton}>
+          <Upload size={18} aria-hidden />
+          <span className="sr-only sm:not-sr-only">Import</span>
+        </button>
+      )}
+      {can("items.create") && (
+        <button type="button" onClick={() => setDialog({ kind: "product" })} className={primaryButton}>
+          <Plus size={18} aria-hidden />
+          Add product
+        </button>
+      )}
+    </>
+  );
+
   return (
+    <Page
+      title="Stock"
+      actions={headerActions}
+      detail={
+        detailId !== null && (
+          <ProductDetail key={detailId} productId={detailId} reloadKey={attempt} onClose={closeDetail} onDone={reload} />
+        )
+      }
+    >
     <div className="min-w-0 space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="min-w-0 text-2xl font-extrabold text-ink">Stock</h1>
-        <div className="flex flex-wrap gap-2">
-          {can("items.create") && (
-            <button type="button" onClick={() => setDialog({ kind: "import" })} className={secondaryButton}>
-              <Upload size={18} aria-hidden />
-              <span className="sr-only sm:not-sr-only">Import</span>
-            </button>
-          )}
-          {can("items.create") && (
-            <button type="button" onClick={() => setDialog({ kind: "product" })} className={primaryButton}>
-              <Plus size={18} aria-hidden />
-              Add product
-            </button>
-          )}
-        </div>
-      </div>
+      {closed && <p className="rounded-xl bg-warn-bg px-4 py-3 text-[15px] font-medium text-warn">{"This branch is closed. Its stock can't be changed."}</p>}
 
-      {closed && <p className="rounded-xl border border-line bg-panel px-4 py-3 text-[14px] font-semibold text-ink">{"This branch is closed. Its stock can't be changed."}</p>}
-
-      <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-end sm:gap-2.5">
-        <div className="col-span-2 min-w-0 sm:col-auto sm:min-w-[200px] sm:flex-1">
-          <label htmlFor="stock-search" className="sr-only">
-            Search or scan
-          </label>
-          <input
-            ref={searchRef}
-            id="stock-search"
-            type="search"
-            value={typed}
-            onChange={(event) => setTyped(event.target.value)}
-            onKeyDown={onSearchKey}
-            maxLength={120}
-            placeholder="Search or scan…"
-            autoComplete="off"
-            className={`${inputClass} w-full`}
-          />
-        </div>
-        <div className="min-w-0 sm:w-48">
-          <label htmlFor="stock-category" className={`${labelClass} sr-only sm:not-sr-only`}>
-            Category
-          </label>
-          <select id="stock-category" value={query.categoryId} onChange={(event) => setFilter({ categoryId: event.target.value })} className={selectClass}>
-            <option value="">All categories</option>
-            {(shopShown?.categories ?? []).map((category) => (
-              <option key={category.id} value={category.id}>
-                {category.name}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="min-w-0 sm:w-48">
-          <label htmlFor="stock-sort" className={`${labelClass} sr-only sm:not-sr-only`}>
-            Sort by
-          </label>
-          <select id="stock-sort" value={query.sort} onChange={(event) => setFilter({ sort: event.target.value as Sort })} className={selectClass}>
-            {SORTS.map((sort) => (
-              <option key={sort.value} value={sort.value}>
-                {sort.label}
-              </option>
-            ))}
-          </select>
-        </div>
-        {!closed && can("stock.in") && (
-          <button type="button" onClick={() => setDialog({ kind: "stockIn" })} className={`${secondaryButton} min-w-0`}>
-            <PackagePlus size={18} aria-hidden />
-            Stock in
-          </button>
-        )}
-        {!closed && can("stock.out") && (
-          <button type="button" onClick={() => setDialog({ kind: "stockOut" })} className={`${secondaryButton} min-w-0`}>
-            <PackageMinus size={18} aria-hidden />
-            Stock out
-          </button>
-        )}
-      </div>
+      <Filters
+        id="stock"
+        search={
+          <>
+            <label htmlFor="stock-search" className="sr-only">
+              Search or scan
+            </label>
+            <input
+              ref={searchRef}
+              id="stock-search"
+              type="search"
+              value={typed}
+              onChange={(event) => setTyped(event.target.value)}
+              onKeyDown={onSearchKey}
+              maxLength={120}
+              placeholder="Search or scan…"
+              autoComplete="off"
+              className={`${inputClass} min-h-12 w-full !rounded-full !px-5`}
+            />
+          </>
+        }
+        quick={
+          <>
+            {/* On a phone this ends the search box's line; the pills and "Filters" flow under it. */}
+            <span aria-hidden className="-mt-2 h-0 basis-full sm:hidden" />
+            <button type="button" aria-pressed={query.status === null} onClick={() => setFilter({ status: null })} className={pillClass}>
+              All {shown && figure(shown.summary.products)}
+            </button>
+            <button type="button" aria-pressed={query.status === "low"} onClick={() => statusTile("low")} className={pillClass}>
+              Low or out {shown && figure(shown.summary.lowOrOut)}
+            </button>
+            {warnings.filter((w) => w.shown).map((w) => w.pill)}
+            {roomy && <div className="w-44">{categoryBox(true)}</div>}
+          </>
+        }
+        more={
+          <>
+            <div className="min-w-0">
+              <label htmlFor="stock-sort" className={labelClass}>
+                Sort by
+              </label>
+              <select id="stock-sort" value={query.sort} onChange={(event) => setFilter({ sort: event.target.value as Sort })} className={selectClass}>
+                {SORTS.map((sort) => (
+                  <option key={sort.value} value={sort.value}>
+                    {sort.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            {!roomy && <div className="min-w-0">{categoryBox(false)}</div>}
+            {warnings.filter((w) => !w.shown).map((w) => w.pill)}
+            {shown !== null && (
+              <>
+                <div className="min-w-0">
+                  <p className={labelClass}>Stock value</p>
+                  <p className="num flex min-h-12 items-center text-xl font-bold text-ink [overflow-wrap:anywhere]">{moneyText(shown.summary.stockValue, currency)}</p>
+                </div>
+              </>
+            )}
+          </>
+        }
+        chosen={chosenCount}
+        onClear={clearFilters}
+      />
 
       {error !== null && (
         <div className="flex flex-wrap items-center gap-3">
@@ -479,43 +582,7 @@ export function Stock() {
         </div>
       )}
 
-      {shown !== null && (
-        <div aria-busy={busy} className={`transition-opacity ${stale ? "opacity-60" : ""}`}>
-          <div className="flex gap-1.5 lg:grid lg:grid-cols-4 lg:gap-3">
-            <div className="min-w-0 flex-1 basis-0 rounded-2xl border border-line bg-panel px-2 py-2 lg:flex-none">
-              <p className="text-[13px] font-semibold text-ink-muted">Products</p>
-              <p className="num text-lg font-extrabold lg:text-xl text-ink">{shown.summary.products}</p>
-            </div>
-            <div className="min-w-0 flex-[2] basis-0 rounded-2xl border border-line bg-panel px-2 py-2 lg:flex-none">
-              <p className="text-[13px] font-semibold text-ink-muted">Stock value</p>
-              <p className="num text-lg font-extrabold lg:text-xl text-ink [overflow-wrap:anywhere]">{moneyText(shown.summary.stockValue, currency)}</p>
-            </div>
-            <button type="button" aria-pressed={query.status === "low"} onClick={() => statusTile("low")} className={tileClass(query.status === "low", "bg-warn-bg")}>
-              <span className="block text-[13px] font-semibold text-warn">Low or out</span>
-              <span className="num block text-lg font-extrabold lg:text-xl text-ink">{shown.summary.lowOrOut}</span>
-            </button>
-            {shopShown?.usesExpiry && (
-              <button
-                type="button"
-                aria-pressed={query.status === "expiring"}
-                onClick={() => statusTile("expiring")}
-                className={tileClass(query.status === "expiring", "bg-danger-bg")}
-              >
-                <span className="block text-[13px] font-semibold text-danger">Expiring</span>
-                <span className="num block text-lg font-extrabold lg:text-xl text-ink">{shown.summary.expiring}</span>
-              </button>
-            )}
-          </div>
-          {(shown.summary.short > 0 || query.status === "short") && (
-            <button type="button" aria-pressed={query.status === "short"} onClick={() => statusTile("short")} className={`${tileClass(query.status === "short", "bg-warn-bg")} mt-1.5 flex w-full flex-wrap items-baseline gap-x-2 lg:mt-3`}>
-              <span className="text-[13px] font-semibold text-warn">Sold without stock</span>
-              <span className="num text-lg font-extrabold text-ink">{shown.summary.short}</span>
-            </button>
-          )}
-        </div>
-      )}
-
-      <p id="stock-status" className="flex items-center gap-2 text-[14px] font-semibold text-ink-muted">
+      <p id="stock-status" className="flex items-center gap-2 text-[14px] text-ink-muted">
         {busy && <Loader2 size={16} className="animate-spin" aria-hidden />}
         {status}
       </p>
@@ -534,12 +601,13 @@ export function Stock() {
               <p className="text-[14px] text-ink-muted">{can("items.create") ? "Use Add product to make the first one." : ""}</p>
             )
           ) : (
-            <div className="rounded-[20px] border border-line bg-panel px-5 py-1 shadow-card">
-              <div aria-hidden className={`hidden border-b border-line-soft py-2.5 text-[13px] font-bold text-ink-muted lg:grid lg:gap-4 ${ROW_COLUMNS}`}>
-                <span>Product</span>
-                <span className="lg:text-right">Price</span>
-                <span className="lg:text-right">In stock</span>
-                <span>Status</span>
+            // The container is the list only: older Safari and Android hold a `position: fixed` dialog inside one.
+            <div className="@container">
+              <div aria-hidden className={`hidden items-center gap-x-3 pb-2 text-[14px] font-medium text-ink-muted @min-[52rem]:grid ${ROW_COLUMNS}`}>
+                <span className="col-span-2">Product</span>
+                <span>Category</span>
+                <span className="text-right">Price</span>
+                <span className="text-right">In stock</span>
               </div>
               <ul className="divide-y divide-line-soft">
                 {shown.list.items.map((row) => (
@@ -552,6 +620,17 @@ export function Stock() {
                     highlighted={found === row.id}
                     scanned={found === row.id ? query.search : undefined}
                     menu={actionsButton(row)}
+                    tone={toneFor(row)}
+                    chosen={detailId === row.id}
+                    onOpen={can("stock.view") ? () => openDetail(row) : undefined}
+                    onStockIn={
+                      !closed && can("stock.in") && row.countsStock
+                        ? (from) => {
+                            from.focus();
+                            setDialog({ kind: "stockIn", productId: row.id });
+                          }
+                        : undefined
+                    }
                   />
                 ))}
               </ul>
@@ -597,7 +676,7 @@ export function Stock() {
                   type="button"
                   onClick={() => {
                     setMenuRow(null);
-                    setDialog({ kind: "detail", productId: menuRow.id });
+                    showDetail(menuRow.id);
                   }}
                   className={menuItemClass}
                 >
@@ -685,7 +764,7 @@ export function Stock() {
       {dialog?.kind === "stockIn" && <StockInModal productId={dialog.productId} onClose={() => setDialog(null)} onDone={reload} onScanned={takeScan} />}
       {dialog?.kind === "stockOut" && <StockOutModal productId={dialog.productId} onClose={() => setDialog(null)} onDone={reload} onScanned={takeScan} />}
       {dialog?.kind === "count" && <CorrectCountModal productId={dialog.productId} onClose={() => setDialog(null)} onDone={reload} />}
-      {dialog?.kind === "detail" && <ProductDetail productId={dialog.productId} onClose={() => setDialog(null)} onDone={reload} />}
     </div>
+    </Page>
   );
 }

@@ -32,7 +32,7 @@ const NO_EXCHANGE = {
 } as const;
 
 const BY = { cash: "in cash", upi: "by UPI", card: "by card" } as const;
-const note = "rounded-xl border border-line bg-surface px-3.5 py-2.5 text-[14px] font-semibold text-ink [overflow-wrap:anywhere]";
+const note = "rounded-xl bg-ink/5 px-3.5 py-2.5 text-sm text-ink [overflow-wrap:anywhere]";
 
 // What a cancel just did, and what is left to do by hand.
 type Outcome = { result: Cancelled; preview: CancelPreview; choice: "give_back" | "keep" };
@@ -41,8 +41,8 @@ function DoneNotice({ result, preview, choice }: Outcome) {
   const currency = result.seller.currency;
   const c = result.cancelled;
   return (
-    <div data-testid="cancel-done" data-modal-initial role="status" tabIndex={-1} className="space-y-1.5 rounded-xl border border-success bg-success-bg px-3.5 py-2.5 text-[14px] font-semibold text-ink [overflow-wrap:anywhere]">
-      <p className="text-[15px] font-extrabold">Bill cancelled.</p>
+    <div data-testid="cancel-done" data-modal-initial role="status" tabIndex={-1} className="space-y-1.5 rounded-xl border border-success bg-success-bg px-3.5 py-2.5 text-[14px] font-medium text-ink [overflow-wrap:anywhere]">
+      <p className="text-[15px] font-semibold">Bill cancelled.</p>
       {c?.noCash ? <p>{NO_CASH}</p> : c?.returnedMethod && /[1-9]/.test(c.returnedAmount) && <p>{`Give the customer ${money(c.returnedAmount, currency)} ${BY[c.returnedMethod]}.`}</p>}
       {/* Kept: all of it by choice, otherwise what an exchange had to keep. */}
       {/[1-9]/.test(choice === "keep" ? preview.giveBack : preview.mustKeep) && <p>{`${money(choice === "keep" ? preview.giveBack : preview.mustKeep, currency)} is kept as credit on the customer's account.`}</p>}
@@ -64,8 +64,8 @@ function DoneNotice({ result, preview, choice }: Outcome) {
 // What a return just did: what to hand over, after its slip was looked at.
 function ReturnedNotice({ made, currency }: { made: ReturnDetail; currency: string }) {
   return (
-    <div data-modal-initial role="status" tabIndex={-1} className="space-y-1.5 rounded-xl border border-success bg-success-bg px-3.5 py-2.5 text-[14px] font-semibold text-ink [overflow-wrap:anywhere]">
-      <p className="text-[15px] font-extrabold">{`Return ${made.number} saved.`}</p>
+    <div data-modal-initial role="status" tabIndex={-1} className="space-y-1.5 rounded-xl border border-success bg-success-bg px-3.5 py-2.5 text-[14px] font-medium text-ink [overflow-wrap:anywhere]">
+      <p className="text-[15px] font-semibold">{`Return ${made.number} saved.`}</p>
       {made.givenMethod && /[1-9]/.test(made.given) && <p>{`Give the customer ${money(made.given, currency)} ${BY[made.givenMethod]}.`}</p>}
       {/[1-9]/.test(made.kept) && <p>{keptText(made)}</p>}
       {/[1-9]/.test(made.lowered) && <p>{`${money(made.lowered, currency)} came off udhaar.`}</p>}
@@ -73,19 +73,26 @@ function ReturnedNotice({ made, currency }: { made: ReturnDetail; currency: stri
   );
 }
 
-// One bill: its slip, printing, returns, and cancelling it from the active branch. The cancel and return dialogs take
-// this dialog's place, so there is never one dialog over another.
+// One bill: its slip, printing, returns, and cancelling it from the active branch. In a window the cancel and return
+// dialogs take this dialog's place, so there is never one dialog over another. Beside a list the bill stays and they
+// open over the page.
 export function BillView({
   billId: opened,
+  place = "window",
   onClose,
   onChanged,
   onExchange,
+  onOpenBill,
 }: {
   billId: string;
+  // "beside" from the Bills page: the bill lies beside its list on a wide screen.
+  place?: "window" | "beside";
   onClose: () => void;
   onChanged?: (bill: BillDetail) => void;
   // An exchange was put on the Billing screen.
   onExchange?: () => void;
+  // The list beside takes over another bill reached from a slip, so that its mark follows.
+  onOpenBill?: (billId: string) => void;
 }) {
   const { me } = useSession();
   const router = useRouter();
@@ -127,6 +134,14 @@ export function BillView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [billId, attempt]);
 
+  // Beside a list the bill stays while another dialog is over it: what that one did takes the focus here.
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (place === "beside" && (done || said || made || from)) root.current?.querySelector<HTMLElement>("[data-modal-initial]")?.focus();
+    // Not on `from` alone: it is set as a dialog opens, which keeps the focus.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [place, done, said, made, slip]);
+
   // The bill on screen may be out of date: read it again, keeping it in view meanwhile.
   const readAgain = () => {
     tell.current = true;
@@ -153,6 +168,7 @@ export function BillView({
   const openBill = (id: string) => {
     setSlip(null);
     if (id === billId) return;
+    if (onOpenBill) return onOpenBill(id);
     setBill(null);
     setMade(null);
     setDone(null);
@@ -165,14 +181,15 @@ export function BillView({
     return (
       <ReturnView
         returnId={slip}
+        place={place}
         onClose={() => setSlip(null)}
         onOpenBill={history ? openBill : undefined}
       />
     );
   }
 
-  if (returning && bill !== null) {
-    return (
+  const over =
+    returning && bill !== null ? (
       <ReturnDialog
         bill={bill}
         onExchange={(state, back, reason, outsideRules) => {
@@ -196,11 +213,7 @@ export function BillView({
           readAgain();
         }}
       />
-    );
-  }
-
-  if (cancelling && bill !== null) {
-    return (
+    ) : cancelling && bill !== null ? (
       <CancelDialog
         bill={bill}
         onClose={(maybeSaved) => {
@@ -220,8 +233,8 @@ export function BillView({
           readAgain();
         }}
       />
-    );
-  }
+    ) : null;
+  if (over !== null && place === "window") return over;
 
   const branch = me.branches.find((b) => b.id === bill?.branchId);
   const canCancel = bill !== null && !bill.cancelled && hasPermission(me.user, "bill.cancel");
@@ -243,17 +256,17 @@ export function BillView({
           setFrom(id);
           setSlip(id);
         }}
-        className="min-h-11 text-left font-bold underline [overflow-wrap:anywhere]"
+        className="min-h-11 text-left font-medium text-primary-ink underline [overflow-wrap:anywhere]"
       >
         {number}
       </button>
     ) : (
-      <span className="font-bold [overflow-wrap:anywhere]">{number}</span>
+      <span className="font-medium [overflow-wrap:anywhere]">{number}</span>
     );
 
-  return (
-    <Modal title={bill ? `Bill ${bill.number}` : "Bill"} onClose={onClose}>
-      <div className="space-y-4">
+  const panel = (
+    <Modal title={bill ? `Bill ${bill.number}` : "Bill"} onClose={onClose} place={place}>
+      <div ref={root} className="space-y-4">
         {said !== null && (
           <p data-modal-initial tabIndex={-1} role="alert" className={note}>
             {said}
@@ -283,7 +296,7 @@ export function BillView({
             )}
             {bill.returns.length > 0 && (
               <div className={note}>
-                <h3 className="font-extrabold">Returns</h3>
+                <h3 className="font-semibold">Returns</h3>
                 <ul>
                   {bill.returns.map((r) => (
                     <li key={r.id} className="flex flex-wrap items-center justify-between gap-x-3">
@@ -294,49 +307,61 @@ export function BillView({
                 </ul>
               </div>
             )}
-            <div className="overflow-x-auto rounded-xl border border-line bg-white">
+            <div className="overflow-x-auto rounded-[18px] bg-white">
               <Receipt bill={bill} width={80} />
             </div>
-            <PrintBar bill={bill} duplicate />
             {canCancel && !mayCancel && said !== ERROR_MESSAGES.HAS_RETURN && <p className={note}>{ERROR_MESSAGES.HAS_RETURN}</p>}
             {/* Where a person could look for Return items, why it is not there. */}
             {!c && left && !hasPermission(me.user, "bill.return") && <p className={note}>{"You can't take returns. Ask someone who can."}</p>}
             {returnable && takes === false && <p className={note}>{"This shop doesn't take goods back."}</p>}
             {(mayCancel || mayReturn) && !here && <p className={note}>{`This bill is from ${branch?.name ?? bill.seller.branchName}. Switch to that branch to ${either("cancel it", "take a return")}.`}</p>}
             {(mayCancel || mayReturn) && here && closed && <p className={note}>{`This branch is closed. Ask the owner to ${either("cancel the bill", "take the return")}, or to open the branch.`}</p>}
-            {mayReturn && here && !closed && (
-              <button
-                type="button"
-                data-modal-initial={start === "return" ? true : undefined}
-                onClick={() => {
-                  setSaid(null);
-                  setMade(null);
-                  setFrom("return");
-                  setReturning(true);
-                }}
-                className={`${secondaryButton} w-full`}
-              >
-                Return items
-              </button>
-            )}
-            {mayCancel && here && !closed && (
-              <button
-                type="button"
-                data-modal-initial={start === "cancel" ? true : undefined}
-                onClick={() => {
-                  setSaid(null);
-                  setMade(null);
-                  setFrom("cancel");
-                  setCancelling(true);
-                }}
-                className={`${secondaryButton} w-full`}
-              >
-                Cancel bill
-              </button>
-            )}
+            <PrintBar bill={bill} duplicate foot={place === "beside"}>
+              <div className="flex flex-wrap gap-2 empty:hidden">
+                {mayReturn && here && !closed && (
+                  <button
+                    type="button"
+                    data-modal-initial={start === "return" ? true : undefined}
+                    onClick={() => {
+                      setSaid(null);
+                      setMade(null);
+                      setFrom("return");
+                      setReturning(true);
+                    }}
+                    className={`${secondaryButton} min-w-0 flex-1`}
+                  >
+                    Return items
+                  </button>
+                )}
+                {mayCancel && here && !closed && (
+                  <button
+                    type="button"
+                    data-modal-initial={start === "cancel" ? true : undefined}
+                    onClick={() => {
+                      setSaid(null);
+                      setMade(null);
+                      setFrom("cancel");
+                      setCancelling(true);
+                    }}
+                    className={`${secondaryButton} min-w-0 flex-1 !text-danger`}
+                  >
+                    Cancel bill
+                  </button>
+                )}
+              </div>
+            </PrintBar>
           </>
         )}
       </div>
     </Modal>
+  );
+  // Siblings, not one inside the other: the panel's look (data-beside) is not the dialog's.
+  return place === "window" ? (
+    panel
+  ) : (
+    <>
+      {panel}
+      {over}
+    </>
   );
 }

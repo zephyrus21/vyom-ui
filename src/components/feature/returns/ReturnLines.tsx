@@ -17,7 +17,7 @@ export function ReturnLines({
   onPick: (lineNo: number, pick: Picked[number]) => void;
 }) {
   return (
-    <ul className="divide-y divide-line-soft rounded-xl border border-line bg-panel px-3.5">
+    <ul className="divide-y divide-line-soft">
       {lines.map((line) => {
         const pick = picked[line.lineNo] ?? { qty: "" };
         const { qty, problem } = readQty(line, pick.qty);
@@ -36,16 +36,16 @@ export function ReturnLines({
         return (
           <li key={line.lineNo} className="space-y-2 py-3">
             <div className={`min-w-0 ${wrap}`}>
-              <p className="text-[15px] font-bold text-ink">{line.name}</p>
+              <p className="text-[15px] font-semibold text-ink">{line.name}</p>
               <p className="text-[13px] text-ink-muted">{`${line.inPieces ? "Loose, " : ""}sold ${line.sold} ${line.unitName}${came ? `, ${line.back} came back before` : ""}`}</p>
-              {!line.returnable && <p className="text-[13px] font-semibold text-warn">{"Can't be returned"}</p>}
+              {!line.returnable && <p className="text-[13px] font-medium text-warn">{"Can't be returned"}</p>}
             </div>
             {parseQty(line.left) === 0n ? (
-              <p className="text-[14px] font-semibold text-ink-muted">All of it came back before</p>
+              <p className="text-sm font-medium text-ink-muted">All of it came back before</p>
             ) : (
               <>
                 <div className="flex items-center gap-2">
-                  <span className="mr-auto text-[13px] font-bold text-ink-muted">Comes back</span>
+                  <span className="mr-auto text-[13px] font-medium text-ink-muted">Comes back</span>
                   {step(-1, "One less", Minus)}
                   <label htmlFor={id} className="sr-only">{`How many ${line.name} come back`}</label>
                   <input
@@ -56,7 +56,7 @@ export function ReturnLines({
                     placeholder="0"
                     onChange={(event) => onPick(line.lineNo, { ...pick, qty: event.target.value })}
                     onFocus={(event) => event.currentTarget.select()}
-                    className="num min-h-11 !w-20 rounded-xl border-[1.5px] border-line bg-panel px-2 text-center text-[16px] font-bold text-ink aria-invalid:border-danger"
+                    className="num min-h-11 !w-20 !px-2 text-center font-bold aria-invalid:!border-danger"
                     {...fieldAria(id, { error: problem ?? undefined })}
                   />
                   {step(1, "One more", Plus)}
@@ -67,21 +67,21 @@ export function ReturnLines({
               </>
             )}
             {qty > 0n && line.counted && line.problem !== null && (
-              <p className={`rounded-lg bg-warn-bg px-2.5 py-2 text-[13px] font-semibold text-ink ${wrap}`}>{`Nothing goes back into stock: ${line.problem} Check its count and enter it by hand if needed.`}</p>
+              <p className={`rounded-lg bg-warn-bg px-2.5 py-2 text-[13px] font-medium text-warn ${wrap}`}>{`Nothing goes back into stock: ${line.problem} Check its count and enter it by hand if needed.`}</p>
             )}
             {qty > 0n && line.counted && line.problem === null && (
               <fieldset className="min-w-0 border-0 p-0">
                 <legend className="sr-only">{`What happens to ${line.name}`}</legend>
-                {line.passedDate !== null && <p className="mb-1.5 text-[13px] font-semibold text-warn">{`The date of these goods, ${dayText(line.passedDate)}, has passed.`}</p>}
+                {line.passedDate !== null && <p className="mb-1.5 text-[13px] font-medium text-warn">{`The date of these goods, ${dayText(line.passedDate)}, has passed.`}</p>}
                 <div className="flex flex-wrap gap-2">
                   {[true, false].map((sellable) => (
-                    <label key={String(sellable)} className="flex min-h-11 flex-1 cursor-pointer items-center gap-2 rounded-xl border border-line bg-panel px-3 text-[14px] font-bold text-ink">
+                    <label key={String(sellable)} className="flex min-h-11 flex-1 cursor-pointer items-center gap-2 rounded-xl bg-ink/5 px-3 text-sm font-medium text-ink">
                       <input
                         type="radio"
                         name={`sellable-${line.lineNo}`}
                         checked={sellableOf(line, pick) === sellable}
                         onChange={() => onPick(line.lineNo, { ...pick, sellable })}
-                        className="!h-5 !w-5 shrink-0 accent-primary"
+                        className="!h-5 !w-5 shrink-0 accent-primary-ink"
                       />
                       {sellable ? "Back to stock" : "Can't be sold again"}
                     </label>

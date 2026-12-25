@@ -26,12 +26,12 @@ export function CashQuestion(props: Props) {
     <fieldset className="min-w-0 space-y-2 border-0 p-0">
       <legend className={labelClass}>{props.legend ?? (props.kind === "late" ? "When did the cash move?" : "Was the cash handed over now?")}</legend>
       {options.map(([value, label]) => (
-        <label key={value} htmlFor={`${name}-${value}`} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border border-line bg-panel px-3.5 py-2.5 text-[15px] font-bold text-ink">
+        <label key={value} htmlFor={`${name}-${value}`} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border border-line bg-panel px-3.5 py-2.5 text-[15px] font-medium text-ink">
           <input
             type="radio"
             id={`${name}-${value}`}
             name={name}
-            className="!h-5 !w-5 shrink-0 accent-primary"
+            className="!h-5 !w-5 shrink-0 accent-primary-ink"
             checked={props.value === value}
             onChange={() => (props.onChange as (v: string) => void)(value)}
           />

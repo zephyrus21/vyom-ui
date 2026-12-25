@@ -28,15 +28,15 @@ async function rememberedShop(): Promise<{ name: string; theme: typeof DEFAULT_T
 export async function SessionNotice({ message }: { message: string }) {
   const shop = await rememberedShop();
   return (
-    <main className="flex min-h-screen items-center justify-center p-4">
+    <main className="flex min-h-dvh items-center justify-center bg-primary p-4">
       <ThemeStyle theme={shop?.theme ?? DEFAULT_THEME} />
-      <div className="w-full max-w-[420px] rounded-[24px] border border-line bg-panel p-7 text-center shadow-card">
-        {shop && <p className="mb-3 text-[16px] font-extrabold text-ink">{shop.name}</p>}
-        <p role="alert" className="text-[15px] font-semibold text-ink">
+      <div className="w-full max-w-[420px] rounded-[28px] bg-panel p-7 text-center ring-1 ring-line">
+        {shop && <p className="shop-name mb-3 text-[22px] text-ink [overflow-wrap:anywhere]">{shop.name}</p>}
+        <p role="alert" className="text-[15px] font-medium text-ink">
           {message}
         </p>
         <div className="mt-6 flex flex-col items-center gap-3">
-          <TryAgain className="min-h-11 rounded-xl border border-primary px-4 py-2.5 text-[14px] font-bold text-ink" />
+          <TryAgain className="min-h-11 rounded-full bg-ink/5 px-5 text-base font-medium text-ink" />
           <SignOutButton />
         </div>
       </div>

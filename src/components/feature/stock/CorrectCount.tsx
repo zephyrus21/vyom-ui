@@ -69,7 +69,7 @@ export function CorrectCountPanel({
 
   return (
     <div className="space-y-3 rounded-xl border border-line bg-surface p-3.5">
-      <p className="text-[14px] font-bold text-ink [overflow-wrap:anywhere]">{`${label ? `${label}: ` : ""}${short} sold without stock`}</p>
+      <p className="text-[14px] font-semibold text-ink [overflow-wrap:anywhere]">{`${label ? `${label}: ` : ""}${short} sold without stock`}</p>
       <p className="text-[13px] text-ink-muted">If the count in Vyom was simply wrong, clear the shortage. What is in stock stays as it is.</p>
       <div>
         <label htmlFor={`short-notes-${variantId}`} className={labelClass}>

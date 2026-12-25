@@ -14,6 +14,18 @@ afterEach(() => {
 });
 
 describe("shop login page", () => {
+  it("shows the shop's name and logo on a sheet on its colour", async () => {
+    vi.mocked(getBranding).mockResolvedValue({ slug: "bluebird-cafe", name: "Bluebird Cafe", tagline: "Open late", theme: { primary: "#6a2c6e", background: "#fdf6ee" }, logoUrl: "/logo.png" });
+    const view = mount(await ShopLoginPage({ params: Promise.resolve({ slug: "bluebird-cafe" }) }));
+    const main = view.container.querySelector("main")!;
+    expect(main.classList).toContain("bg-primary");
+    expect(main.querySelector("style")?.textContent).toContain("--color-primary: #6a2c6e");
+    expect(main.querySelector("h1.shop-name")?.textContent).toBe("Bluebird Cafe");
+    expect(main.querySelector("img")?.getAttribute("src")).toBe("/logo.png");
+    expect(main.textContent).toContain("Open late");
+    view.unmount();
+  });
+
   it("links this shop's manifest and theme colour, and no other shop's", async () => {
     const shop: Branding = {
       slug: "bluebird-cafe",

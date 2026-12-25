@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useCashBack } from "@/components/feature/cashbook/CashQuestion.tsx";
 import { HereLoading } from "@/components/feature/cashbook/MoneyDialog.tsx";
 import { ActionDialog } from "@/components/feature/customers/PaymentForm.tsx";
@@ -9,6 +9,7 @@ import { onRefused } from "@/components/feature/settings/form.ts";
 import { RetryNotice } from "@/components/feature/stock/RetryNotice.tsx";
 import { useSession } from "@/components/system/SessionProvider.tsx";
 import { Modal } from "@/components/ui/Modal.tsx";
+import { useWide } from "@/components/ui/Page.tsx";
 import { api, messageOf } from "@/lib/api.ts";
 import { useBranch } from "@/lib/branch-store.ts";
 import { useHere, useWhen } from "@/lib/cashbook.ts";
@@ -30,7 +31,10 @@ export function stateText(e: { state: ExpenseDetail["state"]; taken: boolean }):
 type Doing = "edit" | "pay" | "refuse" | "cancel";
 
 // One expense: what it is, its photos, and what may still be done with it.
-export function ExpenseView({ expenseId, notice = null, unsent = [], onClose, onChanged }: { expenseId: string; notice?: string | null; unsent?: Unsent[]; onClose: () => void; onChanged: () => void }) {
+// `place="beside"` is for the Expenses page: there, on a wide screen, it lies beside the list and stays while something
+// is asked over it. Everywhere else it is a window whose place the question takes.
+export function ExpenseView({ expenseId, notice = null, unsent = [], onClose, onChanged, place = "window" }: { expenseId: string; notice?: string | null; unsent?: Unsent[]; onClose: () => void; onChanged: () => void; place?: "window" | "beside" }) {
+  const wide = useWide();
   const { me } = useSession();
   const { currency, timezone } = me.shop;
   const branch = useBranch((s) => s.activeBranchId);
@@ -44,6 +48,12 @@ export function ExpenseView({ expenseId, notice = null, unsent = [], onClose, on
   const [removing, setRemoving] = useState<number | null>(null);
   const [photoError, setPhotoError] = useState<string | null>(null);
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
+  // Beside the list, what was asked may take its button away with it: the focus goes to what the expense now says,
+  // which also brings that into view.
+  const outcome = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (doing === null && place === "beside" && wide && document.activeElement === document.body) outcome.current?.focus();
+  }, [doing, expense, place, wide]);
 
   useEffect(() => {
     let newest = true;
@@ -70,9 +80,19 @@ export function ExpenseView({ expenseId, notice = null, unsent = [], onClose, on
     onChanged();
   };
 
-  if (expense !== null && doing === "edit") return <ExpenseForm edit={expense} onClose={() => setDoing(null)} onDone={done} onStale={stale} />;
-  if (expense !== null && doing === "pay") return <PayDialog expense={expense} onClose={() => setDoing(null)} onDone={done} onStale={stale} />;
-  if (expense !== null && doing !== null) return <UndoDialog expense={expense} what={doing as "refuse" | "cancel"} onClose={() => setDoing(null)} onDone={done} onStale={stale} />;
+  // The button takes the focus first, so that it comes back to it when what was asked is closed.
+  const ask = (button: HTMLElement, next: Doing) => {
+    button.focus();
+    setDoing(next);
+  };
+  const asked =
+    expense === null || doing === null ? null : doing === "edit" ? (
+      <ExpenseForm edit={expense} onClose={() => setDoing(null)} onDone={done} onStale={stale} />
+    ) : doing === "pay" ? (
+      <PayDialog expense={expense} onClose={() => setDoing(null)} onDone={done} onStale={stale} />
+    ) : (
+      <UndoDialog expense={expense} what={doing} onClose={() => setDoing(null)} onDone={done} onStale={stale} />
+    );
 
   const e = expense;
   const canPay = hasPermission(me.user, "expense.pay");
@@ -106,16 +126,19 @@ export function ExpenseView({ expenseId, notice = null, unsent = [], onClose, on
     </div>
   );
 
+  // The question keeps its place in the tree, so turning the screen does not lose what was typed in it.
   return (
-    <Modal title={e ? e.number : "Expense"} onClose={onClose}>
+    <>
+    {(asked === null || (place === "beside" && wide)) && (
+    <Modal title={e ? e.number : "Expense"} onClose={onClose} place={place} busy={place === "beside" && busy}>
       <div className="space-y-4">
         {left.length > 0 && (
-          <p role="alert" className="rounded-xl border border-line bg-warn-bg px-3.5 py-2.5 text-[14px] font-semibold text-ink">
+          <p role="alert" className="rounded-2xl bg-warn-bg px-3.5 py-2.5 text-[14px] font-semibold text-ink">
             The expense is saved, but not every photo. Try again below.
           </p>
         )}
         {said !== null && (
-          <p role="alert" className="rounded-xl border border-line bg-warn-bg px-3.5 py-2.5 text-[14px] font-semibold text-ink [overflow-wrap:anywhere]">
+          <p ref={outcome} tabIndex={-1} role="alert" className="rounded-2xl bg-warn-bg px-3.5 py-2.5 text-[14px] font-semibold text-ink [overflow-wrap:anywhere]">
             {said}
           </p>
         )}
@@ -124,8 +147,10 @@ export function ExpenseView({ expenseId, notice = null, unsent = [], onClose, on
           <HereLoading error={error} onRetry={reload} />
         ) : (
           <>
-            <p className="num text-[22px] font-extrabold text-ink">{money(e.amount, currency)}</p>
-            <dl className="space-y-1.5 text-[14px]">
+            <p ref={said === null ? outcome : undefined} tabIndex={-1} className="num text-[44px] leading-none font-bold text-ink [overflow-wrap:anywhere]">
+              {money(e.amount, currency)}
+            </p>
+            <dl className="space-y-1.5 border-t border-line pt-3 text-[15px]">
               {line("For", e.categoryName)}
               {line("State", stateText(e))}
               {line("Day", dayText(e.costDate))}
@@ -155,7 +180,7 @@ export function ExpenseView({ expenseId, notice = null, unsent = [], onClose, on
                         <img src={`/api/expenses/${e.id}/photos/${p.no}?v=${p.version}`} alt={`Photo ${p.no}`} width={96} height={96} className="h-24 w-24 rounded-xl border border-line object-cover" />
                       </a>
                       {mayEdit && here && removing !== p.no && (
-                        <button type="button" aria-label={`Remove photo ${p.no}`} onClick={() => setRemoving(p.no)} className="min-h-11 text-[13px] font-bold text-ink underline">
+                        <button type="button" aria-label={`Remove photo ${p.no}`} onClick={() => setRemoving(p.no)} className="min-h-11 text-[13px] font-medium text-ink underline">
                           Remove
                         </button>
                       )}
@@ -209,22 +234,22 @@ export function ExpenseView({ expenseId, notice = null, unsent = [], onClose, on
             {(here || (gone && mayCancel)) && (
               <div className="flex flex-wrap gap-2.5">
                 {here && mayPay && (
-                  <button type="button" onClick={() => setDoing("pay")} className={`${primaryButton} flex-1`}>
+                  <button type="button" onClick={(event) => ask(event.currentTarget, "pay")} className={`${primaryButton} flex-1`}>
                     {e.taken ? "Approve" : "Approve and pay"}
                   </button>
                 )}
                 {here && mayEdit && (
-                  <button type="button" onClick={() => setDoing("edit")} className={`${secondaryButton} flex-1`}>
+                  <button type="button" onClick={(event) => ask(event.currentTarget, "edit")} className={`${secondaryButton} flex-1`}>
                     Edit
                   </button>
                 )}
                 {here && mayRefuse && (
-                  <button type="button" onClick={() => setDoing("refuse")} className={`${secondaryButton} flex-1`}>
+                  <button type="button" onClick={(event) => ask(event.currentTarget, "refuse")} className={`${secondaryButton} flex-1`}>
                     {e.mine ? "Withdraw" : "Refuse"}
                   </button>
                 )}
                 {mayCancel && (
-                  <button type="button" onClick={() => setDoing("cancel")} className={`${secondaryButton} flex-1`}>
+                  <button type="button" onClick={(event) => ask(event.currentTarget, "cancel")} className={`${secondaryButton} flex-1`}>
                     Cancel expense
                   </button>
                 )}
@@ -234,13 +259,16 @@ export function ExpenseView({ expenseId, notice = null, unsent = [], onClose, on
         )}
       </div>
     </Modal>
+    )}
+    {asked}
+    </>
   );
 }
 
 type ActionProps = { expense: ExpenseDetail; onClose: () => void; onDone: (next: ExpenseDetail, message?: string | null) => void; onStale: () => void };
 
 const summary = (e: ExpenseDetail, currency: string) => (
-  <p className="text-[15px] font-bold text-ink [overflow-wrap:anywhere]">{`${money(e.amount, currency)} · ${e.categoryName}${e.payee ? ` · ${e.payee}` : ""}`}</p>
+  <p className="text-[15px] font-semibold text-ink [overflow-wrap:anywhere]">{`${money(e.amount, currency)} · ${e.categoryName}${e.payee ? ` · ${e.payee}` : ""}`}</p>
 );
 
 // Approving a waiting expense. With the cash already taken there is nothing to choose.

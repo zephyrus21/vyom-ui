@@ -22,9 +22,9 @@ export function navItems(who: Access): NavItem[] {
   return items;
 }
 
-// A phone's bar has room for five places: with more entries, the first four and "More" for the rest.
-export function phoneMenu(items: NavItem[]): { shown: NavItem[]; more: NavItem[] } {
-  return items.length <= 5 ? { shown: items, more: [] } : { shown: items.slice(0, 4), more: items.slice(4) };
+// A menu has room for so many places: with more entries, one place less, and "More" for the rest.
+export function fitMenu(items: NavItem[], room: number): { shown: NavItem[]; more: NavItem[] } {
+  return items.length <= room ? { shown: items, more: [] } : { shown: items.slice(0, room - 1), more: items.slice(room - 1) };
 }
 
 // The first menu entry, so the landing page is always one the person can open.

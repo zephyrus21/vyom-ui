@@ -25,11 +25,16 @@ export function BatchList({
   today,
   canExpiry,
   onChanged,
+  onBusy,
+  reloadKey,
 }: {
   product: Detail;
   today: string;
   canExpiry: boolean;
   onChanged: () => void;
+  onBusy?: (busy: boolean) => void;
+  /** Changes when the stock was changed elsewhere, so the list is read again. */
+  reloadKey?: number;
 }) {
   const [batches, setBatches] = useState<Batch[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -53,7 +58,7 @@ export function BatchList({
       },
       (failed: unknown) => setError(messageOf(failed)),
     );
-  }, [product.id, reads]);
+  }, [product.id, reads, reloadKey]);
 
   const label = (variantId: string) => {
     const v = product.variants.find((x) => x.id === variantId);
@@ -89,6 +94,7 @@ export function BatchList({
     if (inFlight.current) return;
     inFlight.current = true;
     setBusy(true);
+    onBusy?.(true);
     setProblem(null);
     setDateProblem(null);
     const onDate = panel?.kind === "date";
@@ -111,6 +117,7 @@ export function BatchList({
     } finally {
       inFlight.current = false;
       setBusy(false);
+      onBusy?.(false);
     }
   };
 
@@ -124,7 +131,7 @@ export function BatchList({
 
   return (
     <section aria-labelledby="batches-title" className="space-y-3">
-      <h3 id="batches-title" ref={headingRef} tabIndex={-1} className="text-[15px] font-extrabold text-ink focus:outline-none">
+      <h3 id="batches-title" ref={headingRef} tabIndex={-1} className="text-[15px] font-semibold text-ink focus:outline-none">
         Batches
       </h3>
       {problem !== null && (
@@ -149,13 +156,13 @@ export function BatchList({
       )}
       {batches !== null && batches.length === 0 && <p className="text-[14px] text-ink-muted">Nothing in stock in this branch.</p>}
       {batches !== null && batches.length > 0 && (
-        <ul className="divide-y divide-line-soft rounded-xl border border-line bg-panel">
+        <ul className="divide-y divide-line-soft">
           {batches.map((b) => {
             const expired = expiryStatus(b.expiryDate, product.tracksExpiry, today, 0) === "expired";
             return (
-              <li key={b.id} className="space-y-3 px-3.5 py-2.5">
+              <li key={b.id} className="space-y-3 py-2.5">
                 <div className="space-y-1">
-                  <p className="text-[14px] font-bold text-ink [overflow-wrap:anywhere]">{label(b.variantId)}</p>
+                  <p className="text-[14px] font-semibold text-ink [overflow-wrap:anywhere]">{label(b.variantId)}</p>
                   <p className="num text-[14px] text-ink">{stockText({ packs: b.packs, loose: b.loose }, product.unitName, product.pieceUnitName)}</p>
                   <p className="text-[13px] text-ink-muted">
                     {b.expiryDate === null ? "No expiry date" : `Expires ${dateOf(b)}`}

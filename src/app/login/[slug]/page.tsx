@@ -1,6 +1,7 @@
 import { headers } from "next/headers";
 import { TryAgain } from "@/components/system/TryAgain.tsx";
 import { AuthCard } from "@/components/auth/AuthCard.tsx";
+import { secondaryButton } from "@/components/feature/settings/Field.tsx";
 import { LoginForm } from "@/components/auth/LoginForm.tsx";
 import { ShopCodeForm } from "@/components/auth/ShopCodeForm.tsx";
 import { messageOf } from "@/lib/api.ts";
@@ -18,7 +19,7 @@ export default async function ShopLoginPage({ params }: { params: Promise<{ slug
     logFailure("GET", "/public/shops/:slug", error);
     return (
       <AuthCard shop={null} title="Try again" subtitle={messageOf(error)}>
-        <TryAgain className="block w-full rounded-xl border border-primary px-4 py-3 text-center text-[15px] font-bold text-ink" />
+        <TryAgain className={`${secondaryButton} w-full`} />
       </AuthCard>
     );
   }

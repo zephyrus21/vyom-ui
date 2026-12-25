@@ -1,14 +1,16 @@
 import type { InputHTMLAttributes, ReactNode } from "react";
 
-export const labelClass = "mb-2 block text-[13px] font-bold text-ink-muted";
-// Global input styles (globals.css) already give 16px text and a 44px-plus height. The red border marks an invalid field.
+export const labelClass = "mb-2 block text-sm font-medium text-ink-muted";
+// Global input styles (globals.css) already give 16px text, the fill and a 44px-plus height. The red border marks an invalid field.
 export const inputClass = "aria-invalid:border-danger";
 export const textareaClass =
-  "w-full min-w-0 rounded-xl border-[1.5px] border-line bg-panel px-3.5 py-3 text-base text-ink outline-none focus:border-primary aria-invalid:border-danger";
+  "w-full min-w-0 rounded-xl border-[1.5px] border-transparent bg-ink/5 px-3.5 py-3 text-base text-ink placeholder:text-ink-muted focus:border-primary-ink aria-invalid:border-danger";
+export const selectClass =
+  "min-h-12 w-full min-w-0 rounded-xl border-[1.5px] border-transparent bg-ink/5 px-3 text-base text-ink focus:border-primary-ink aria-invalid:border-danger";
 export const primaryButton =
-  "flex min-h-11 items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-[15px] font-bold text-on-primary disabled:cursor-not-allowed";
+  "flex min-h-12 items-center justify-center gap-2 rounded-full bg-primary px-5 py-3 text-base font-medium text-on-primary ring-1 ring-inset ring-ink/10 disabled:cursor-not-allowed";
 export const secondaryButton =
-  "flex min-h-11 items-center justify-center gap-2 rounded-xl border border-primary px-4 py-3 text-[15px] font-bold text-ink disabled:cursor-not-allowed";
+  "flex min-h-12 items-center justify-center gap-2 rounded-full bg-ink/5 px-5 py-3 text-base font-medium text-ink disabled:cursor-not-allowed";
 
 // Attributes for the control: which notes describe it, and whether it is invalid.
 export function fieldAria(id: string, { hint, error }: { hint?: string; error?: string | null }) {
@@ -57,7 +59,7 @@ export function FieldNotes({ id, hint, error }: { id: string; hint?: ReactNode; 
         </p>
       )}
       {error && (
-        <p id={`${id}-error`} role="alert" className="mt-1.5 text-[13px] font-semibold text-ink">
+        <p id={`${id}-error`} role="alert" className="mt-1.5 text-[13px] font-medium text-ink">
           {error}
         </p>
       )}

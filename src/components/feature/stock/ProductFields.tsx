@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { FieldNotes, fieldAria, labelClass } from "@/components/feature/settings/Field.tsx";
+import { FieldNotes, fieldAria, labelClass, selectClass } from "@/components/feature/settings/Field.tsx";
 import { GST_CHOICES, type Draft } from "@/lib/product-form.ts";
 import { chosenRow, isTable, patchRow, type Row } from "@/lib/product-model.ts";
 import type { Errors } from "@/components/feature/settings/form.ts";
@@ -10,7 +10,7 @@ import { DetailLines } from "./DetailLines.tsx";
 import { OptionsEditor } from "./OptionsEditor.tsx";
 import { PhotoField, type PhotoChange, type StoredPhoto } from "./PhotoField.tsx";
 import { RowFields, VariantRows } from "./VariantRows.tsx";
-import { TextBox, levelGrid, selectClass } from "./TextBox.tsx";
+import { TextBox, levelGrid } from "./TextBox.tsx";
 
 export type Lists = { categories: { id: string; name: string }[]; units: { id: string; name: string; allowsDecimals: boolean }[] };
 export type Settings = { usesOptions: boolean; usesExpiry: boolean; usesPacks: boolean; pricesIncludeGst: boolean; lowStockLevel: string; expiringSoonDays: number };
@@ -132,14 +132,14 @@ export function ProductFields({
             aria-disabled={frozen || undefined}
             // Opening stock typed for it goes too: there is nowhere to put it.
             onChange={(e) => set(e.target.checked ? { countsStock: false, model: { ...model, rows: model.rows.map((r) => ({ ...r, openingQty: "", openingExpiry: "" })) } } : { countsStock: true })}
-            className="h-5 w-5 shrink-0 accent-primary"
+            className="h-5 w-5 shrink-0 accent-primary-ink"
           />
           {"Don't count stock"}
         </label>
         <p className="text-[13px] text-ink-muted">For services, repairs, charges and made-to-order things. They can always be sold.</p>
         {!values.countsStock && (
           <label className="flex min-h-11 items-center gap-3 text-[15px] font-bold text-ink">
-            <input type="checkbox" checked={values.asksPrice} aria-disabled={frozen || undefined} onChange={(e) => set({ asksPrice: e.target.checked })} className="h-5 w-5 shrink-0 accent-primary" />
+            <input type="checkbox" checked={values.asksPrice} aria-disabled={frozen || undefined} onChange={(e) => set({ asksPrice: e.target.checked })} className="h-5 w-5 shrink-0 accent-primary-ink" />
             Ask the price when billing
           </label>
         )}
@@ -148,14 +148,14 @@ export function ProductFields({
       {/* Before the opening stock, so the date box it adds appears below it, in view. */}
       {showExpiry && (
         <label className="flex min-h-11 items-center gap-3 text-[15px] font-bold text-ink">
-          <input type="checkbox" checked={values.tracksExpiry} aria-disabled={frozen || undefined} onChange={(e) => set({ tracksExpiry: e.target.checked })} className="h-5 w-5 shrink-0 accent-primary" />
+          <input type="checkbox" checked={values.tracksExpiry} aria-disabled={frozen || undefined} onChange={(e) => set({ tracksExpiry: e.target.checked })} className="h-5 w-5 shrink-0 accent-primary-ink" />
           Has an expiry date
         </label>
       )}
 
       <div>
         <label htmlFor="returnable" className="flex min-h-11 items-center gap-3 text-[15px] font-bold text-ink">
-          <input id="returnable" type="checkbox" checked={values.returnable} aria-disabled={frozen || undefined} onChange={(e) => set({ returnable: e.target.checked })} className="h-5 w-5 shrink-0 accent-primary" />
+          <input id="returnable" type="checkbox" checked={values.returnable} aria-disabled={frozen || undefined} onChange={(e) => set({ returnable: e.target.checked })} className="h-5 w-5 shrink-0 accent-primary-ink" />
           Can be returned
         </label>
         <p className="text-[13px] text-ink-muted">Untick for things the shop does not normally take back, such as food or made-to-order items.</p>
@@ -199,7 +199,7 @@ export function ProductFields({
       {showPacks && (
         <fieldset className="min-w-0 space-y-3">
           <label className="flex min-h-11 items-center gap-3 text-[15px] font-bold text-ink">
-            <input type="checkbox" checked={values.packsOn} aria-disabled={frozen || undefined} onChange={(e) => set({ packsOn: e.target.checked })} className="h-5 w-5 shrink-0 accent-primary" />
+            <input type="checkbox" checked={values.packsOn} aria-disabled={frozen || undefined} onChange={(e) => set({ packsOn: e.target.checked })} className="h-5 w-5 shrink-0 accent-primary-ink" />
             Sold in packs and by the piece
           </label>
           {values.packsOn && (

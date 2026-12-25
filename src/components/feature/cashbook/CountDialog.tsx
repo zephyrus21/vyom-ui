@@ -31,7 +31,7 @@ export function CountDialog({ onClose, onDone, onTakeOut }: { onClose: () => voi
       path="/cashbook/counts"
       keyed
       submit={here === null ? null : "Save count"}
-      check="the Counts tab"
+      check="All counts"
       dirty={counted !== "" || note !== ""}
       draft={() => {
         const amount = countBody.shape.counted.safeParse(counted);
@@ -88,13 +88,13 @@ function Result({ count, onClose, onChanged, onTakeOut }: { count: Count; onClos
   return (
     <Modal title="Drawer counted" onClose={onClose}>
       <div className="space-y-4">
-        <p ref={summary} tabIndex={-1} role="status" className="text-[17px] font-extrabold text-ink focus:outline-none">
+        <p ref={summary} tabIndex={-1} role="status" className="text-[17px] font-bold text-ink focus:outline-none">
           {said}
         </p>
         <CountFigures count={count} />
         {count.after.length > 0 && (
           <div className="space-y-1.5 rounded-xl border border-line bg-warn-bg px-3.5 py-2.5 text-[14px] text-ink">
-            <p className="font-bold">
+            <p className="font-semibold">
               {`Recorded while you were counting, together ${signedMoneyText(count.afterSum, currency)}.${off ? " This may be why there is a difference." : ""}`}
             </p>
             <LineRows lines={count.after} onOpen={setOpened} />

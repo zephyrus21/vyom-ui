@@ -11,7 +11,7 @@ import { keeperOf, returnTitle } from "@/lib/receipt-text.ts";
 import type { ReturnDetail } from "@/shared/return-schemas.ts";
 import { ReturnSlip } from "./ReturnSlip.tsx";
 
-const note = "rounded-xl border border-line bg-surface px-3.5 py-2.5 text-[14px] font-semibold text-ink [overflow-wrap:anywhere]";
+const note = "rounded-xl bg-ink/5 px-3.5 py-2.5 text-sm text-ink [overflow-wrap:anywhere]";
 
 // What staff need to know and the customer's paper does not say.
 function staffNotes(r: ReturnDetail): string[] {
@@ -25,7 +25,18 @@ function staffNotes(r: ReturnDetail): string[] {
 }
 
 // One return: its slip and printing.
-export function ReturnView({ returnId, onClose, onOpenBill }: { returnId: string; onClose: () => void; onOpenBill?: (billId: string) => void }) {
+export function ReturnView({
+  returnId,
+  onClose,
+  onOpenBill,
+  place = "window",
+}: {
+  returnId: string;
+  onClose: () => void;
+  onOpenBill?: (billId: string) => void;
+  // "beside" from the Bills page: the slip lies beside its list on a wide screen.
+  place?: "window" | "beside";
+}) {
   const [read, setRead] = useState<ReturnDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -53,7 +64,7 @@ export function ReturnView({ returnId, onClose, onOpenBill }: { returnId: string
   const bills = read ? [{ id: read.billId, number: read.billNumber }, ...(read.exchangeBill ? [read.exchangeBill] : [])] : [];
 
   return (
-    <Modal title={read ? `${returnTitle(read.kind)} ${read.number}` : "Return"} onClose={onClose}>
+    <Modal title={read ? `${returnTitle(read.kind)} ${read.number}` : "Return"} onClose={onClose} place={place}>
       <div className="space-y-4">
         {error !== null && <RetryNotice message={error} onRetry={retry} />}
         {read === null && error === null && (
@@ -72,16 +83,20 @@ export function ReturnView({ returnId, onClose, onOpenBill }: { returnId: string
                 ))}
               </div>
             )}
-            <div className="overflow-x-auto rounded-xl border border-line bg-white">
+            <div className="overflow-x-auto rounded-[18px] bg-white">
               <ReturnSlip note={read} paper={80} />
             </div>
-            <PrintBar note={read} />
-            {onOpenBill &&
-              bills.map((bill) => (
-                <button key={bill.id} type="button" onClick={() => onOpenBill(bill.id)} className={`${secondaryButton} w-full [overflow-wrap:anywhere]`}>
-                  {`Open bill ${bill.number}`}
-                </button>
-              ))}
+            <PrintBar note={read} foot={place === "beside"}>
+              {onOpenBill && (
+                <div className="flex flex-wrap gap-2">
+                  {bills.map((bill) => (
+                    <button key={bill.id} type="button" onClick={() => onOpenBill(bill.id)} className={`${secondaryButton} min-w-0 flex-1 [overflow-wrap:anywhere]`}>
+                      {`Open bill ${bill.number}`}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </PrintBar>
           </>
         )}
       </div>

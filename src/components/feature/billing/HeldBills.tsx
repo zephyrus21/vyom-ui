@@ -34,8 +34,8 @@ export function HeldBills({
         {bills.map((bill) => (
           <li key={bill.id} className="space-y-2 py-3">
             <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-              <p className="min-w-0 text-[15px] font-bold text-ink [overflow-wrap:anywhere]">{bill.cart.customer?.name || when.format(bill.at)}</p>
-              <p className="num text-[15px] font-extrabold text-ink">{signedMoneyText(cartTotals(bill.cart, settings).total, currency)}</p>
+              <p className="min-w-0 text-[15px] font-semibold text-ink [overflow-wrap:anywhere]">{bill.cart.customer?.name || when.format(bill.at)}</p>
+              <p className="num text-[17px] font-bold text-ink">{signedMoneyText(cartTotals(bill.cart, settings).total, currency)}</p>
             </div>
             <p className="text-[13px] text-ink-muted [overflow-wrap:anywhere]">
               {`${bill.cart.lines.length === 1 ? "1 item" : `${bill.cart.lines.length} items`}: ${bill.cart.lines

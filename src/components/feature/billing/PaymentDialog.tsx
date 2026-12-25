@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
 import { useSession } from "@/components/system/SessionProvider.tsx";
 import { TextField, primaryButton, secondaryButton } from "@/components/feature/settings/Field.tsx";
 import { FrozenLine } from "@/components/feature/stock/FrozenLine.tsx";
@@ -28,12 +28,14 @@ import {
   lastMethod,
   money,
   phoneOf,
+  quickAmounts,
   readAmount,
   removeMethod,
   sendBill,
   ELSEWHERE,
   setSend,
   startPay,
+  tooSoon,
   typeAmount,
   useSend,
   type Method,
@@ -74,10 +76,25 @@ const WAYS = [
   ["upi", "UPI"],
   ["card", "Card"],
 ] as const;
-const radioRow = "flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border border-line bg-panel px-3.5 py-2 text-[15px] font-bold text-ink [overflow-wrap:anywhere]";
-const radio = "!h-5 !w-5 shrink-0 accent-primary";
+const radioRow = "flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border border-line bg-panel px-3.5 py-2 text-[15px] font-medium text-ink [overflow-wrap:anywhere]";
+const radio = "!h-5 !w-5 shrink-0 accent-primary-ink";
 const CLOSE_WARNING_EXCHANGE = "The exchange may have been saved. Check Bills before you hand anything over again. It stays here, to try again.";
-const box = "rounded-xl border border-danger bg-danger-bg px-3 py-2 text-[14px] font-semibold text-ink [overflow-wrap:anywhere]";
+const box = "rounded-xl border border-danger bg-danger-bg px-3 py-2 text-[14px] font-medium text-ink [overflow-wrap:anywhere]";
+
+// How much of the window a phone's keyboard covers, so that the save button can stand above it. Zooming by hand is not one.
+const onViewport = (changed: () => void) => {
+  const view = window.visualViewport;
+  view?.addEventListener("resize", changed);
+  view?.addEventListener("scroll", changed);
+  return () => {
+    view?.removeEventListener("resize", changed);
+    view?.removeEventListener("scroll", changed);
+  };
+};
+const covered = () => {
+  const view = window.visualViewport;
+  return !view || view.scale > 1.01 ? 0 : Math.max(0, Math.round(window.innerHeight - view.height - view.offsetTop));
+};
 
 export function PaymentDialog({ cart, settings, units, where, takenOff, pointsOff, refresh, onClose }: PayProps) {
   const { me, refresh: refreshSession } = useSession();
@@ -106,6 +123,7 @@ export function PaymentDialog({ cart, settings, units, where, takenOff, pointsOf
   const moved = outside > openedOutside;
   const saveRef = useRef<HTMLButtonElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
+  const keyboard = useSyncExternalStore(onViewport, covered, () => 0);
 
   const exchange = exchangeFigures(cart, settings);
   // What the ways of payment make up: of an exchange, only what the returned goods don't pay.
@@ -361,7 +379,7 @@ export function PaymentDialog({ cart, settings, units, where, takenOff, pointsOf
     const enough = has > 0 && has >= rates!.minPoints;
     const problem = pointsProblem();
     return (
-      <div className="space-y-2 text-[14px] font-semibold text-ink [overflow-wrap:anywhere]">
+      <div className="space-y-2 text-[14px] font-medium text-ink [overflow-wrap:anywhere]">
         <p>{`Has ${pointsText(has)}${has > 0 && !enough ? `. ${rates!.minPoints} are needed before they can be used.` : worth > 0n ? `, worth ${text(worth)}.` : "."}${has < 0 ? " None can be used: points from returned or cancelled bills were already spent." : ""}`}</p>
         {due && <p>{`${OFFER_NAME[due]} today.`}</p>}
         {canRedeem && enough && (
@@ -396,10 +414,10 @@ export function PaymentDialog({ cart, settings, units, where, takenOff, pointsOf
       ? `${pending.userName} sent this ${what} and got no answer. ${pending.userName} must sign in and try again, or check Bills.`
       : `This ${what} got no answer and can't be sent again. Check Bills to see whether it was saved.`;
     return (
-      <Modal title={swap ? "Exchange" : "Take payment"} onClose={close} busy={busy}>
+      <Modal title={swap ? "Exchange" : "Take payment"} onClose={close} busy={busy} place="bill">
         <div className="space-y-4">
-          <dl className="space-y-1 text-[15px] font-semibold text-ink [overflow-wrap:anywhere]">
-            <div className="flex flex-wrap justify-between gap-x-3 text-2xl font-extrabold">
+          <dl className="space-y-1 text-[15px] font-medium text-ink [overflow-wrap:anywhere]">
+            <div className="flex flex-wrap justify-between gap-x-3 text-2xl font-bold">
               <dt>{swap ? "New items" : "Total"}</dt>
               <dd className="num">{text(parseMoney(body.seenTotal))}</dd>
             </div>
@@ -429,7 +447,7 @@ export function PaymentDialog({ cart, settings, units, where, takenOff, pointsOf
             </p>
           )}
           {busy && (
-            <p role="status" className="text-[15px] font-bold text-ink">
+            <p role="status" className="text-[15px] font-medium text-ink">
               Saving…
             </p>
           )}
@@ -496,34 +514,42 @@ export function PaymentDialog({ cart, settings, units, where, takenOff, pointsOf
   const amountField = (id: string, label: string, value: string, onValue: (v: string) => void, error?: string | null, placeholder?: string) => (
     <TextField id={id} label={label} inputMode="decimal" autoComplete="off" value={value} onChange={onValue} error={error} placeholder={placeholder} />
   );
-  const toggle = "min-h-11 min-w-0 rounded-xl border-[1.5px] px-3 py-2 text-[16px] font-bold";
   const takeCredit = () =>
     change((p) => (held >= total ? chooseMethod(p, "credit") : { ...chooseMethod(p, "credit"), split: true }));
   const cashShort = !pay.split && cash > 0n && !received.problem && pay.received.trim() !== "" && received.value < cash;
 
   return (
-    <Modal title={exchange && total === 0n ? "Exchange" : "Take payment"} onClose={close}>
-      <form ref={formRef} noValidate onSubmit={(event) => event.preventDefault()} className="space-y-4">
-        <p className="flex flex-wrap items-baseline justify-between gap-x-3 font-extrabold text-ink">
-          <span className="text-[16px]">{!exchange ? "Total" : total > 0n ? "To pay" : give > 0n ? "To give" : "Nothing to pay or give"}</span>
-          <span className="num min-w-0 text-3xl [overflow-wrap:anywhere]">{exchange && total === 0n ? (give > 0n ? text(give) : "") : text(total)}</span>
+    <Modal title={exchange && total === 0n ? "Exchange" : "Take payment"} onClose={close} place="bill">
+      {/* Fills the panel under its title, so that the foot is at the bottom; with the keyboard open there is room to scroll past it. */}
+      <form
+        ref={formRef}
+        noValidate
+        onSubmit={(event) => event.preventDefault()}
+        style={keyboard > 0 ? { paddingBottom: keyboard } : undefined}
+        // The bottom margins keep the field being typed in clear of the foot.
+        className="flex min-h-[calc(100%-3.75rem)] flex-col gap-4 [&_input]:scroll-mb-28 [&_select]:scroll-mb-28 transition-[opacity,translate] duration-200 starting:translate-x-6 starting:opacity-0 motion-reduce:transition-none"
+      >
+        <p className="flex flex-wrap items-baseline justify-between gap-x-3 text-ink">
+          <span className="text-[19px] font-medium">{!exchange ? "Total" : total > 0n ? "To pay" : give > 0n ? "To give" : "Nothing to pay or give"}</span>
+          {/* A long amount is written smaller, as on the bill. */}
+          <span className={`num ml-auto min-w-0 text-right font-bold leading-tight [overflow-wrap:anywhere] ${text(total).length > 10 ? "text-[36px]" : "text-[48px] min-[1181px]:text-[54px]"}`}>{exchange && total === 0n ? (give > 0n ? text(give) : "") : text(total)}</span>
         </p>
         {rewards?.offer && (
-          <p className="flex flex-wrap justify-between gap-x-3 text-[14px] font-bold text-ink">
+          <p className="flex flex-wrap justify-between gap-x-3 text-[14px] font-medium text-ink">
             <span>{OFFER_NAME[rewards.offer]}</span>
             <span className="num min-w-0 [overflow-wrap:anywhere]">{`−${text(rewards.offerAmount)}`}</span>
           </p>
         )}
         {rewards && rewards.pointsAmount > 0n && (
-          <p className="flex flex-wrap justify-between gap-x-3 text-[14px] font-bold text-ink">
+          <p className="flex flex-wrap justify-between gap-x-3 text-[14px] font-medium text-ink">
             <span>{`Points used (${rewards.used})`}</span>
             <span className="num min-w-0 [overflow-wrap:anywhere]">{`−${text(rewards.pointsAmount)}`}</span>
           </p>
         )}
-        {exchange && exchange.onUdhaar > 0n && <p className="text-[14px] font-semibold text-ink [overflow-wrap:anywhere]">{`${text(exchange.onUdhaar)} goes back on udhaar.`}</p>}
+        {exchange && exchange.onUdhaar > 0n && <p className="text-[14px] font-medium text-ink [overflow-wrap:anywhere]">{`${text(exchange.onUdhaar)} goes back on udhaar.`}</p>}
 
         {(refusal.message !== "" || takenOff !== null || pointsOff !== null || seen.was !== null || changes.length > 0) && (
-          <div role="alert" className="space-y-1 rounded-xl bg-warn-bg px-3 py-2 text-[14px] font-semibold text-warn [overflow-wrap:anywhere]">
+          <div role="alert" className="space-y-1 rounded-xl bg-warn-bg px-3 py-2 text-[14px] font-medium text-warn [overflow-wrap:anywhere]">
             {/* The server asks for a discount to be removed: not once it has been. */}
             {refusal.message !== "" && !(takenOff !== null && refusal.message.includes("give discounts")) && <p>{stillEven ? "Prices have changed. Nothing is to be paid or given: you can save it." : refusal.message}</p>}
             {takenOff !== null && <p>{takenOff}</p>}
@@ -574,23 +600,25 @@ export function PaymentDialog({ cart, settings, units, where, takenOff, pointsOf
                 </button>
               </>
             ) : (
-              <p className="text-[14px] font-semibold text-ink">{`Ask someone who can edit items to add the HSN code of ${refusal.hsn.map((p) => p.name).join(", ")}, or close and make a normal bill.`}</p>
+              <p className="text-[14px] font-medium text-ink">{`Ask someone who can edit items to add the HSN code of ${refusal.hsn.map((p) => p.name).join(", ")}, or close and make a normal bill.`}</p>
             )}
           </div>
         )}
 
         {total > 0n && (
           <fieldset className="min-w-0 space-y-3">
-            <legend className="mb-2 text-[15px] font-bold text-ink">How is it paid?</legend>
+            <legend className="mb-2 text-[15px] font-medium text-ink">How is it paid?</legend>
             {!pay.split ? (
               <>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid auto-cols-fr grid-flow-col gap-1 rounded-full bg-ink/5 p-1">
                   {offered
                     .filter((m) => m !== "credit")
                     .map((m) => {
                       const on = pay.auto === m;
+                      // Yellow is udhaar.
+                      const look = !on ? "text-ink" : m === "udhaar" ? "bg-warn-bg text-warn" : "bg-ink text-panel";
                       return (
-                        <button key={m} type="button" aria-pressed={on} onClick={() => change((p) => chooseMethod(p, m))} className={`${toggle} ${on ? "border-primary bg-primary text-on-primary" : "border-line bg-panel text-ink"}`}>
+                        <button key={m} type="button" aria-pressed={on} onClick={() => change((p) => chooseMethod(p, m))} className={`min-h-12 min-w-0 rounded-full px-1 text-[15.5px] font-medium [overflow-wrap:anywhere] ${look}`}>
                           {METHOD_NAME[m]}
                         </button>
                       );
@@ -630,9 +658,35 @@ export function PaymentDialog({ cart, settings, units, where, takenOff, pointsOf
 
             {cash > 0n && (
               <>
-                {amountField("pay-received", "Cash received", pay.received, (v) => change((p) => ({ ...p, received: v })), received.problem, amountText(cash))}
+                <TextField
+                  id="pay-received"
+                  label="Cash received"
+                  inputMode="decimal"
+                  autoComplete="off"
+                  value={pay.received}
+                  onChange={(v) => change((p) => ({ ...p, received: v }))}
+                  error={received.problem}
+                  placeholder={amountText(cash)}
+                  className="num h-[72px] !rounded-[18px] !px-5 text-[32px] font-semibold aria-invalid:border-danger"
+                />
+                {/* They only fill the field. */}
+                <div role="group" aria-label="Round amounts" className="flex flex-wrap gap-2">
+                  {quickAmounts(cash).map((amount) => (
+                    <button
+                      key={String(amount)}
+                      type="button"
+                      aria-pressed={!received.problem && received.value === amount}
+                      onClick={() => change((p) => ({ ...p, received: amountText(amount) }))}
+                      className="num min-h-[50px] flex-auto rounded-2xl bg-ink/5 px-3 text-[16.5px] font-semibold text-ink aria-pressed:bg-tint aria-pressed:ring-2 aria-pressed:ring-inset aria-pressed:ring-primary-ink"
+                    >
+                      {text(amount)}
+                    </button>
+                  ))}
+                </div>
                 {!received.problem && pay.received.trim() !== "" && received.value >= cash && (
-                  <p role="status" className="num text-2xl font-extrabold text-ink [overflow-wrap:anywhere]">{`Change ${text(received.value - cash)}`}</p>
+                  <p role="status" className="flex flex-wrap items-center justify-between gap-x-3 rounded-[22px] bg-ink px-5 py-3 text-panel">
+                    <span className="text-base font-medium">Give back</span> <span className="num ml-auto min-w-0 text-[34px] font-bold [overflow-wrap:anywhere]">{text(received.value - cash)}</span>
+                  </p>
                 )}
                 {cashShort && (
                   <button type="button" onClick={() => change((p) => ({ ...p, split: true, auto: null, typed: { cash: amountText(received.value) }, received: "" }))} className={`${secondaryButton} w-full`}>
@@ -647,7 +701,7 @@ export function PaymentDialog({ cart, settings, units, where, takenOff, pointsOf
               <div className="space-y-2 rounded-xl border border-line bg-surface p-3 [overflow-wrap:anywhere]">
                 {letGo !== null ? (
                   <>
-                    <p className="text-[14px] font-bold text-ink">{`${text(letGo)} will be let go. It will not be collected.`}</p>
+                    <p className="text-[14px] font-medium text-ink">{`${text(letGo)} will be let go. It will not be collected.`}</p>
                     <TextField id="pay-note" label="Reason (optional)" maxLength={200} autoComplete="off" value={pay.note} onChange={(note) => setPay((p) => ({ ...p, note }))} />
                     <button type="button" onClick={() => change((p) => ({ ...p, letGo: null }))} className={secondaryButton}>
                       Undo
@@ -655,7 +709,7 @@ export function PaymentDialog({ cart, settings, units, where, takenOff, pointsOf
                   </>
                 ) : (
                   <>
-                    <p className="text-[14px] font-bold text-ink">{`${text(missing)} is not paid.`}</p>
+                    <p className="text-[14px] font-medium text-ink">{`${text(missing)} is not paid.`}</p>
                     <div className="flex flex-wrap gap-2">
                       {mayLetGo && (
                         <button type="button" onClick={() => change((p) => ({ ...p, letGo: missing }))} className={secondaryButton}>
@@ -673,7 +727,7 @@ export function PaymentDialog({ cart, settings, units, where, takenOff, pointsOf
               </div>
             )}
             {!pay.split && (
-              <button type="button" onClick={() => change((p) => ({ ...p, split: true }))} className="min-h-11 text-[14px] font-bold text-primary underline">
+              <button type="button" onClick={() => change((p) => ({ ...p, split: true }))} className="min-h-11 text-[14px] font-medium text-primary-ink underline">
                 Split or pay part
               </button>
             )}
@@ -682,7 +736,7 @@ export function PaymentDialog({ cart, settings, units, where, takenOff, pointsOf
 
         {give > 0n && allowed.length > 0 && (
           <fieldset className="min-w-0 space-y-2">
-            <legend className="mb-2 text-[15px] font-bold text-ink">What happens to the money?</legend>
+            <legend className="mb-2 text-[15px] font-medium text-ink">What happens to the money?</legend>
             {allowed.map((g) => (
               <label key={g} className={radioRow}>
                 <input
@@ -702,7 +756,7 @@ export function PaymentDialog({ cart, settings, units, where, takenOff, pointsOf
         )}
         {give > 0n && back === "money" && (
           <fieldset className="min-w-0">
-            <legend className="mb-2 text-[13px] font-bold text-ink-muted">Give it back by</legend>
+            <legend className="mb-2 text-[13px] font-medium text-ink-muted">Give it back by</legend>
             <div className="grid grid-cols-3 gap-2">
               {WAYS.map(([value, label]) => (
                 <label key={value} className={`${radioRow} justify-center !gap-2 !px-2`}>
@@ -723,7 +777,7 @@ export function PaymentDialog({ cart, settings, units, where, takenOff, pointsOf
           </fieldset>
         )}
 
-        {udhaar > 0n && account !== null && <p className="num text-[15px] font-bold text-ink [overflow-wrap:anywhere]">{`Will owe ${text(account.balance + credit + udhaar > 0n ? account.balance + credit + udhaar : 0n)}`}</p>}
+        {udhaar > 0n && account !== null && <p className="num text-[15px] font-medium text-ink [overflow-wrap:anywhere]">{`Will owe ${text(account.balance + credit + udhaar > 0n ? account.balance + credit + udhaar : 0n)}`}</p>}
 
         {overLimit !== null && problem !== overLimit && <p className={box}>{overLimit}</p>}
 
@@ -742,7 +796,7 @@ export function PaymentDialog({ cart, settings, units, where, takenOff, pointsOf
           fixed={accountKind === "live"}
         />
 
-        <div className="sticky -bottom-5 -mx-5 -mb-5 space-y-2 border-t border-line bg-panel px-5 py-3">
+        <div style={keyboard > 0 ? { bottom: keyboard - 20 } : undefined} className="sticky -bottom-5 -mx-5 -mb-5 mt-auto space-y-2 border-t border-line-soft bg-panel px-5 py-3">
           {moved && (
             <p role="alert" className={box}>
               {ELSEWHERE}
@@ -753,7 +807,7 @@ export function PaymentDialog({ cart, settings, units, where, takenOff, pointsOf
               {problem}
             </p>
           )}
-          <button ref={saveRef} type="button" aria-disabled={why() !== null} aria-label={saveLabel} onClick={save} className={`${primaryButton} w-full flex-wrap aria-disabled:opacity-60`}>
+          <button ref={saveRef} type="button" aria-disabled={why() !== null} aria-label={saveLabel} onClick={(event) => !tooSoon(event, openedAt) && save()} className={`${primaryButton} min-h-14 w-full flex-wrap text-[18.5px] aria-disabled:opacity-60`}>
             <span>{saveLabel}</span>
             <span aria-hidden className="num min-w-0 [overflow-wrap:anywhere]">
               {formatMoney(total) === "0.00" ? "" : `· ${text(total)}`}

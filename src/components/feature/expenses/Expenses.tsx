@@ -1,17 +1,19 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Loader2, Plus, SlidersHorizontal } from "lucide-react";
+import { Loader2, Plus, ChevronDown } from "lucide-react";
 import type { z } from "zod";
 import { useTypeToBox } from "@/components/feature/billing/ScanBox.tsx";
-import { inputClass, labelClass, primaryButton, secondaryButton } from "@/components/feature/settings/Field.tsx";
-import { selectClass } from "@/components/feature/stock/TextBox.tsx";
+import { inputClass, labelClass, primaryButton, secondaryButton, selectClass } from "@/components/feature/settings/Field.tsx";
 import { useSession } from "@/components/system/SessionProvider.tsx";
+import { Filters } from "@/components/ui/Filters.tsx";
+import { Page } from "@/components/ui/Page.tsx";
 import { api, messageOf } from "@/lib/api.ts";
 import { useBranch } from "@/lib/branch-store.ts";
 import { useGet } from "@/lib/cashbook.ts";
 import { WAY_TEXT } from "@/lib/expense-form.ts";
 import { dayText, money } from "@/lib/receipt-text.ts";
+import { toneOf } from "@/lib/tone.ts";
 import { toast } from "@/lib/ui-store.ts";
 import { EXPENSE_WAYS, type ExpenseDetail, type ExpenseSearchBody, type ExpenseSearchResponse, type expenseCategoriesResponse, type expensePayeesResponse } from "@/shared/expense-schemas.ts";
 import { hasPermission } from "@/shared/permissions.ts";
@@ -20,9 +22,11 @@ import { ExpenseForm, type Unsent } from "./ExpenseForm.tsx";
 import { ExpenseView, stateText } from "./ExpenseView.tsx";
 import { expensesChanged, useWaiting } from "./waiting.ts";
 
-type Filters = { from: string; to: string; categoryId: string; state: string; way: string; payee: string };
-const NO_FILTERS: Filters = { from: "", to: "", categoryId: "", state: "", way: "", payee: "" };
+type Chosen = { from: string; to: string; categoryId: string; state: string; way: string; payee: string };
+const NO_FILTERS: Chosen = { from: "", to: "", categoryId: "", state: "", way: "", payee: "" };
 const SEARCH_WAIT_MS = 250;
+// Where the list is wide enough, a row is a line of a table.
+const COLUMNS = "@2xl:grid @2xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_110px_130px]";
 
 // The expenses of the active branch. Another branch starts the screen afresh.
 export function Expenses() {
@@ -36,8 +40,7 @@ function BranchExpenses() {
   const waiting = useWaiting();
   const [typed, setTyped] = useState("");
   const [text, setText] = useState({ search: "", payee: "" });
-  const [filters, setFilters] = useState<Filters>(NO_FILTERS);
-  const [open, setOpen] = useState(false);
+  const [filters, setFilters] = useState<Chosen>(NO_FILTERS);
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<{ key: string; found: ExpenseSearchResponse } | null>(null);
   const [failure, setFailure] = useState<{ key: string; message: string } | null>(null);
@@ -111,13 +114,13 @@ function BranchExpenses() {
     else toast(saved.state === "paid" ? `${saved.number} saved.` : `${saved.number} sent for approval.`, "success");
   };
 
-  const set = (patch: Partial<Filters>) => setFilters((f) => ({ ...f, ...patch }));
-  const select = (id: "categoryId" | "state" | "way", label: string, options: [string, string][]) => (
-    <div className="min-w-0">
-      <label htmlFor={`expenses-${id}`} className={labelClass}>
+  const set = (patch: Partial<Chosen>) => setFilters((f) => ({ ...f, ...patch }));
+  const select = (id: "categoryId" | "state" | "way", label: string, options: [string, string][], quick = false) => (
+    <div className={`${quick ? "flex-1 basis-36 sm:w-48 sm:flex-none" : ""}`}>
+      <label htmlFor={`expenses-${id}`} className={quick ? "sr-only" : labelClass}>
         {label}
       </label>
-      <select id={`expenses-${id}`} value={filters[id]} onChange={(e) => set({ [id]: e.target.value })} className={selectClass}>
+      <select id={`expenses-${id}`} value={filters[id]} onChange={(e) => set({ [id]: e.target.value })} className={`${selectClass} ${quick ? "!rounded-full" : ""}`}>
         {options.map(([value, option]) => (
           <option key={value} value={value}>
             {option}
@@ -137,21 +140,28 @@ function BranchExpenses() {
 
   const found = result?.found ?? null;
   return (
+    <Page
+      title="Expenses"
+      actions={
+        <>
+          {hasPermission(me.user, "store.lists") && (
+            <button type="button" aria-haspopup="dialog" onClick={() => setListing(true)} className={secondaryButton}>
+              Categories
+            </button>
+          )}
+          {hasPermission(me.user, "expense.create") && (
+            <button type="button" aria-haspopup="dialog" onClick={() => setAdding(true)} className={primaryButton}>
+              <Plus size={18} aria-hidden />
+              Add expense
+            </button>
+          )}
+        </>
+      }
+      detail={
+        viewing !== null && <ExpenseView key={viewing.id} place="beside" expenseId={viewing.id} notice={viewing.notice} unsent={viewing.unsent} onClose={() => setViewing(null)} onChanged={changed} />
+      }
+    >
     <div className="min-w-0 space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <h1 className="mr-auto text-2xl font-extrabold text-ink">Expenses</h1>
-        {(hasPermission(me.user, "store.lists")) && (
-          <button type="button" aria-haspopup="dialog" onClick={() => setListing(true)} className={secondaryButton}>
-            Categories
-          </button>
-        )}
-        {hasPermission(me.user, "expense.create") && (
-          <button type="button" aria-haspopup="dialog" onClick={() => setAdding(true)} className={primaryButton}>
-            <Plus size={18} aria-hidden />
-            Add expense
-          </button>
-        )}
-      </div>
       {!hasPermission(me.user, "expense.view") && <p className="text-[14px] text-ink-muted">These are the expenses you recorded.</p>}
       {/* Without expense.view the list holds one's own only, so the number would not match it. */}
       {hasPermission(me.user, "expense.view") && waiting > 0 && filters.state !== "waiting" && (
@@ -159,47 +169,49 @@ function BranchExpenses() {
             setTyped("");
             setText({ search: "", payee: "" });
             setFilters({ ...NO_FILTERS, state: "waiting" });
-          }} className={`${secondaryButton} w-full !justify-start bg-warn-bg`}>
+          }} className="min-h-12 w-full rounded-2xl bg-warn-bg px-4 text-left font-medium text-warn">
           {`${waiting} waiting for approval. Show ${waiting === 1 ? "it" : "them"}`}
         </button>
       )}
 
       <section aria-label="All expenses" className="space-y-3">
-        <div className="flex flex-wrap items-end gap-2">
-          <div className="min-w-[160px] flex-1">
-            <label htmlFor="expenses-search" className="sr-only">
-              Search by number, person, bill number or note
-            </label>
-            <input ref={searchRef} id="expenses-search" type="search" value={typed} onChange={(e) => setTyped(e.target.value)} maxLength={120} placeholder="Number, person, bill or note" autoComplete="off" className={`${inputClass} w-full`} />
-          </div>
-          <button type="button" aria-expanded={open} aria-controls="expenses-filters" onClick={() => setOpen((o) => !o)} className={`${secondaryButton} sm:hidden`}>
-            <SlidersHorizontal size={18} aria-hidden />
-            {chosen > 0 ? `Filters (${chosen})` : "Filters"}
-          </button>
-        </div>
-        <div id="expenses-filters" className={`${open ? "grid" : "hidden"} grid-cols-2 gap-2 sm:grid sm:grid-cols-3`}>
-          {day("from", "From")}
-          {day("to", "To")}
-          {select("categoryId", "Category", [["", "All categories"], ...categories.map((c): [string, string] => [c.id, c.name])])}
-          {select("state", "State", [["", "All"], ["waiting", "Waiting"], ["paid", "Paid"], ["refused", "Refused"], ["cancelled", "Cancelled"]])}
-          {select("way", "Paid by", [["", "Any way"], ...EXPENSE_WAYS.map((w): [string, string] => [w, WAY_TEXT[w]])])}
-          <div className="min-w-0">
-            <label htmlFor="expenses-payee" className={labelClass}>
-              Paid to
-            </label>
-            <input id="expenses-payee" list="expenses-payees" value={filters.payee} onChange={(e) => set({ payee: e.target.value })} maxLength={80} autoComplete="off" placeholder="Whole name" className="w-full min-w-0" />
-            <datalist id="expenses-payees">
-              {payees.map((p) => (
-                <option key={p} value={p} />
-              ))}
-            </datalist>
-          </div>
-        </div>
-        {chosen > 0 && (
-          <button type="button" onClick={() => setFilters(NO_FILTERS)} className={secondaryButton}>
-            Clear filters
-          </button>
-        )}
+        <Filters
+          id="expenses"
+          search={
+            <>
+              <label htmlFor="expenses-search" className="sr-only">
+                Search by number, person, bill number or note
+              </label>
+              <input ref={searchRef} id="expenses-search" type="search" value={typed} onChange={(e) => setTyped(e.target.value)} maxLength={120} placeholder="Search expenses" autoComplete="off" className={`${inputClass} w-full !rounded-full`} />
+            </>
+          }
+          quick={
+            <>
+              {select("state", "State", [["", "Any state"], ["waiting", "Waiting"], ["paid", "Paid"], ["refused", "Refused"], ["cancelled", "Cancelled"]], true)}
+              {select("categoryId", "Category", [["", "All categories"], ...categories.map((c): [string, string] => [c.id, c.name])], true)}
+            </>
+          }
+          more={
+            <>
+              {day("from", "From")}
+              {day("to", "To")}
+              {select("way", "Paid by", [["", "Any way"], ...EXPENSE_WAYS.map((w): [string, string] => [w, WAY_TEXT[w]])])}
+              <div className="min-w-0">
+                <label htmlFor="expenses-payee" className={labelClass}>
+                  Paid to
+                </label>
+                <input id="expenses-payee" list="expenses-payees" value={filters.payee} onChange={(e) => set({ payee: e.target.value })} maxLength={80} autoComplete="off" placeholder="Whole name" className="w-full min-w-0" />
+                <datalist id="expenses-payees">
+                  {payees.map((p) => (
+                    <option key={p} value={p} />
+                  ))}
+                </datalist>
+              </div>
+            </>
+          }
+          chosen={chosen}
+          onClear={() => setFilters(NO_FILTERS)}
+        />
 
         {error !== null && (
           <div className="flex flex-wrap items-center gap-3">
@@ -221,45 +233,76 @@ function BranchExpenses() {
               <p className="text-[14px] text-ink-muted">{Object.keys(body).length > 0 ? "No expenses match." : "No expenses yet in this branch."}</p>
             ) : (
               <>
-                <details className="rounded-[20px] border border-line bg-panel px-4 shadow-card">
-                  <summary className="num min-h-11 cursor-pointer py-3 text-[17px] font-extrabold text-ink">{`Total ${money(found.total, currency)}`}</summary>
-                  <ul className="space-y-1 pb-3 text-[14px] text-ink">
+                {/* The total large, and what it is made of, as on the Bills page. */}
+                <section aria-label="Total of these expenses" className="space-y-3 pt-2 pb-3">
+                  <p className="num">
+                    <span className="block text-ink-muted [font-stretch:100%]">Total </span>
+                    <span className="block text-[clamp(40px,12vw,74px)] leading-none font-bold text-ink [overflow-wrap:anywhere]">{money(found.total, currency)}</span>
+                  </p>
+                  <div aria-hidden className="flex h-3.5 gap-1">
                     {found.categories.map((c) => (
-                      <li key={c.id} className="flex flex-wrap justify-between gap-x-3">
-                        <span className="min-w-0 [overflow-wrap:anywhere]">{c.name}</span>
-                        <span className="num ml-auto font-bold">{money(c.total, currency)}</span>
+                      <i key={c.id} className={`min-w-1 rounded-full ${toneOf(c.id, categories)}`} style={{ flexGrow: Number(c.total), flexBasis: 0 }} />
+                    ))}
+                  </div>
+                  <details className="group">
+                    <summary className="flex min-h-11 w-fit cursor-pointer list-none items-center gap-2 text-[15px] font-medium text-ink [&::-webkit-details-marker]:hidden">
+                      <ChevronDown size={18} aria-hidden className="shrink-0 group-open:rotate-180 motion-safe:transition-transform" />
+                      Total by category
+                    </summary>
+                    <ul className="flex flex-wrap gap-x-10 gap-y-2 pt-2">
+                      {found.categories.map((c) => (
+                        <li key={c.id} className="min-w-0">
+                          <span className="flex items-center gap-2 text-[15px] text-ink-muted">
+                            <i aria-hidden className={`h-2.5 w-2.5 shrink-0 rounded-full ${toneOf(c.id, categories)}`} />
+                            <span className="min-w-0 [overflow-wrap:anywhere]">{c.name}</span>
+                          </span>
+                          <span className="num block text-[22px] font-bold text-ink">{money(c.total, currency)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                  <p className="text-sm text-ink-muted">Refused and cancelled expenses are not counted.</p>
+                </section>
+                <div className="@container">
+                  <div aria-hidden className={`hidden gap-x-4 px-3 pb-2 text-sm font-medium text-ink-muted ${COLUMNS}`}>
+                    <span>For</span>
+                    <span>Day and number</span>
+                    <span>State</span>
+                    <span className="text-right">Amount</span>
+                  </div>
+                  <ul className="divide-y divide-line-soft">
+                    {found.items.map((row) => (
+                      <li key={row.id} className="py-0.5">
+                        <button
+                          type="button"
+                          id={`expense-${row.id}`}
+                          aria-haspopup="dialog"
+                          aria-current={viewing?.id === row.id ? "true" : undefined}
+                          onClick={(event) => {
+                            event.currentTarget.focus();
+                            last.current = row.id;
+                            setViewing({ id: row.id, notice: null });
+                          }}
+                          className={`grid min-h-11 w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 rounded-[14px] px-3 py-3 text-left hover:bg-ink/5 aria-[current]:bg-tint ${COLUMNS}`}
+                        >
+                          <span className="min-w-0 [overflow-wrap:anywhere]">
+                            <span className="block font-semibold text-ink">{row.categoryName}</span>
+                            {(row.payee || row.note) && <span className="line-clamp-2 text-[15px] text-ink">{[row.payee, row.note].filter(Boolean).join(" · ")}</span>}
+                          </span>
+                          <span className="num text-right text-lg font-bold whitespace-nowrap text-ink @2xl:col-start-4 @2xl:row-start-1">{money(row.amount, currency)}</span>
+                          <span className="col-span-2 min-w-0 text-sm text-ink-muted [overflow-wrap:anywhere] @2xl:col-span-1 @2xl:col-start-2 @2xl:row-start-1">{`${dayText(row.costDate)} · ${row.number}${row.mine ? "" : ` · ${row.recordedBy}`}`}</span>
+                          <span className="col-span-2 @2xl:col-span-1 @2xl:col-start-3 @2xl:row-start-1">
+                            {row.state !== "paid" ? (
+                              <span className={`mt-1 inline-block rounded-full px-2.5 py-0.5 text-sm font-medium @2xl:mt-0 ${row.state === "waiting" ? "bg-warn-bg text-warn" : "bg-danger-bg text-danger"}`}>{stateText(row)}</span>
+                            ) : (
+                              <span className="hidden text-sm text-ink-muted @2xl:inline">Paid</span>
+                            )}
+                          </span>
+                        </button>
                       </li>
                     ))}
                   </ul>
-                  <p className="pb-3 text-[13px] text-ink-muted">Refused and cancelled expenses are not counted.</p>
-                </details>
-                <ul className="divide-y divide-line-soft rounded-[20px] border border-line bg-panel px-4 py-1 shadow-card">
-                  {found.items.map((row) => (
-                    <li key={row.id}>
-                      <button
-                        type="button"
-                        id={`expense-${row.id}`}
-                        aria-haspopup="dialog"
-                        onClick={(event) => {
-                          event.currentTarget.focus();
-                          last.current = row.id;
-                          setViewing({ id: row.id, notice: null });
-                        }}
-                        className="block min-h-11 w-full py-3 text-left"
-                      >
-                        <span className="flex flex-wrap items-baseline justify-between gap-x-3">
-                          <span className="min-w-0 text-[15px] font-extrabold text-ink [overflow-wrap:anywhere]">{row.categoryName}</span>
-                          <span className="num ml-auto whitespace-nowrap text-[16px] font-extrabold text-ink">{money(row.amount, currency)}</span>
-                        </span>
-                        {(row.payee || row.note) && <span className="line-clamp-2 text-[14px] text-ink [overflow-wrap:anywhere]">{[row.payee, row.note].filter(Boolean).join(" · ")}</span>}
-                        <span className="block text-[13px] text-ink-muted [overflow-wrap:anywhere]">{`${dayText(row.costDate)} · ${row.number}${row.mine ? "" : ` · ${row.recordedBy}`}`}</span>
-                        {row.state !== "paid" && (
-                          <span className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[12px] font-bold ${row.state === "waiting" ? "bg-warn-bg text-warn" : "bg-danger-bg text-danger"}`}>{stateText(row)}</span>
-                        )}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
+                </div>
               </>
             )}
             {current !== null && current.next !== null && (
@@ -280,8 +323,8 @@ function BranchExpenses() {
       </section>
 
       {adding && <ExpenseForm onClose={() => setAdding(false)} onDone={added} />}
-      {viewing !== null && <ExpenseView expenseId={viewing.id} notice={viewing.notice} unsent={viewing.unsent} onClose={() => setViewing(null)} onChanged={changed} />}
       {listing && <Categories canAdd={hasPermission(me.user, "expense.create")} onClose={() => setListing(false)} />}
     </div>
+    </Page>
   );
 }

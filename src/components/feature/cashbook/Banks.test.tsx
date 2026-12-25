@@ -2,6 +2,7 @@
 import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SessionProvider } from "@/components/system/SessionProvider.tsx";
+import { useGet } from "@/lib/cashbook.ts";
 import { button, field, json, makeMe, mount, typeInto } from "@/test/dom.tsx";
 import { Banks } from "./Banks.tsx";
 
@@ -18,6 +19,11 @@ afterEach(() => {
 });
 const press = (name: string) => act(async () => button(document.body, name).click());
 
+// The page asks for the accounts and hands them on.
+function Harness() {
+  const banks = useGet<Parameters<typeof Banks>[0]["banks"]["data"] & object>("/cashbook/banks");
+  return <Banks closed={false} banks={banks} onChanged={() => banks.reload()} />;
+}
 describe("Banks", () => {
   it("checks against the bank, shows the difference with the hint, and records it", async () => {
     let now: object = account;
@@ -31,11 +37,11 @@ describe("Banks", () => {
     }));
     mounted = mount(
       <SessionProvider me={makeMe()}>
-        <Banks closed={false} stamp={0} onChanged={() => {}} />
+        <Harness />
       </SessionProvider>,
     );
     await act(async () => {});
-    expect(document.body.textContent).toContain("In the book ₹10,000");
+    expect(document.body.textContent).toContain("Per the book₹10,000");
     await press("Check against the bank");
     expect(document.body.textContent).toContain("The first check sets the starting balance");
     // A phone's decimal keypad has no minus sign, and an overdraft needs one.
@@ -43,6 +49,8 @@ describe("Banks", () => {
     await act(async () => typeInto(field(document.body, "Balance the bank shows"), "9950"));
     await press("Save check");
     expect(posts[0]).toEqual([`/api/cashbook/banks/${account.id}/checks`, expect.objectContaining({ shown: "9950.00" })]);
+    expect(document.body.textContent).toContain("Last checked₹9,950 · 24 Dec");
+    expect(document.body.textContent).toContain("Difference then− ₹50");
     expect(document.body.textContent).toContain("The bank showed ₹50 less than the book.");
     expect(document.body.textContent).toContain("Card or UPI money still on its way");
     await press("Record the difference");

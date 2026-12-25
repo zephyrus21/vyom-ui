@@ -6,6 +6,10 @@ import { secondaryButton } from "@/components/feature/settings/Field.tsx";
 import { RetryNotice } from "@/components/feature/stock/RetryNotice.tsx";
 import { messageOf } from "@/lib/api.ts";
 
+/** A tab or choice in a row of pills; pressed is dark. */
+export const pill =
+  "flex min-h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-ink/5 px-4 text-[15.5px] font-medium text-ink aria-pressed:bg-ink aria-pressed:text-panel";
+
 const PAGE = 50;
 type Page<Row> = { total: number; items: Row[] };
 
@@ -91,9 +95,11 @@ export function PagedList<Row extends { id: string }, P extends Page<Row>>({
         {busy && page === null ? "Loading…" : error === null ? count : ""}
       </p>
       {page !== null && page.items.length > 0 && (
-        <ul aria-busy={busy} className={`divide-y divide-line-soft rounded-[20px] border border-line bg-panel px-4 py-1 shadow-card ${current ? "" : "opacity-60"}`}>
+        <ul aria-busy={busy} className={`@container divide-y divide-line-soft ${current ? "" : "opacity-60"}`}>
           {page.items.map((item) => (
-            <li key={item.id}>{row(item)}</li>
+            <li key={item.id} className="py-0.5">
+              {row(item)}
+            </li>
           ))}
         </ul>
       )}

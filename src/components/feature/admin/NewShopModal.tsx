@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Loader2 } from "lucide-react";
-import { FieldNotes, TextField, fieldAria, labelClass, primaryButton, secondaryButton } from "@/components/feature/settings/Field.tsx";
+import { FieldNotes, TextField, fieldAria, labelClass, primaryButton, secondaryButton, selectClass } from "@/components/feature/settings/Field.tsx";
 import { type Errors } from "@/components/feature/settings/form.ts";
 import { PasswordField } from "@/components/feature/settings/PasswordField.tsx";
 import { Modal } from "@/components/ui/Modal.tsx";
@@ -27,7 +27,6 @@ type Field = keyof Values;
 
 const EMPTY: Values = { name: "", slug: "", branchName: "", branchCode: "", ownerName: "", ownerUserId: "", password: "", starter: STARTER_KEYS[0] };
 const STARTER_HINT = "Only fills in the first categories and units. The Owner can change them.";
-const selectClass = "w-full min-h-11 min-w-0 rounded-xl border-[1.5px] border-line bg-panel px-3.5 py-3 text-base text-ink outline-none focus:border-primary";
 
 // The schema's nested paths, joined with dots, mapped to the field that shows each message.
 const FIELD_OF_PATH: Record<string, Field> = {
@@ -124,9 +123,9 @@ export function NewShopModal({ onClose, onCreated }: { onClose: () => void; onCr
             {created.name} is set up. Give the Owner the login link and User ID below.
           </p>
           <LoginLink slug={created.slug} />
-          <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-5 gap-y-2 rounded-xl border border-line-soft bg-surface p-3.5">
-            <dt className="font-semibold text-ink-muted">Owner User ID</dt>
-            <dd className="font-bold [overflow-wrap:anywhere]">{created.userId}</dd>
+          <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-5 gap-y-2 rounded-xl bg-surface p-3.5">
+            <dt className="font-medium text-ink-muted">Owner User ID</dt>
+            <dd className="font-semibold [overflow-wrap:anywhere]">{created.userId}</dd>
           </dl>
           <p className="text-ink-muted">
             Pass on the temporary password you set. It isn&apos;t shown again after you close this. The Owner must choose a new password at their first
@@ -207,7 +206,7 @@ export function NewShopModal({ onClose, onCreated }: { onClose: () => void; onCr
         />
 
         {formError && (
-          <p role="alert" className="rounded-xl border border-danger bg-danger-bg px-3.5 py-2.5 text-[14px] font-semibold text-ink">
+          <p role="alert" className="rounded-xl border border-danger bg-danger-bg px-3.5 py-2.5 text-[14px] font-medium text-ink">
             {formError}
           </p>
         )}

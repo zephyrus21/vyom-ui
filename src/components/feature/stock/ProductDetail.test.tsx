@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act } from "react";
+import { act, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { apiError, branchRow, button, errorFor, field, json, makeMe, typeInto } from "@/test/dom.tsx";
 import { staff } from "@/test/products.tsx";
@@ -420,5 +420,47 @@ describe("Product details: focus and dates", () => {
     await settle();
     expect(c.textContent).toContain("No date → 5 May 2027");
     expect(c.textContent).toContain("27 Dec 2026 → no date");
+  });
+});
+
+describe("Product details: reading again", () => {
+  function Again() {
+    const [n, setN] = useState(0);
+    return (
+      <>
+        <button type="button" onClick={() => setN(n + 1)}>
+          again
+        </button>
+        <ProductDetail productId={P.shoe} reloadKey={n} onClose={() => {}} onDone={() => {}} />
+      </>
+    );
+  }
+  const show = (read: () => Response | Promise<Response>) => {
+    vi.stubGlobal("fetch", server({ ...stockRoutes(), [`GET /products/${P.shoe}`]: read, "GET /products/:id": read, [`GET /products/${P.shoe}/batches`]: () => json(200, BATCHES), [`GET /products/${P.shoe}/history`]: () => json(200, { items: [], next: null }) }).fetchMock);
+    const m = renderStock(<Again />, makeMe());
+    unmount = m.unmount;
+    return m.container;
+  };
+
+  it("clears the error once a later read succeeds", async () => {
+    let reads = 0;
+    const c = show(() => (reads++ === 0 ? apiError(500, "INTERNAL", "Something went wrong.") : json(200, shoeDetail())));
+    await settle();
+    expect(c.textContent).toContain("Something went wrong.");
+    act(() => button(c, "again").click());
+    await settle();
+    expect(c.textContent).not.toContain("Something went wrong.");
+  });
+
+  it("never shows an older answer over a newer one", async () => {
+    const first = held();
+    let reads = 0;
+    const c = show(() => (reads++ === 0 ? first.answer : json(200, shoeDetail({ name: "New name" }))));
+    await settle();
+    act(() => button(c, "again").click());
+    await settle();
+    await first.release(json(200, shoeDetail({ name: "Old name" })));
+    await settle();
+    expect(c.querySelector("h2")?.textContent).toBe("New name");
   });
 });

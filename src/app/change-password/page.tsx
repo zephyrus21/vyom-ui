@@ -32,7 +32,7 @@ export default async function ChangePasswordPage() {
       >
         <ChangePasswordForm forced={forced} />
         {!forced && (
-          <Link href="/settings" className="mt-5 flex min-h-11 items-center justify-center text-[14px] font-semibold text-ink-muted underline">
+          <Link href="/settings" className="mt-5 flex min-h-11 items-center justify-center text-[14px] font-medium text-ink-muted underline">
             Back to settings
           </Link>
         )}

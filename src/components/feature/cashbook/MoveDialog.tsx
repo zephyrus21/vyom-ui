@@ -2,9 +2,9 @@
 
 import { useState } from "react";
 import type { z } from "zod";
-import { labelClass, FieldNotes, fieldAria } from "@/components/feature/settings/Field.tsx";
+import { labelClass, FieldNotes, fieldAria, selectClass } from "@/components/feature/settings/Field.tsx";
 import { withoutKeys, type Errors } from "@/components/feature/settings/form.ts";
-import { selectClass, TextBox } from "@/components/feature/stock/TextBox.tsx";
+import { TextBox } from "@/components/feature/stock/TextBox.tsx";
 import { ActionDialog, typedAmount } from "@/components/feature/customers/PaymentForm.tsx";
 import { useSession } from "@/components/system/SessionProvider.tsx";
 import { useBranch } from "@/lib/branch-store.ts";

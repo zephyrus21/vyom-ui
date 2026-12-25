@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { bp, vid } from "@/test/billing.ts";
 import { EMPTY_CART, addItem, type BillSettings } from "./cart.ts";
-import { addMethod, amountsOf, billBodyOf, chooseMethod, removeMethod, startPay, typeAmount } from "./payment.ts";
+import { addMethod, amountsOf, billBodyOf, chooseMethod, quickAmounts, removeMethod, startPay, typeAmount } from "./payment.ts";
 
 const caps = { credit: 0n };
 const settings: BillSettings = { pricesIncludeGst: true, roundBills: true, sellWithoutStock: true, kinds: ["normal"], stateCode: "" };
@@ -38,6 +38,15 @@ describe("amounts", () => {
     const two = addMethod(startPay("cash"), "upi", amountsOf(startPay("cash"), 100n, caps));
     expect(removeMethod(two, "upi").methods).toEqual(["cash"]);
     expect(chooseMethod(two, "card")).toMatchObject({ methods: ["card"], auto: "card", split: false });
+  });
+});
+
+describe("quick amounts", () => {
+  it("are the next hundred, five hundred and two thousand above what is to be paid, each once", () => {
+    expect(quickAmounts(56500n)).toEqual([60000n, 100000n, 200000n]);
+    expect(quickAmounts(169800n)).toEqual([170000n, 200000n]);
+    expect(quickAmounts(200000n)).toEqual([210000n, 250000n, 400000n]);
+    expect(quickAmounts(0n)).toEqual([]);
   });
 });
 

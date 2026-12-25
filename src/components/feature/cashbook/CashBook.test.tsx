@@ -64,6 +64,7 @@ const line = {
   undone: false,
   covers: null,
   canUndo: false,
+  balance: "7900.00",
 };
 const count = { no: 3, at: "2026-12-25T10:05:00.000Z", by: "Asha", expected: "12400.00", counted: "12350.00", difference: "-50.00", note: "", laterNote: null, mine: true, start: "2000.00", moved: "10400.00", after: [line], afterSum: "500.00" };
 
@@ -83,7 +84,14 @@ afterEach(() => {
 type Call = { method: string; path: string; body: Record<string, unknown> | undefined };
 async function render(permissions: PermissionKey[], answers: Record<string, unknown> = {}, isOpen = true) {
   const calls: Call[] = [];
-  const all: Record<string, unknown> = { "GET /cashbook/here": here, "GET /cashbook/drawer": drawer, "GET /cashbook/counts": { counts: [], more: false }, ...answers };
+  const all: Record<string, unknown> = {
+    "GET /cashbook/here": here,
+    "GET /cashbook/drawer": drawer,
+    "GET /cashbook/counts": { counts: [], more: false },
+    "GET /cashbook/banks": { accounts: [] },
+    "POST /cashbook/lines/search": { lines: [], more: false, totalIn: "0.00", totalOut: "0.00", sales: "0.00", expenses: "0.00" },
+    ...answers,
+  };
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
     const call = { method: init?.method ?? "GET", path: url.replace("/api", ""), body: init?.body ? JSON.parse(init.body as string) : undefined };
     calls.push(call);
@@ -109,19 +117,125 @@ const choose = (label: string, value: string) =>
   });
 const text = () => document.body.textContent!;
 const has = (name: string) => [...document.querySelectorAll("button")].some((b) => b.textContent?.trim() === name);
+const part = (name: string) => document.querySelector(`section[aria-label="${name}"]`)?.textContent ?? null;
+const tiles = () => [...document.querySelectorAll("[data-tile]")].map((t) => [...t.children].map((c) => c.textContent).join(": "));
 
-describe("the drawer", () => {
-  it("shows the card, rows of one meaning together and sums of zero left out", async () => {
-    await render(["cashbook.view"]);
-    const rows = [...document.querySelectorAll("dl > div")].map((r) => r.textContent);
-    expect(rows).toEqual(["Start₹2,000", "Bills in cash+ ₹11,300", "Given back− ₹400", "Moved out− ₹5,000", "Should be there now₹7,900"]);
-    expect(text()).toContain("since Thu 9:00 pm");
+const bank = { id: here.upiAccountId, name: "HDFC current", archived: false, balance: "80000.00", lastCheck: null };
+const figures = (sales: string, expenses: string) => ({ lines: [line], more: false, totalIn: "500.00", totalOut: "0.00", sales, expenses });
+
+describe("the page", () => {
+  it("shows the tiles, today's drawer and bank, and the lines together, with no tabs", async () => {
+    await render(["cashbook.view", "cashbook.entry", "cashbook.close", "cashbook.bank", "expense.view"], {
+      "GET /cashbook/banks": { accounts: [bank] },
+      "GET /cashbook/counts": { counts: [{ ...count, at: drawer.since }], more: false },
+      "POST /cashbook/lines/search": figures("11000.00", "50.00"),
+    });
+    for (const name of ["Drawer", "Bank", "All lines", "Counts"]) expect(has(name), name).toBe(false);
+    expect(tiles()).toEqual(["Cash in hand: ₹7,900", "Bank balance: ₹80,000", "Money from sales · All time: ₹11,000", "Expenses · All time: ₹50"]);
+    expect(text()).toContain("Today · 25 Dec");
+    expect(part("Cash")).toContain("Expected in drawer₹7,900");
+    expect(part("Cash")).toContain("Last counted₹12,350 · Thu 9:00 pm");
+    expect(part("Cash")).toContain("Difference then− ₹50");
+    expect(part("HDFC current")).toContain("Per the book₹80,000");
+    expect(part("HDFC current")).toContain("Last checkedNot checked yet");
+    expect(text()).toContain("Bill MN/1");
+    expect(text()).toContain("Balance ₹7,900");
+    expect(document.querySelector<HTMLAnchorElement>('a[href="/expenses"]')!.textContent).toBe("Expenses");
+    for (const name of ["Count drawer", "All counts", "Money in / out", "Move money"]) expect(has(name), name).toBe(true);
   });
 
+  it("sums the accounts in one tile, with a block for each", async () => {
+    await render(["cashbook.bank"], { "GET /cashbook/banks": { accounts: [bank, { ...bank, id: "77777777-7777-4777-8777-777777777777", name: "SBI", balance: "-500.50" }] } });
+    expect(tiles()).toEqual(["Bank balance: ₹79,499.50"]);
+    expect(part("HDFC current")).toContain("₹80,000");
+    expect(part("SBI")).toContain("− ₹500.50");
+    // Only the bank: no drawer, and the table has no drawer to choose.
+    expect(part("Cash")).toBeNull();
+    expect(text()).not.toContain("Count drawer");
+    expect([...document.querySelectorAll("#lines-place option")].map((o) => o.textContent)).toEqual(["All bank accounts", "HDFC current"]);
+    expect(vi.mocked(fetch).mock.calls.map(([url]) => url)).not.toContain("/api/cashbook/drawer");
+    expect(document.querySelector('a[href="/expenses"]')).toBeNull();
+  });
+
+  it("labels sales and expenses with the dates, which alone change them", async () => {
+    await render(["cashbook.view"], {
+      "POST /cashbook/lines/search": ({ body }: Call) => json(200, body!.from === "2026-12-25" ? figures("200.00", "20.00") : figures("11000.00", "50.00")),
+    });
+    await choose("In or out", "out");
+    expect(tiles()).toContain("Money from sales · All time: ₹11,000");
+    await press("Filters (1)");
+    await type("From", "2026-12-25");
+    await type("To", "2026-12-25");
+    expect(tiles()).toEqual(["Cash in hand: ₹7,900", "Money from sales · Today: ₹200", "Expenses · Today: ₹20"]);
+  });
+
+  it("is a table with eight headings on a wide screen, each line with its balance", async () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+    await render(["cashbook.view", "cashbook.entry"], {
+      "POST /cashbook/lines/search": { ...figures("0.00", "0.00"), lines: [{ ...line, canUndo: true }, { ...line, id: "44444444-4444-4444-8444-444444444444", branchId: "annex", branchName: "Annex", balance: null, onDate: "2026-12-20" }] },
+    });
+    expect([...document.querySelectorAll("th")].map((h) => h.textContent)).toEqual(["Date", "Type", "Details", "Where", "By", "Amount", "Balance", "Undo"]);
+    const rows = [...document.querySelectorAll("tbody tr")].map((r) => [...r.querySelectorAll("td")].map((c) => c.textContent));
+    expect(rows[0]).toEqual(["25 Dec 20262:30 pm", "Bill", "Bill MN/1", "Drawer", "Asha", "+ ₹500", "₹7,900", "Undo"]);
+    expect(rows[1]![0]).toBe("20 Dec 2026recorded 25 Dec 2026, 2:30 pm");
+    expect(rows[1]![3]).toBe("Drawer · Annex");
+    expect(rows[1]![6]).toBe("—");
+  });
+
+  it("reads everything again when the window gets the focus back", async () => {
+    const calls = await render(["cashbook.view", "cashbook.bank"]);
+    calls.length = 0;
+    await act(async () => {
+      window.dispatchEvent(new Event("focus"));
+    });
+    expect(calls.map((c) => c.path).sort()).toEqual(["/cashbook/banks", "/cashbook/counts", "/cashbook/drawer", "/cashbook/here", "/cashbook/lines/search"]);
+  });
+
+  it("keeps the older counts and the older-lines button while it reads again", async () => {
+    const { start: _s, moved: _m, after: _a, afterSum: _f, ...row } = count;
+    let held: ((r: Response) => void) | null = null;
+    let hold = false;
+    const page = () => json(200, { lines: [line], more: true, totalIn: "500.00", totalOut: "0.00", sales: "500.00", expenses: "0.00" });
+    await render(["cashbook.view"], {
+      "GET /cashbook/counts": () => json(200, { counts: [row], more: true }),
+      "GET /cashbook/counts?before=3": { counts: [{ ...row, no: 2, by: "Older" }], more: false },
+      "POST /cashbook/lines/search": () => (hold ? new Promise<Response>((done) => (held = done)) : page()),
+    });
+    const olderLines = button(document.body, "Show older lines");
+    await press("All counts");
+    await press("Show older counts");
+    expect(text()).toContain("Older");
+    hold = true;
+    await act(async () => void window.dispatchEvent(new Event("focus")));
+    expect(olderLines.isConnected).toBe(true);
+    expect(olderLines.getAttribute("aria-disabled")).toBe("true");
+    await act(async () => held!(page()));
+    expect(olderLines.isConnected).toBe(true);
+    expect(olderLines.getAttribute("aria-disabled")).toBe("false");
+    expect(text()).toContain("Older");
+  });
+
+  it("goes from All counts to a count and back, the focus on that count and then on All counts", async () => {
+    await render(["cashbook.view"], { "GET /cashbook/counts": { counts: [count], more: false }, "GET /cashbook/counts/3": { ...count, later: [], lines: [], moreLines: false } });
+    await press("All counts");
+    await act(async () => document.querySelector<HTMLButtonElement>('[role="dialog"] li button')!.click());
+    expect(dialogs()).toBe(1);
+    expect(text()).toContain("Should be there₹12,400");
+    await press("Close");
+    expect(dialogs()).toBe(1);
+    expect(document.activeElement!.textContent).toContain("Counted ₹12,350");
+    await press("Close");
+    expect(dialogs()).toBe(0);
+    expect(document.activeElement!.textContent).toBe("All counts");
+  });
+});
+
+describe("the drawer", () => {
   it("shows no amounts before the first count", async () => {
     await render(["cashbook.view", "cashbook.close"], { "GET /cashbook/drawer": { counted: false }, "GET /cashbook/here": { ...here, lastCountAt: null } });
-    expect(text()).toContain("Count the drawer to start.");
-    expect(text()).not.toContain("₹");
+    expect(part("Cash")).toContain("Count the drawer to start.");
+    expect(part("Cash")).not.toContain("₹");
+    expect(tiles()[0]).toBe("Cash in hand: Not counted yet");
   });
 
   it("says when it was not counted for more than a day", async () => {
@@ -136,10 +250,8 @@ describe("a closed branch", () => {
     await render(["cashbook.view", "cashbook.entry", "cashbook.close", "cashbook.bank"], { "POST /cashbook/lines/search": { lines: [entry], more: false, totalIn: "500.00", totalOut: "0.00" }, "GET /cashbook/banks": { accounts: [{ id: here.upiAccountId, name: "Bank", archived: false, balance: "0.00", lastCheck: null }] } }, false);
     expect(text()).toContain("This branch is closed. Only the Owner can record anything here.");
     for (const name of ["Count drawer", "Money in / out", "Move money"]) expect(has(name), name).toBe(false);
-    await press("Bank");
-    expect(text()).toContain("In the book");
+    expect(text()).toContain("Per the book");
     expect(has("Check against the bank")).toBe(false);
-    await press("All lines");
     expect(text()).toContain("Owner put in");
     expect(has("Undo")).toBe(false);
   });
@@ -148,9 +260,14 @@ describe("a closed branch", () => {
 describe("someone who only counts", () => {
   it("has the form and their results, and never asks for what should be there", async () => {
     const calls = await render(["cashbook.close"], { "POST /cashbook/counts": count });
-    expect(has("All lines")).toBe(false);
-    expect(has("Bank")).toBe(false);
     expect(has("Money in / out")).toBe(false);
+    expect(has("All counts")).toBe(true);
+    expect(tiles()).toEqual([]);
+    expect(document.querySelector("#lines-place")).toBeNull();
+    // When it was counted, and no amount of that count.
+    expect(part("Cash")).toContain("Last countedThu 9:00 pm");
+    expect(text()).not.toContain("₹");
+    expect(calls.map((c) => c.path)).toEqual(["/cashbook/here"]);
     await press("Count drawer");
     expect(text()).not.toContain("₹");
     await type("Cash in the drawer", "12350");
@@ -165,6 +282,7 @@ describe("someone who only counts", () => {
     expect(text()).toContain("Should be there₹12,400");
     expect(text()).toContain("Recorded while you were counting, together + ₹500. This may be why there is a difference.");
     expect(calls.map((c) => c.path)).not.toContain("/cashbook/drawer");
+    expect(calls.map((c) => c.path)).not.toContain("/cashbook/lines/search");
   });
 
   it("sends the same key again after a lost answer", async () => {
@@ -194,17 +312,16 @@ describe("money in and out", () => {
     await type("Date", "2026-12-23");
     expect((field(document.body, "Before it (Thu 9:00 pm)") as HTMLInputElement).checked).toBe(true);
     await press("Save");
-    expect(calls.find((c) => c.method === "POST")!.body).toMatchObject({ kind: "owner_out", amount: "9000.00", accountId: null, date: "2026-12-23", cash: "before" });
+    expect(calls.find((c) => c.path === "/cashbook/money")!.body).toMatchObject({ kind: "owner_out", amount: "9000.00", accountId: null, date: "2026-12-23", cash: "before" });
     expect(text()).toContain("More goes out than the book shows");
   });
 });
 
 describe("lines", () => {
-  const search = { lines: [line, { ...line, id: "44444444-4444-4444-8444-444444444444", kind: "owner_in", ref: null, billId: null, canUndo: true }], more: false, totalIn: "1000.00", totalOut: "0.00" };
+  const search = { sales: "0.00", expenses: "0.00", lines: [line, { ...line, id: "44444444-4444-4444-8444-444444444444", kind: "owner_in", ref: null, billId: null, canUndo: true }], more: false, totalIn: "1000.00", totalOut: "0.00" };
 
   it("opens the source only for a person who may", async () => {
     await render(["cashbook.view"], { "POST /cashbook/lines/search": search });
-    await press("All lines");
     expect(text()).toContain("In ₹1,000");
     expect(text()).toContain("Bill MN/1");
     expect(has("Bill MN/1")).toBe(false);
@@ -218,7 +335,6 @@ describe("lines", () => {
       [`POST /cashbook/lines/44444444-4444-4444-8444-444444444444/undo`]: () =>
         n++ === 0 ? json(409, { error: { code: "CASH_QUESTION", message: "Say.", details: { lastCountAt: here.lastCountAt } } }) : json(201, { lines: [], belowZero: false }),
     });
-    await press("All lines");
     expect(has("Bill MN/1")).toBe(true);
     await press("Undo");
     const dialog = () => document.querySelector('[role="dialog"]')!;
@@ -243,7 +359,6 @@ describe("opening what a line belongs to", () => {
     await render(["cashbook.view", "bill.history"], {
       "POST /cashbook/lines/search": (call: Call) => json(200, call.body!.before ? page([older], false) : page([line], asked++ === 0)),
     });
-    await press("All lines");
     await press("Show older lines");
     await press("Bill MN/0");
     // What a cancel inside the view does: the list is read again from the newest.
@@ -258,9 +373,9 @@ describe("opening what a line belongs to", () => {
       "GET /cashbook/counts": { counts: [count], more: false },
       "GET /cashbook/counts/3": { ...count, later: [], lines: [line], moreLines: true },
     });
-    await press("Counts");
-    await act(async () => document.querySelector<HTMLButtonElement>("li button")!.click());
-    expect(text()).toContain("Only the newest 500 lines are shown. See All lines for the rest.");
+    await press("All counts");
+    await act(async () => document.querySelector<HTMLButtonElement>('[role="dialog"] li button')!.click());
+    expect(text()).toContain("Only the newest 500 lines are shown. See the cash book for the rest.");
     await press("Bill MN/1");
     expect(dialogs()).toBe(1);
     expect(text()).toContain(`view of ${line.billId}`);
@@ -318,7 +433,6 @@ describe("a count made while a form was open", () => {
     await render(["cashbook.view", "bill.history"], {
       "POST /cashbook/lines/search": ({ body }: Call) => json(200, { totalIn: "0.00", totalOut: "0.00", ...pages[(body!.before as string | undefined) ?? (first++ === 0 ? "" : "again")] }),
     });
-    await press("All lines");
     await press("Show older lines");
     expect(text()).toContain("line 1");
     await press("Bill MN/1");
@@ -334,7 +448,6 @@ describe("a count made while a form was open", () => {
       "POST /cashbook/lines/search": { lines: [moved], more: false, totalIn: "0.00", totalOut: "-150.00" },
       [`POST /cashbook/lines/${moved.id}/undo`]: () => json(201, written),
     });
-    await press("All lines");
     await press("Undo");
     await type("Reason", "typed twice");
     await act(async () => button(document.querySelector('[role="dialog"]')!, "Undo").click());

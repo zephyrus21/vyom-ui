@@ -103,7 +103,9 @@ export function addItem(c: Cart, row: BillingProduct, variantId: string, o: { qt
   if (same) {
     // A number of pieces asked for is added to what is there; a plain scan or tap adds one.
     const had = o.qty === undefined ? null : read(parseQty, same.qty);
-    return setLine({ ...c, lines }, same.key, { qty: had === null || had <= 0n ? stepQty(same.qty, 1) : formatQty(had + parseQty(qty)) });
+    // To a quantity that is empty or no number, the pieces asked for are what there is.
+    const next = o.qty === undefined ? stepQty(same.qty, 1) : had === null || had <= 0n ? qty : formatQty(had + parseQty(qty));
+    return setLine({ ...c, lines }, same.key, { qty: next });
   }
   if (lines.length >= MAX_BILL_LINES) return c;
   const line: CartLine = { key: crypto.randomUUID(), row: only(row, variantId), variantId, inPieces, qty, discount: null, typedPrice: null };

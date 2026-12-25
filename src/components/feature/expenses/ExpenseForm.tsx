@@ -4,10 +4,10 @@ import { useEffect, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { HereLoading } from "@/components/feature/cashbook/MoneyDialog.tsx";
 import { ActionDialog, alertBox } from "@/components/feature/customers/PaymentForm.tsx";
-import { labelClass, secondaryButton, FieldNotes, fieldAria } from "@/components/feature/settings/Field.tsx";
+import { labelClass, secondaryButton, FieldNotes, fieldAria, selectClass } from "@/components/feature/settings/Field.tsx";
 import { onRefused, withoutKeys } from "@/components/feature/settings/form.ts";
 import { RetryNotice } from "@/components/feature/stock/RetryNotice.tsx";
-import { selectClass, TextBox } from "@/components/feature/stock/TextBox.tsx";
+import { TextBox } from "@/components/feature/stock/TextBox.tsx";
 import { useSession } from "@/components/system/SessionProvider.tsx";
 import { Modal } from "@/components/ui/Modal.tsx";
 import { ApiError, api, messageOf } from "@/lib/api.ts";
@@ -190,7 +190,7 @@ export function ExpenseForm({
   if (sending) {
     return (
       <Modal title="Expense saved" onClose={() => {}} busy>
-        <p role="status" className="flex items-center gap-2 text-[15px] font-bold text-ink">
+        <p role="status" className="flex items-center gap-2 text-[15px] font-medium text-ink">
           <Loader2 size={16} className="animate-spin" aria-hidden /> Saving the photos…
         </p>
       </Modal>
@@ -281,7 +281,7 @@ export function ExpenseForm({
       </div>
 
       {!edit && !canPay && (
-        <label className="flex min-h-11 cursor-pointer items-center gap-3 text-[15px] font-bold text-ink">
+        <label className="flex min-h-11 cursor-pointer items-center gap-3 text-[15px] font-medium text-ink">
           <input type="checkbox" className={radio} checked={values.taken} onChange={(e) => set({ taken: e.target.checked })} />
           Already paid from the drawer
         </label>
@@ -319,7 +319,7 @@ export function ExpenseForm({
                 <div key={photo.url} className="space-y-1">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={photo.url} alt={`Photo ${i + 1}`} width={80} height={80} className="h-20 w-20 rounded-xl object-cover" />
-                  <button type="button" className="min-h-11 text-[13px] font-bold text-ink underline" onClick={() => setPhotos((all) => all.filter((p) => p !== photo))}>
+                  <button type="button" className="min-h-11 text-[13px] font-medium text-ink underline" onClick={() => setPhotos((all) => all.filter((p) => p !== photo))}>
                     Remove
                   </button>
                 </div>

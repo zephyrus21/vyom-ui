@@ -11,10 +11,13 @@ import { B1, B2, held, key, makeMe, pick, renderStock, scan, server, settle, swi
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }), usePathname: () => "/bills" }));
 vi.mock("@/components/feature/returns/ReturnView.tsx", () => ({
-  ReturnView: ({ returnId, onClose }: { returnId: string; onClose: () => void }) => (
-    <div role="dialog">
+  ReturnView: ({ returnId, onClose, onOpenBill, place }: { returnId: string; onClose: () => void; onOpenBill?: (id: string) => void; place?: string }) => (
+    <div role={place === "beside" && window.matchMedia?.("(min-width: 1024px)").matches ? "region" : "dialog"}>
       <p>{`slip ${returnId}`}</p>
       <button onClick={onClose}>Close slip</button>
+      {[2, 9].map((n) => (
+        <button key={n} onClick={() => onOpenBill?.(`00000000-0000-4000-8000-00000000000${n}`)}>{`Open bill ${n}`}</button>
+      ))}
     </div>
   ),
 }));
@@ -22,9 +25,17 @@ vi.mock("@/components/feature/returns/ReturnView.tsx", () => ({
 let view: ReturnType<typeof renderStock> | null = null;
 let sent: ReturnType<typeof server>["sent"] = [];
 
+// Seven days to the asked date, as the server answers them.
+const DAYS = ["18200.00", "900.00", "-700.00", "0.00", "100.00", "100.00", "9100.00"];
+const week: Reply = (_init, url) => {
+  const end = Date.parse(url.searchParams.get("date")!);
+  return Response.json({ days: DAYS.map((taken, i) => ({ date: new Date(end - (6 - i) * 86_400_000).toISOString().slice(0, 10), taken })) });
+};
+
 async function show(routes: Record<string, Reply> = {}, me = makeMe()) {
   const api = server({
-    "GET /bills/summary": Response.json(summary()),
+    "GET /bills/summary": Response.json(summary({ taken: "9100.00" })),
+    "GET /bills/week": week,
     "POST /bills/search": Response.json(found([row(1)])),
     "GET /bills/:id": Response.json(makeBill({ id: billId(1), branchId: B1 })),
     ...routes,
@@ -110,7 +121,7 @@ describe("day totals", () => {
       "GET /bills/summary": ((_init, url) =>
         url.searchParams.get("date") === "2026-12-24" ? slow.answer : Response.json(summary({ date: "2026-12-20", bills: 7 }))) as Reply,
     });
-    act(() => typeInto(field(page(), "Day") as HTMLInputElement, "2026-12-20"));
+    act(() => typeInto(field(page(), "Other day") as HTMLInputElement, "2026-12-20"));
     await settle();
     expect(text()).toContain("7 bills made");
     await slow.release(Response.json(summary({ bills: 99 })));
@@ -137,6 +148,15 @@ describe("list", () => {
     for (const part of ["MN/N2627/0001", "24 Dec 2026", "3:00", "Meena", "₹9,99,999", "Udhaar ₹40", "Cancelled", "Asha"]) expect(first).toContain(part);
     expect(rowButton(2).textContent).not.toContain("Cancelled");
     expect(rowButton(2).textContent).toContain("No customer named");
+  });
+
+  it("says how each bill was paid, udhaar with its amount only", async () => {
+    await show({ "POST /bills/search": Response.json(found([row(1, { paidBy: ["cash", "upi", "udhaar", "credit"], udhaar: "40.00" }), row(2, { paidBy: [] })])) });
+    expect(text()).toContain("Paid by");
+    expect(rowButton(1).textContent).toContain("Cash, UPI, Credit used");
+    expect(rowButton(1).textContent).toContain("Udhaar ₹40");
+    expect(rowButton(1).textContent).not.toContain("Udhaar,");
+    expect(rowButton(2).textContent).not.toContain("Cash");
   });
 
   it("sends each filter, and keeps the button's count", async () => {
@@ -282,6 +302,7 @@ describe("rights", () => {
     await show({}, makeMe({ role: "Staff", permissions: ["bill.create"] }));
     expect(text()).toContain("don't have permission");
     expect(sent).toEqual([]);
+    expect(page().querySelector('[aria-label="Last seven days"]')).toBeNull();
   });
 });
 
@@ -380,5 +401,190 @@ describe("a receipt", () => {
     await settle();
     expect(asked()).toHaveLength(0);
     expect(searches().at(-1)!.body).toEqual({ search: "meena" });
+  });
+});
+
+const bars = () => [...page().querySelectorAll<HTMLButtonElement>('[aria-label="Last seven days"] button')];
+const height = (b: HTMLButtonElement) => b.querySelector<HTMLElement>("[data-bar]")!.style.height;
+
+describe("the last seven days", () => {
+  it("are seven bars named by day and amount, a day below zero without height", async () => {
+    await show();
+    expect(sent.some((s) => s.path === "/bills/week?date=2026-12-24")).toBe(true);
+    expect(bars().map((b) => b.getAttribute("aria-label"))).toEqual([
+      "Friday 18 December, ₹18,200 taken",
+      "Saturday 19 December, ₹900 taken",
+      "Sunday 20 December, −₹700 taken",
+      "Monday 21 December, ₹0 taken",
+      "Tuesday 22 December, ₹100 taken",
+      "Wednesday 23 December, ₹100 taken",
+      "Thursday 24 December, ₹9,100 taken",
+    ]);
+    expect(height(bars()[0]!)).toBe("100%");
+    expect(height(bars()[6]!)).toBe("50%");
+    expect(height(bars()[2]!)).toBe("0%");
+    expect(bars()[6]!.getAttribute("aria-pressed")).toBe("true");
+    expect(text()).toContain("Taken today, after money given back₹9,100");
+  });
+
+  it("choose the day of the totals and the list, and Clear filters goes back to today", async () => {
+    await show({ "GET /bills/summary": ((_init, url) => Response.json(summary({ date: url.searchParams.get("date")!, taken: url.searchParams.get("date") === "2026-12-24" ? "9100.00" : "333.00" }))) as Reply });
+    await click(bars()[0]!);
+    expect(sent.some((s) => s.path === "/bills/summary?date=2026-12-18")).toBe(true);
+    expect(searches().at(-1)!.body).toEqual({ from: "2026-12-18", to: "2026-12-18" });
+    expect(text()).toContain("Taken on 18 Dec 2026, after money given back₹333");
+    expect(bars()[0]!.getAttribute("aria-pressed")).toBe("true");
+    await click(button(page(), "Clear filters"));
+    expect(searches().at(-1)!.body).toEqual({});
+    expect(text()).toContain("Taken today, after money given back₹9,100");
+  });
+
+  it("take any other day from the field, its figure from that day's totals, and emptying it goes back", async () => {
+    await show({ "GET /bills/summary": ((_init, url) => Response.json(summary({ date: url.searchParams.get("date")!, taken: "555.00" }))) as Reply });
+    const other = () => field(page(), "Other day") as HTMLInputElement;
+    act(() => typeInto(other(), "2026-11-05"));
+    await settle();
+    expect(text()).toContain("Taken on 5 Nov 2026, after money given back₹555");
+    expect(sent.filter((s) => s.path.startsWith("/bills/week"))).toHaveLength(1);
+    expect(searches().at(-1)!.body).toEqual({ from: "2026-11-05", to: "2026-11-05" });
+    act(() => typeInto(other(), ""));
+    await settle();
+    expect(searches().at(-1)!.body).toEqual({});
+  });
+
+  it("leave the page usable when they cannot be read, and can be tried again", async () => {
+    let ok = false;
+    await show({ "GET /bills/week": ((init, url) => (ok ? (week as (i: RequestInit, u: URL) => Response)(init, url) : Response.json({}, { status: 500 }))) as Reply });
+    expect(bars()).toHaveLength(0);
+    expect(rowButton(1)).toBeTruthy();
+    expect(text()).toContain("How this adds up");
+    expect(text()).toContain("after money given back₹9,100");
+    expect(text()).toContain("The last seven days could not be loaded.");
+    ok = true;
+    await click(button(page(), "Try again"));
+    expect(bars()).toHaveLength(7);
+  });
+});
+
+describe("a wide screen", () => {
+  it("opens a bill beside the list, marks its row, replaces it, and a cancel updates the row", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(min-width: 1024px)", addEventListener: () => {}, removeEventListener: () => {} }));
+    const cancelled = { at: "2026-12-24T10:00:00.000Z", byName: "Ravi", reason: "x", returnedMethod: "cash" as const, returnedAmount: "100.00", noCash: false };
+    const bill = (n: number) => makeBill({ id: billId(n), number: row(n).number, branchId: B1 });
+    await show({
+      "POST /bills/search": Response.json(found([row(1), row(2)])),
+      "GET /bills/:id": ((_init, url) => Response.json(bill(url.pathname.endsWith(billId(1)) ? 1 : 2))) as Reply,
+      [`GET /bills/${billId(2)}/cancel`]: Response.json(preview({ account: null, balance: null, balanceIfGiven: null, balanceIfKept: null })),
+      [`POST /bills/${billId(2)}/cancel`]: Response.json({ ...makeBill({ id: billId(2), number: row(2).number, branchId: B1, cancelled }), notReturned: [] }),
+    });
+    const region = () => page().querySelector('[role="region"]')!;
+    await click(rowButton(1));
+    expect(region().textContent).toContain("Bill MN/N2627/0001");
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(rowButton(1).getAttribute("aria-current")).toBe("true");
+    await click(rowButton(2));
+    expect(page().querySelectorAll('[role="region"]')).toHaveLength(1);
+    expect(region().textContent).toContain("Bill MN/N2627/0002");
+    expect(rowButton(1).getAttribute("aria-current")).toBeNull();
+    await click(button(document.body, "Cancel bill"));
+    // Its own dialog over the page, not inside the panel, and the panel stays.
+    const asking = document.querySelector('[role="dialog"]')!;
+    expect(region().contains(asking)).toBe(false);
+    act(() => typeInto(field(document.body, "Reason for cancelling") as HTMLTextAreaElement, "x"));
+    act(() => document.querySelector<HTMLInputElement>("#way-cash")!.click());
+    await click(asking.querySelector<HTMLElement>('button[type="submit"]')!);
+    expect(document.activeElement).toBe(document.querySelector('[data-testid="cancel-done"]'));
+    expect(rowButton(2).textContent).toContain("Cancelled");
+  });
+
+  it("marks the bill the panel shows, also after Open bill from a slip, and a row always opens its bill", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(min-width: 1024px)", addEventListener: () => {}, removeEventListener: () => {} }));
+    const made = { id: billId(50), number: "MN/NC2627/0001", date: "2026-12-24", value: "100.00" };
+    await show({
+      "POST /bills/search": Response.json(found([row(1), row(2)])),
+      "GET /bills/:id": ((_init, url) => {
+        const n = Number(url.pathname.slice(-1));
+        return Response.json(makeBill({ id: billId(n), number: row(n).number, branchId: B1, returns: [made] }));
+      }) as Reply,
+    });
+    const shows = () => page().querySelector('[role="region"] h2')!.textContent;
+    const marked = () => [1, 2].filter((n) => rowButton(n).getAttribute("aria-current") === "true");
+    const slip = () => click(button(page().querySelector('[role="region"]') as HTMLElement, "MN/NC2627/0001"));
+    await click(rowButton(1));
+    await slip();
+    await click(button(document.body, "Open bill 2"));
+    expect(shows()).toBe("Bill MN/N2627/0002");
+    expect(marked()).toEqual([2]);
+    await click(rowButton(1));
+    expect(shows()).toBe("Bill MN/N2627/0001");
+    await slip();
+    await click(rowButton(1));
+    expect(shows()).toBe("Bill MN/N2627/0001");
+    expect(marked()).toEqual([1]);
+    await slip();
+    await click(button(document.body, "Open bill 9"));
+    expect(shows()).toBe("Bill MN/N2627/0009");
+    expect(marked()).toEqual([]);
+  });
+});
+
+describe("when something fails or changes", () => {
+  const wide = () => vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(min-width: 1024px)", addEventListener: () => {}, removeEventListener: () => {} }));
+
+  it("gives the focus back to the button that opened a slip in the panel", async () => {
+    wide();
+    const made = { id: billId(50), number: "MN/NC2627/0001", date: "2026-12-24", value: "100.00" };
+    await show({ "GET /bills/:id": Response.json(makeBill({ id: billId(1), branchId: B1, returns: [made] })) });
+    const opener = () => button(page().querySelector('[role="region"]') as HTMLElement, made.number);
+    await click(rowButton(1));
+    await click(opener());
+    await click(button(document.body, "Close slip"));
+    expect(document.activeElement).toBe(opener());
+  });
+
+  it("shows the bill again when its receipt is scanned while its return's slip is shown", async () => {
+    wide();
+    const made = { id: billId(50), number: "MN/NC2627/0001", date: "2026-12-24", value: "100.00" };
+    await show({
+      "GET /bills/:id": Response.json(makeBill({ id: billId(1), branchId: B1, returns: [made] })),
+      "GET /bills/by-number": Response.json({ id: billId(1) }),
+    });
+    await click(rowButton(1));
+    await click(button(page().querySelector('[role="region"]') as HTMLElement, made.number));
+    expect(text()).toContain(`slip ${made.id}`);
+    scan("MN/N26270001");
+    await settle();
+    expect(text()).not.toContain(`slip ${made.id}`);
+    expect(page().querySelector('[role="region"] h2')!.textContent).toBe("Bill MN/N2627/0001");
+  });
+
+  it("takes no day after today from Other day", async () => {
+    await show();
+    const other = field(page(), "Other day") as HTMLInputElement;
+    act(() => typeInto(other, "2026-12-31"));
+    await settle();
+    expect(searches()).toHaveLength(1);
+    expect(other.value).toBe("");
+  });
+
+  it("reads the returns again after a return saved from the panel", async () => {
+    const given = { id: billId(50), number: "MN/NC2627/0001", kind: "normal", date: "2026-12-24", at: "2026-12-24T09:30:00.000Z", billId: billId(2), billNumber: "MN/N2627/0002", customerName: "Meena", customerPhone: "", value: "500.00", given: "500.00", staffName: "Asha" };
+    let returned = false;
+    await show({
+      "POST /returns/search": Response.json({ items: [given], next: null }),
+      "GET /bills/:id": () => Response.json(makeBill({ id: billId(2), branchId: B1, returns: returned ? [{ id: billId(50), number: given.number, date: given.date, value: "100.00" }] : [] })),
+      [`GET /bills/${billId(2)}/return`]: Response.json(returnState({ billId: billId(2) })),
+      [`POST /bills/${billId(2)}/returns`]: () => ((returned = true), Response.json({ id: billId(50), number: given.number, given: "500.00", givenMethod: "cash", kept: "0.00", lowered: "0.00" })),
+    });
+    const lists = () => sent.filter((s) => s.path === "/returns/search").length;
+    await click(button(page(), "Returns"));
+    await click([...page().querySelectorAll("button")].find((b) => b.textContent!.includes(given.number))!);
+    await click(button(document.body, "Open bill 2"));
+    await click(button(document.body, "Return items"));
+    await click(button(document.body, "One more Running shoe"));
+    act(() => document.querySelector<HTMLInputElement>("#return-give-money")!.click());
+    const before = lists();
+    await click(document.querySelector<HTMLElement>('[role="dialog"] button[type="submit"]')!);
+    expect(lists()).toBe(before + 1);
   });
 });

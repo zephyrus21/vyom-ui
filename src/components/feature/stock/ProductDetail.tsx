@@ -22,7 +22,18 @@ const STATUS = { out: "Out", low: "Low", ok: "In stock" } as const;
 
 // What the product holds in the active branch, and in the person's other branches: stock by variant, the batches, and the
 // history. Cost is shown only when the server sent it. Changing a batch reloads the stock behind the dialog.
-export function ProductDetail({ productId, onClose, onDone }: { productId: string; onClose: () => void; onDone: () => void }) {
+export function ProductDetail({
+  productId,
+  reloadKey = 0,
+  onClose,
+  onDone,
+}: {
+  productId: string;
+  /** Changes when the list behind has been read again, so what is shown here is too. */
+  reloadKey?: number;
+  onClose: () => void;
+  onDone: () => void;
+}) {
   const { me } = useSession();
   const [product, setProduct] = useState<Detail | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -37,19 +48,36 @@ export function ProductDetail({ productId, onClose, onDone }: { productId: strin
   const today = todayIn(me.shop.timezone);
   const canCount = hasPermission(me.user, "stock.out") && !closed;
   const [correcting, setCorrecting] = useState<string | null>(null);
+  // A save that is running keeps the detail where it is until its answer is shown.
+  const [counting, setCounting] = useState(false);
+  const [batchBusy, setBatchBusy] = useState(false);
   const changed = () => {
     setChanges((n) => n + 1);
     onDone();
   };
 
   useEffect(() => {
-    api<Detail>("GET", `/products/${productId}`).then(setProduct, (failed: unknown) => setError(messageOf(failed)));
-  }, [productId, attempt, changes]);
+    // An older read that answers late is dropped.
+    let live = true;
+    api<Detail>("GET", `/products/${productId}`).then(
+      (read) => {
+        if (!live) return;
+        setProduct(read);
+        setError(null);
+      },
+      (failed: unknown) => {
+        if (live) setError(messageOf(failed));
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [productId, attempt, changes, reloadKey]);
 
   const label = (v: Detail["variants"][number]) => (v.optionValues.length > 0 ? variantLabel(v.optionValues) : (product?.name ?? ""));
 
   return (
-    <Modal title={product?.name ?? "Details"} onClose={onClose}>
+    <Modal place="beside" title={product?.name ?? "Details"} busy={counting || batchBusy} onClose={onClose}>
       {error !== null && (
         <div className="flex flex-wrap items-center gap-3">
           <p role="alert" className="text-[14px] font-semibold text-ink">
@@ -75,14 +103,14 @@ export function ProductDetail({ productId, onClose, onDone }: { productId: strin
       {product !== null && (
         <div className="space-y-6">
           <section aria-labelledby="stock-title" className="space-y-3">
-            <h3 id="stock-title" className="text-[15px] font-extrabold text-ink">
+            <h3 id="stock-title" className="text-[15px] font-semibold text-ink">
               {!product.countsStock ? "Price" : product.optionNames.length > 0 ? `Stock by ${product.optionNames.join(" and ")}` : "In this branch"}
             </h3>
             {!product.countsStock && <p className="text-[14px] text-ink-muted">{"Stock isn't counted for this product."}</p>}
-            <ul className="divide-y divide-line-soft rounded-xl border border-line bg-panel">
+            <ul className="divide-y divide-line-soft">
               {product.variants.map((v) => (
-                <li key={v.id} className="space-y-1 px-3.5 py-2.5">
-                  <p className="text-[14px] font-bold text-ink [overflow-wrap:anywhere]">{label(v)}</p>
+                <li key={v.id} className="space-y-1 py-2.5">
+                  <p className="text-[14px] font-semibold text-ink [overflow-wrap:anywhere]">{label(v)}</p>
                   {product.countsStock && (
                     <p className="num text-[14px] text-ink">
                       {stockText(v.stock, product.unitName, product.pieceUnitName)}
@@ -95,7 +123,7 @@ export function ProductDetail({ productId, onClose, onDone }: { productId: strin
                   </p>
                   {shortText(v.short, product.unitName, product.pieceUnitName) && correcting !== v.id && (
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <p className="text-[13px] font-bold text-warn [overflow-wrap:anywhere]">{`${shortText(v.short, product.unitName, product.pieceUnitName)} sold without stock`}</p>
+                      <p className="text-[13px] font-semibold text-warn [overflow-wrap:anywhere]">{`${shortText(v.short, product.unitName, product.pieceUnitName)} sold without stock`}</p>
                       {canCount && (
                         <button type="button" onClick={() => setCorrecting(v.id)} className={secondaryButton}>
                           Correct the count
@@ -111,6 +139,7 @@ export function ProductDetail({ productId, onClose, onDone }: { productId: strin
                         setCorrecting(null);
                         changed();
                       }}
+                      onBusy={setCounting}
                       onStale={changed}
                       onClose={() => {
                         setCorrecting(null);
@@ -125,15 +154,15 @@ export function ProductDetail({ productId, onClose, onDone }: { productId: strin
 
           {product.countsStock && product.otherBranches.length > 0 && (
             <section aria-labelledby="other-title" className="space-y-3">
-              <h3 id="other-title" className="text-[15px] font-extrabold text-ink">
+              <h3 id="other-title" className="text-[15px] font-semibold text-ink">
                 Other branches
               </h3>
-              <ul className="divide-y divide-line-soft rounded-xl border border-line bg-panel">
+              <ul className="divide-y divide-line-soft">
                 {product.otherBranches.map((b) => {
                   const v = product.variants.find((x) => x.id === b.variantId);
                   return (
-                    <li key={`${b.branchName}-${b.variantId}`} className="px-3.5 py-2.5 text-[14px] text-ink [overflow-wrap:anywhere]">
-                      <span className="font-bold">{b.branchName}</span>
+                    <li key={`${b.branchName}-${b.variantId}`} className="py-2.5 text-[14px] text-ink [overflow-wrap:anywhere]">
+                      <span className="font-semibold">{b.branchName}</span>
                       {v && v.optionValues.length > 0 && <span className="text-ink-muted"> · {label(v)}</span>}
                       <span className="num block">{stockText({ packs: b.packs, loose: b.loose }, product.unitName, product.pieceUnitName)}</span>
                     </li>
@@ -143,7 +172,7 @@ export function ProductDetail({ productId, onClose, onDone }: { productId: strin
             </section>
           )}
 
-          {product.countsStock && <BatchList product={product} today={today} canExpiry={canExpiry} onChanged={changed} />}
+          {product.countsStock && <BatchList product={product} reloadKey={reloadKey} today={today} canExpiry={canExpiry} onChanged={changed} onBusy={setBatchBusy} />}
 
           {canHistory && (
             <HistoryList
@@ -153,7 +182,7 @@ export function ProductDetail({ productId, onClose, onDone }: { productId: strin
               pieceUnit={product.pieceUnitName}
               currency={me.shop.currency}
               timezone={me.shop.timezone}
-              reloadKey={changes}
+              reloadKey={changes + reloadKey}
             />
           )}
         </div>

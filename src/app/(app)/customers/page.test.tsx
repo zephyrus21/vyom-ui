@@ -654,3 +654,38 @@ describe("who owes", () => {
     expect(sentTo("GET", "/customers/owing?sort=age&offset=0")).toHaveLength(1);
   });
 });
+
+describe("where a customer opens", () => {
+  const list = () => document.getElementById("customer-search")!.closest<HTMLElement>("[data-list]")!;
+
+  it("is beside the list on a wide screen, the row marked and the list read again after a change", async () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+    await show({ [`POST /customers/${C1}/payments`]: answer(receipt()) });
+    await press(document.getElementById(`c-${C1}`)!);
+    expect(document.getElementById(`c-${C1}`)!.getAttribute("aria-current")).toBe("true");
+    const before = sentTo("POST", "/customers/search").length;
+    await press(button(document.body, "Receive udhaar"));
+    await press(button(dialog(), "Receive"));
+    expect(sentTo("POST", "/customers/search").length).toBeGreaterThan(before);
+    vi.unstubAllGlobals();
+  });
+
+  it("says what is owed in words, and its payment dialog lies outside any container", async () => {
+    await show({ "POST /customers/lookup": answer({ customer: { id: C1, name: "Nimmi Traders", balance: "1500.00", limitLeft: null } }) });
+    await press(button(document.body, "Udhaar"));
+    expect(document.getElementById(`o-${C1}`)!.textContent).toContain("Owes ₹1,500");
+    await type(field(document.body, "Phone number") as HTMLInputElement, "9876543210");
+    await press(button(document.body, "Find"));
+    await press(button(document.body, "Receive udhaar"));
+    // `position: fixed` inside a container-type element is wrong in older Safari and Android.
+    expect(dialog().closest('[class*="@container"]')).toBeNull();
+  });
+
+  it("is alone on a phone, with the way back", async () => {
+    await customerPage();
+    expect(document.querySelector("h1 span")!.className).toBe("max-lg:sr-only");
+    expect(list().className).toContain("max-lg:hidden");
+    await press(button(document.body, "All customers"));
+    expect(list().className).not.toContain("max-lg:hidden");
+  });
+});

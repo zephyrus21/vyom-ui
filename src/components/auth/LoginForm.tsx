@@ -2,6 +2,7 @@
 
 import { Eye, EyeOff } from "lucide-react";
 import { useState, type FormEvent } from "react";
+import { labelClass, primaryButton } from "@/components/feature/settings/Field.tsx";
 import { FormError } from "./AuthCard.tsx";
 import { api, messageOf } from "@/lib/api.ts";
 import { rememberShop, signedInAs } from "@/lib/session.ts";
@@ -37,7 +38,7 @@ export function LoginForm({ slug }: { slug: string }) {
   return (
     <form onSubmit={onSubmit} noValidate className="space-y-5">
       <div>
-        <label htmlFor="user-id" className="mb-2 block text-[13px] font-bold text-ink-muted">
+        <label htmlFor="user-id" className={labelClass}>
           User ID
         </label>
         <input
@@ -52,7 +53,7 @@ export function LoginForm({ slug }: { slug: string }) {
       </div>
 
       <div>
-        <label htmlFor="password" className="mb-2 block text-[13px] font-bold text-ink-muted">
+        <label htmlFor="password" className={labelClass}>
           Password
         </label>
         <div className="relative">
@@ -80,7 +81,7 @@ export function LoginForm({ slug }: { slug: string }) {
       <button
         type="submit"
         disabled={busy}
-        className="flex w-full items-center justify-center rounded-xl bg-primary px-4 py-3.5 text-[15px] font-bold text-on-primary"
+        className={`${primaryButton} w-full`}
       >
         {busy ? "Signing in…" : "Sign in"}
       </button>

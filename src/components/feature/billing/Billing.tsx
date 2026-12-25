@@ -6,6 +6,7 @@ import type { z } from "zod";
 import { create } from "zustand";
 import { BillView } from "@/components/feature/bills/BillView.tsx";
 import { useSession } from "@/components/system/SessionProvider.tsx";
+import { Sheet } from "@/components/ui/Page.tsx";
 import { secondaryButton } from "@/components/feature/settings/Field.tsx";
 import { ApiError, api, messageOf } from "@/lib/api.ts";
 import { isBillCode } from "@/lib/bill-code.ts";
@@ -23,6 +24,7 @@ import {
   kindsFor,
   lineName,
   priceProblem,
+  qtyOf,
   qtyProblem,
   refresh,
   removeLine,
@@ -34,8 +36,9 @@ import {
   type Unit,
 } from "@/lib/cart.ts";
 import { billKey, changeBill, heldBills, syncBill, useBills, type HeldBill, type Where } from "@/lib/held-bills.ts";
+import { chooseMatch, typedQty } from "@/lib/typed.ts";
 import { ELSEWHERE, exchangeBodyOf, money, sendBill, setSend, shortfall, useSend } from "@/lib/payment.ts";
-import type { BillingProduct, billingLinesResponse, billingProductsResponse, scanResponse } from "@/shared/billing-schemas.ts";
+import { MAX_BILL_LINES, type BillingProduct, type billingLinesResponse, type billingProductsResponse, type scanResponse } from "@/shared/billing-schemas.ts";
 import { hasPermission } from "@/shared/permissions.ts";
 import type { listsResponse, settingsResponse } from "@/shared/product-schemas.ts";
 import { parseQty, formatQty } from "@/shared/decimal.ts";
@@ -67,10 +70,47 @@ const UNANSWERED_EXCHANGE = "This exchange got no answer, so it may have been sa
 // Codes scanned on a branch that was left before they were looked up. The next screen names them.
 const useDropped = create<{ codes: string[] }>(() => ({ codes: [] }));
 
+// What typed text finds, for the list, the line beside the box and Enter alike: the product to add, why none of those
+// found can be taken, or nothing. `words`: what the list searches. `barcode`: the text is one, and the scan takes it.
+type Found = { product: BillingProduct; qty: string; words: string; barcode: boolean } | string | null;
+
+async function find(text: string): Promise<Found> {
+  // Digits alone are a barcode, whole or not at all.
+  if (/^[0-9]+$/.test(text)) return null;
+  const listed = (search: string) => api<z.infer<typeof billingProductsResponse>>("GET", `/billing/products?${new URLSearchParams({ offset: "0", search })}`);
+  // One word with a digit in it is more likely a code than a name: only a single match is taken.
+  if (/\d/.test(text) && !/\s/.test(text)) {
+    const { total, items } = await listed(text);
+    if (total > 1) return "More than one product matches. Tap the one you want.";
+    const only = items[0];
+    if (only === undefined) return null;
+    return only.variants.length > 1 ? "Choose the option." : { product: only, qty: "1", words: text, barcode: false };
+  }
+  const typed = typedQty(text);
+  const [whole, part] = await Promise.all([listed(text), typed ? listed(typed.words) : null]);
+  const match = chooseMatch(text, whole.items, part?.items ?? []);
+  if (!match) return null;
+  const words = typed && match.product === part?.items[0] ? typed.words : text;
+  return { ...match, words, barcode: whole.items.some((p) => p.variants.some((v) => v.barcode === text)) };
+}
+
+// What a product's tile says of the bill: how much of it, or in how many lines when packs and pieces are both on it.
+function onBill(lines: CartLine[]): Record<string, string> {
+  const by = new Map<string, CartLine[]>();
+  for (const line of lines) by.set(line.row.id, [...(by.get(line.row.id) ?? []), line]);
+  return Object.fromEntries(
+    [...by].map(([id, of]) => {
+      const sum = of.reduce((n, l) => n + (qtyOf(l) ?? 0n), 0n);
+      const mixed = of.some((l) => l.inPieces !== of[0]!.inPieces);
+      return [id, mixed || sum === 0n ? (of.length === 1 ? "1 line" : `${of.length} lines`) : formatQty(sum)];
+    }),
+  );
+}
+
 // The billing screen of the active branch. Another branch starts it afresh, with that branch's own bill.
 export function Billing() {
   const branchId = useBranch((state) => state.activeBranchId);
-  return branchId === null ? null : <Screen key={branchId} branchId={branchId} />;
+  return branchId === null ? <Sheet>{null}</Sheet> : <Screen key={branchId} branchId={branchId} />;
 }
 
 function Screen({ branchId }: { branchId: string }) {
@@ -88,6 +128,8 @@ function Screen({ branchId }: { branchId: string }) {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [typed, setTyped] = useState("");
   const [search, setSearch] = useState("");
+  // What Enter would do with `text`; gone as soon as the box holds something else.
+  const [found, setFound] = useState<{ text: string; match: Found } | null>(null);
   const [notice, setNotice] = useState<Notice>(null);
   const [changes, setChanges] = useState<string[]>([]);
   const [failed, setFailed] = useState<string[]>([]);
@@ -221,8 +263,22 @@ function Screen({ branchId }: { branchId: string }) {
   }, [locked, unsaved]);
 
   useEffect(() => {
-    const timer = setTimeout(() => setSearch(typed.trim()), SEARCH_WAIT_MS);
-    return () => clearTimeout(timer);
+    const text = typed.trim();
+    let live = true;
+    const timer = setTimeout(() => {
+      setSearch(text);
+      // Where this fails the list says so, and Enter tries again.
+      if (text !== "")
+        find(text).then(
+          (match) => live && setFound({ text, match }),
+          () => {},
+        );
+    }, SEARCH_WAIT_MS);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+      setFound(null);
+    };
   }, [typed]);
 
   // The line whose price box gets the cursor once it is drawn; not on a touch screen, whose keyboard would cover the page.
@@ -240,6 +296,7 @@ function Screen({ branchId }: { branchId: string }) {
     let said: string[] = [];
     let text = "";
     let full = false;
+    let problem: string | null = null;
     change((c) => {
       const now = refresh(c, [product], { currency, tax: isGst(c), asked: product.variants.map((v) => v.id) });
       said = now.changes;
@@ -248,21 +305,18 @@ function Screen({ branchId }: { branchId: string }) {
       full = next === now.cart;
       const line = full ? undefined : next.lines.findLast((l) => l.variantId === variantId && l.inPieces === (as.inPieces ?? false));
       if (line?.row.asksPrice) askPrice.current = line.key;
-      if (line) text = `Added ${lineName(line)}${line.qty === "1" ? "" : `, ${line.qty} now`}.`;
+      if (line) {
+        text = `Added ${lineName(line)}${line.qty === "1" ? "" : `, ${line.qty} now`}.`;
+        // A typed quantity stays as it was typed; what the line's own box would say of it is said here too.
+        problem = as.qty === undefined ? null : qtyProblem(line, shop?.units ?? []);
+      }
       return next;
     });
     setChanges((list) => [...new Set([...list, ...said])]);
-    setNotice(full ? { tone: "bad", text: `A bill can have up to 200 lines. ${product.name} was not added.` } : { tone: "ok", text });
+    setNotice(full ? { tone: "bad", text: `A bill can have up to 200 lines. ${product.name} was not added.` } : problem === null ? { tone: "ok", text } : { tone: "bad", text: `${text} ${problem}` });
   };
 
   // One at a time and in order, so a scan made while another is under way is kept.
-  // What was typed by hand and is no barcode: the one product it finds, else why none of those found can be taken.
-  const searched = async (search: string): Promise<BillingProduct | string | null> => {
-    const { total, items } = await api<z.infer<typeof billingProductsResponse>>("GET", `/billing/products?${new URLSearchParams({ offset: "0", search })}`);
-    if (total > 1) return "More than one product matches. Tap the one you want.";
-    const only = items[0];
-    return only === undefined ? null : only.variants.length > 1 ? "Choose the option." : only;
-  };
   const noSuch = (error: unknown) => error instanceof ApiError && (error.code === "NOT_FOUND" || error.code === "VALIDATION");
   const openBill = async (code: string) => {
     if (!canOpenBills) {
@@ -278,7 +332,16 @@ function Screen({ branchId }: { branchId: string }) {
       setNotice({ tone: "bad", text: `${code}: ${messageOf(error)}` });
     }
   };
-  const lookUp = async (code: string, byHand: boolean) => {
+  // Lets the look-ups go on once the chooser that one of them opened is closed, however it is closed.
+  const chooserClosed = useRef<() => void>(undefined);
+  const closeChooser = () => {
+    setChoosing(null);
+    chooserClosed.current?.();
+  };
+  useEffect(() => () => chooserClosed.current?.(), []);
+  // Which of the codes that failed were typed by hand, to be tried again as such.
+  const typedByHand = useRef(new Set<string>());
+  const lookUp = async (code: string, byHand: boolean, known?: Found) => {
     // A branch switched away from takes no more scans: the request would read the other branch's stock.
     if (useBranch.getState().activeBranchId !== branchId) return useDropped.setState((s) => ({ codes: [...s.codes, code] }));
     try {
@@ -288,10 +351,19 @@ function Screen({ branchId }: { branchId: string }) {
       } catch (error) {
         // A product first, so that a barcode shaped like a bill's number still sells.
         if (noSuch(error) && isBillCode(code)) return await openBill(code);
-        // Digits alone are a barcode, whole or not at all.
-        const match = byHand && noSuch(error) && !/^[0-9]+$/.test(code) ? await searched(code) : null;
+        // What the screen already showed for this text, else looked up now.
+        const match = byHand && noSuch(error) ? (known !== undefined ? known : await find(code)) : null;
         if (match === null) throw error;
-        if (typeof match !== "string") return add(match, match.variants[0]!.id);
+        if (typeof match !== "string") {
+          const { product, qty } = match;
+          // The next look-up waits, so that its chooser does not take this one's place.
+          if (product.variants.length > 1)
+            return new Promise<void>((resolve) => {
+              chooserClosed.current = resolve;
+              setChoosing({ row: product, swap: { qty, inPieces: false } });
+            });
+          return add(product, product.variants[0]!.id, { qty });
+        }
         beep();
         setNotice({ tone: "bad", text: match });
         // The words go back, so that what they match stays on screen.
@@ -305,6 +377,8 @@ function Screen({ branchId }: { branchId: string }) {
         if (!/\d/.test(code)) setTyped((now) => (now === "" ? code : now));
       } else {
         beep();
+        if (byHand) typedByHand.current.add(code);
+        else typedByHand.current.delete(code);
         setFailed((list) => [...list, code]);
       }
     }
@@ -314,11 +388,12 @@ function Screen({ branchId }: { branchId: string }) {
   const scan = (code: string, byHand = false) => {
     // A scan while the saved bill is shown starts the next one.
     if (done) newBill();
+    const known = byHand && found?.text === code ? found.match : undefined;
     setTyped("");
     setSearch("");
-    setChoosing(null);
+    closeChooser();
     waiting.current++;
-    queue.current = queue.current.then(() => lookUp(code, byHand)).finally(() => void waiting.current--);
+    queue.current = queue.current.then(() => lookUp(code, byHand, known)).finally(() => void waiting.current--);
   };
 
   // Added from the search: its text has done its work.
@@ -327,7 +402,11 @@ function Screen({ branchId }: { branchId: string }) {
     setTyped("");
     setSearch("");
   };
-  const pick = (row: BillingProduct) => (row.variants.length > 1 ? setChoosing({ row }) : addPicked(row, row.variants[0]!.id));
+  // A tap on the outlined product does what Enter would: it takes the typed quantity.
+  const pick = (row: BillingProduct) => {
+    const asTyped = next?.product.id === row.id ? { qty: next.qty, inPieces: false } : undefined;
+    return row.variants.length > 1 ? setChoosing({ row, swap: asTyped }) : addPicked(row, row.variants[0]!.id, asTyped);
+  };
 
   // The options of a product that came back. One tap puts it on the new bill.
   const otherOption = async (lineNo: number) => {
@@ -461,19 +540,19 @@ function Screen({ branchId }: { branchId: string }) {
   const noticeLine = notice !== null && (
     <p
       role={notice.tone === "bad" ? "alert" : "status"}
-      className={`rounded-xl border px-3 py-2 text-[14px] font-semibold text-ink [overflow-wrap:anywhere] ${notice.tone === "bad" ? "border-danger bg-danger-bg" : "border-line bg-surface"}`}
+      className={`rounded-xl border px-3 py-2 text-[14px] font-medium text-ink [overflow-wrap:anywhere] ${notice.tone === "bad" ? "border-danger bg-danger-bg" : "border-line bg-surface"}`}
     >
       {notice.text}
     </p>
   );
   const failedLines = failed.length > 0 && (
     <div role="alert" className="flex flex-wrap items-center gap-2 rounded-xl border border-danger bg-danger-bg px-3 py-2">
-      <p className="min-w-0 flex-1 text-[14px] font-semibold text-ink [overflow-wrap:anywhere]">{`Couldn't look up ${failed.map((c) => `“${c}”`).join(", ")}. Check the connection.`}</p>
+      <p className="min-w-0 flex-1 text-[14px] font-medium text-ink [overflow-wrap:anywhere]">{`Couldn't look up ${failed.map((c) => `“${c}”`).join(", ")}. Check the connection.`}</p>
       <button
         type="button"
         onClick={() => {
           setFailed([]);
-          failed.forEach((code) => scan(code));
+          failed.forEach((code) => scan(code, typedByHand.current.has(code)));
         }}
         className={secondaryButton}
       >
@@ -486,7 +565,7 @@ function Screen({ branchId }: { branchId: string }) {
   );
   const unknownLines = unknown.length > 0 && (
     <div role="alert" className="flex flex-wrap items-center gap-2 rounded-xl border border-danger bg-danger-bg px-3 py-2">
-      <p className="max-h-20 min-w-0 flex-1 overflow-y-auto text-[14px] font-semibold text-ink [overflow-wrap:anywhere]">{unknown.map((c) => `No product has the barcode “${c}”.`).join(" ")}</p>
+      <p className="max-h-20 min-w-0 flex-1 overflow-y-auto text-[14px] font-medium text-ink [overflow-wrap:anywhere]">{unknown.map((c) => `No product has the barcode “${c}”.`).join(" ")}</p>
       <button type="button" onClick={() => setUnknown([])} className={secondaryButton}>
         OK, seen
       </button>
@@ -494,7 +573,7 @@ function Screen({ branchId }: { branchId: string }) {
   );
   const droppedLines = dropped.length > 0 && (
     <div role="alert" className="flex flex-wrap items-center gap-2 rounded-xl border border-danger bg-danger-bg px-3 py-2">
-      <p className="max-h-20 min-w-0 flex-1 overflow-y-auto text-[14px] font-semibold text-ink [overflow-wrap:anywhere]">
+      <p className="max-h-20 min-w-0 flex-1 overflow-y-auto text-[14px] font-medium text-ink [overflow-wrap:anywhere]">
         {`${dropped.map((c) => `“${c}”`).join(", ")} ${dropped.length === 1 ? "wasn't" : "weren't"} added, because the branch was changed. Scan again on the right bill.`}
       </p>
       <button type="button" onClick={() => useDropped.setState({ codes: [] })} className={secondaryButton}>
@@ -504,14 +583,14 @@ function Screen({ branchId }: { branchId: string }) {
   );
   const messages = (
     <div className="space-y-2 empty:hidden">
-      {closed && <p className="text-[14px] font-semibold text-danger">{CLOSED}</p>}
+      {closed && <p className="text-[14px] font-medium text-danger">{CLOSED}</p>}
       {unsaved && (
-        <p role="alert" className="text-[13px] font-semibold text-danger">
+        <p role="alert" className="text-[13px] font-medium text-danger">
           {NOT_SAVED}
         </p>
       )}
       {changes.length > 0 && (
-        <div role="alert" className="max-h-32 overflow-y-auto rounded-xl bg-warn-bg px-3 py-2 text-[13px] font-semibold text-warn [overflow-wrap:anywhere]">
+        <div role="alert" className="max-h-32 overflow-y-auto rounded-xl bg-warn-bg px-3 py-2 text-[13px] font-medium text-warn [overflow-wrap:anywhere]">
           {changes.map((text) => (
             <p key={text}>{text}</p>
           ))}
@@ -522,7 +601,7 @@ function Screen({ branchId }: { branchId: string }) {
       )}
       {removed !== null && (
         <div className="flex flex-wrap items-center gap-2">
-          <p role="status" className="min-w-0 flex-1 text-[14px] font-semibold text-ink [overflow-wrap:anywhere]">{`Removed ${lineName(removed.line)}.`}</p>
+          <p role="status" className="min-w-0 flex-1 text-[14px] font-medium text-ink [overflow-wrap:anywhere]">{`Removed ${lineName(removed.line)}.`}</p>
           <button
             ref={undoRef}
             type="button"
@@ -541,7 +620,7 @@ function Screen({ branchId }: { branchId: string }) {
       {unknownLines}
       {noticeLine}
       {locked && (
-        <p role="alert" className="rounded-xl border border-danger bg-danger-bg px-3 py-2 text-[14px] font-semibold text-ink">
+        <p role="alert" className="rounded-xl border border-danger bg-danger-bg px-3 py-2 text-[14px] font-medium text-ink">
           {cart.exchange ? UNANSWERED_EXCHANGE : UNANSWERED}
         </p>
       )}
@@ -550,6 +629,10 @@ function Screen({ branchId }: { branchId: string }) {
   );
 
   const count = cart.lines.length;
+  // The line beside the box: only where Enter will do just that.
+  const shown = found !== null && found.text === search && typeof found.match === "object" ? found.match : null;
+  const next = shown !== null && !shown.barcode && found!.text === typed.trim() && !isBillCode(found!.text) && !locked && count < MAX_BILL_LINES ? shown : null;
+  const hint = next === null ? "" : `${next.product.variants.length > 1 ? "asks which option, then adds" : "adds"} ${next.qty} × ${next.product.name}`;
   const exchange = shop === null ? null : exchangeFigures(cart, shop.settings);
   const bar = !exchange
     ? shop && signedMoneyText(cartTotals(cart, shop.settings).total, currency)
@@ -563,93 +646,104 @@ function Screen({ branchId }: { branchId: string }) {
         ? `To give ${money(exchange.give, currency)}`
         : "Nothing to pay";
 
+  // Two white sheets on the frame: the products, and the bill at the right. A phone shows one: with the bill open, the
+  // products' sheet keeps only its head and runs into the bill.
   return (
-    <div className="min-w-0">
-      <div className="min-w-0 lg:grid lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start lg:gap-5">
-        <div className="min-w-0 space-y-3">
-          <h1 className="sr-only text-2xl font-extrabold text-ink lg:not-sr-only">Billing</h1>
-          {/* In this column, so that the bill beside it starts at the top of a wide screen. */}
-          {cart.exchange && (
-            <ExchangeStrip
-              exchange={cart.exchange}
-              currency={currency}
-              locked={locked}
-              started={cart.lines.length > 0}
-              onOption={(lineNo) => void otherOption(lineNo)}
-              onLeave={leave}
-            />
-          )}
-          <ScanBox value={typed} onChange={setTyped} onScan={scan} boxRef={boxRef} off={(paying && !done) || viewing !== null} onBroken={(text) => setNotice({ tone: "bad", text })} readingRef={readingRef} />
-          {loadError !== null && (
-            <div className="flex flex-wrap items-center gap-3">
-              <p role="alert" className="text-[14px] font-semibold text-ink">
-                {loadError}
+    <div className="fills-window flex min-w-0 flex-1 flex-col lg:min-h-0 lg:flex-row lg:gap-[var(--edge)]">
+      <div
+        className={`relative flex min-w-0 flex-col rounded-t-[22px] bg-panel p-3.5 lg:flex-1 lg:scroll-pt-24 lg:overflow-y-auto lg:rounded-[22px] lg:p-[22px] lg:ring-1 lg:ring-line ${billOpen ? "pb-0" : "flex-1 ring-1 ring-line"}`}
+      >
+        <h1 className="sr-only">Billing</h1>
+        <div className="min-w-0 lg:grid lg:grid-cols-[auto_minmax(0,1fr)] lg:grid-rows-[auto_1fr]">
+          <div className="mb-3 min-w-0 empty:hidden lg:col-start-2">
+            {cart.exchange && (
+              <ExchangeStrip
+                exchange={cart.exchange}
+                currency={currency}
+                locked={locked}
+                started={cart.lines.length > 0}
+                onOption={(lineNo) => void otherOption(lineNo)}
+                onLeave={leave}
+              />
+            )}
+          </div>
+          {/* Shares its cell with the products, so that it can stay at the top for as long as they scroll; it covers the
+              sheet's padding above it too. */}
+          <div className="min-w-0 space-y-3 lg:sticky lg:-top-[22px] lg:z-10 lg:col-start-2 lg:row-start-2 lg:-mt-[22px] lg:self-start lg:bg-panel lg:pb-3.5 lg:pt-[22px]">
+            <ScanBox value={typed} onChange={setTyped} onScan={scan} hint={hint} boxRef={boxRef} off={(paying && !done) || viewing !== null} onBroken={(text) => setNotice({ tone: "bad", text })} readingRef={readingRef} />
+            {loadError !== null && (
+              <div className="flex flex-wrap items-center gap-3">
+                <p role="alert" className="text-[14px] font-medium text-ink">
+                  {loadError}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLoadError(null);
+                    void load();
+                  }}
+                  className={secondaryButton}
+                >
+                  Try again
+                </button>
+              </div>
+            )}
+            {shop === null && loadError === null && (
+              <p className="flex items-center gap-2 text-[14px] text-ink-muted">
+                <Loader2 size={16} className="animate-spin" aria-hidden /> Loading…
               </p>
-              <button
-                type="button"
-                onClick={() => {
-                  setLoadError(null);
-                  void load();
-                }}
-                className={secondaryButton}
-              >
-                Try again
-              </button>
-            </div>
-          )}
-          {shop === null && loadError === null && (
-            <p className="flex items-center gap-2 text-[14px] text-ink-muted">
-              <Loader2 size={16} className="animate-spin" aria-hidden /> Loading…
-            </p>
-          )}
+            )}
+          </div>
           {shop !== null && (
-            <div className={billOpen ? "hidden lg:block" : ""}>
-              <Tiles search={search} showTiles={shop.showTiles} categories={shop.categories} currency={currency} onPick={pick} />
+            <div className={billOpen ? "hidden lg:contents" : "contents"}>
+              <Tiles search={shown?.words ?? typedQty(search)?.words ?? search} showTiles={shop.showTiles} categories={shop.categories} currency={currency} counts={onBill(cart.lines)} first={next?.product ?? null} onPick={pick} />
             </div>
           )}
         </div>
-        {shop !== null && (
-          <div className={`${billOpen ? "mt-3" : "hidden"} min-w-0 lg:sticky lg:top-[85px] lg:mt-0 lg:block`}>
-            <Cart
-              cart={cart}
-              settings={shop.settings}
-              units={shop.units}
-              currency={currency}
-              canDiscount={canDiscount}
-              heldCount={held.length}
-              blocked={closed && !locked}
-              locked={locked}
-              messages={messages}
-              open={billOpen}
-              onChange={change}
-              onRemove={remove}
-              onScan={scan}
-              onHeld={() => setShowHeld(true)}
-              onHold={hold}
-              onPay={pay}
-              onBack={() => setBillOpen(false)}
-            />
+
+        {shop !== null && !billOpen && (
+          <div data-testid="bill-bar" className="sticky bottom-[75px] z-20 -mx-3.5 -mb-3.5 mt-auto space-y-2 bg-panel/95 px-3 py-2 lg:hidden">
+            {failedLines}
+            {unknownLines}
+            {noticeLine}
+            {droppedLines}
+            {locked && <p className="text-[13px] font-medium text-danger">{cart.exchange ? "The exchange got no answer. Tap View bill, then Open exchange." : "The last payment got no answer. Open the bill."}</p>}
+            {changes.length > 0 && <p className="text-[13px] font-medium text-warn">Something on the bill changed. Open it to see.</p>}
+            {unsaved && <p className="text-[13px] font-medium text-danger">{NOT_SAVED}</p>}
+            <button
+              type="button"
+              onClick={() => setBillOpen(true)}
+              className="flex min-h-[60px] w-full flex-wrap items-center justify-between gap-x-3 rounded-full bg-primary px-6 py-2 text-left text-[17px] font-medium text-on-primary shadow-card ring-1 ring-inset ring-ink/10"
+            >
+              <span>{`${count === 1 ? "1 item" : `${count} items`}, view bill${held.length > 0 ? `, ${held.length} held` : ""}`}</span>
+              <span className="num min-w-0 text-[25px] font-bold [overflow-wrap:anywhere]">{bar}</span>
+            </button>
           </div>
         )}
       </div>
 
-      {shop !== null && !billOpen && (
-        <div data-testid="bill-bar" className="sticky bottom-[75px] z-20 -mx-4 mt-3 space-y-2 border-t border-line bg-panel px-4 py-2 lg:hidden">
-          {failedLines}
-          {unknownLines}
-          {noticeLine}
-          {droppedLines}
-          {locked && <p className="text-[13px] font-semibold text-danger">{cart.exchange ? "The exchange got no answer. Tap View bill, then Open exchange." : "The last payment got no answer. Open the bill."}</p>}
-          {changes.length > 0 && <p className="text-[13px] font-semibold text-warn">Something on the bill changed. Open it to see.</p>}
-          {unsaved && <p className="text-[13px] font-semibold text-danger">{NOT_SAVED}</p>}
-          <button
-            type="button"
-            onClick={() => setBillOpen(true)}
-            className="flex min-h-11 w-full flex-wrap items-center justify-between gap-x-3 rounded-xl bg-primary px-4 py-2 text-[15px] font-bold text-on-primary"
-          >
-            <span>{`${count === 1 ? "1 item" : `${count} items`} · View bill${held.length > 0 ? ` · ${held.length} held` : ""}`}</span>
-            <span className="num min-w-0 text-lg [overflow-wrap:anywhere]">{bar}</span>
-          </button>
+      {shop !== null && (
+        <div className={`${billOpen ? "flex flex-1" : "hidden"} min-w-0 flex-col bg-panel lg:relative lg:flex lg:w-[var(--bill-w)] lg:flex-none lg:overflow-y-auto lg:rounded-[22px] lg:ring-1 lg:ring-line`}>
+          <Cart
+            cart={cart}
+            settings={shop.settings}
+            units={shop.units}
+            currency={currency}
+            canDiscount={canDiscount}
+            heldCount={held.length}
+            blocked={closed && !locked}
+            locked={locked}
+            messages={messages}
+            open={billOpen}
+            reading={() => !!readingRef.current?.()}
+            onChange={change}
+            onRemove={remove}
+            onScan={scan}
+            onHeld={() => setShowHeld(true)}
+            onHold={hold}
+            onPay={pay}
+            onBack={() => setBillOpen(false)}
+          />
         </div>
       )}
 
@@ -671,10 +765,10 @@ function Screen({ branchId }: { branchId: string }) {
           row={choosing.row}
           currency={currency}
           onChoose={(variantId) => {
-            setChoosing(null);
+            closeChooser();
             addPicked(choosing.row, variantId, choosing.swap);
           }}
-          onClose={() => setChoosing(null)}
+          onClose={closeChooser}
         />
       )}
       {showHeld && shop !== null && (

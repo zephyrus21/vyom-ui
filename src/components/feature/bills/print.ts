@@ -22,6 +22,14 @@ export function savePaper(paper: Paper): void {
   }
 }
 
+// Only the paper uses its font, so nothing else has fetched it, and print() does not wait for a font.
+export function loadPaperFont(): void {
+  const family = getComputedStyle(document.documentElement).getPropertyValue("--font-figtree");
+  if (!family) return;
+  // A failed fetch leaves the system font; "₹" is in another file than the letters.
+  for (const weight of [400, 500, 600, 700, 800]) document.fonts?.load(`${weight} 1em ${family}`, "A₹").catch(() => {});
+}
+
 let cleanUp: (() => void) | null = null;
 
 export function printPaper(node: HTMLElement, paper: Paper): void {

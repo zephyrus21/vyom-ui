@@ -11,7 +11,7 @@ import { phoneOf } from "@/lib/payment.ts";
 import { money, reminderText, whatsAppUrl } from "@/lib/receipt-text.ts";
 import type { customerLookupResponse, owingResponse } from "@/shared/customer-schemas.ts";
 import { RetryNotice } from "@/components/feature/stock/RetryNotice.tsx";
-import { PagedList } from "./PagedList.tsx";
+import { PagedList, pill } from "./PagedList.tsx";
 import { PaymentForm, nameOf, owesText, paiseOf, type Person } from "./PaymentForm.tsx";
 
 type Found = z.infer<typeof customerLookupResponse>["customer"];
@@ -59,8 +59,8 @@ export function QuickReceive({ onDone }: { onDone: () => void }) {
   const found = looked?.found ?? null;
 
   return (
-    <section aria-labelledby="quick-title" className="space-y-3 rounded-[20px] border border-line bg-panel p-4 shadow-card">
-      <h2 id="quick-title" ref={heading} tabIndex={-1} className="text-lg font-extrabold text-ink focus:outline-none">
+    <section aria-labelledby="quick-title" className="max-w-[560px] space-y-3 rounded-[22px] bg-surface p-5">
+      <h2 id="quick-title" ref={heading} tabIndex={-1} className="text-xl font-semibold text-ink focus:outline-none">
         Receive a payment
       </h2>
       <form
@@ -102,8 +102,8 @@ export function QuickReceive({ onDone }: { onDone: () => void }) {
         {looked !== null && found === null && <p className="text-[15px] font-semibold text-ink">No customer has this number.</p>}
         {found !== null && (
           <>
-            <p className={`text-[16px] font-extrabold text-ink ${wrap}`}>{found.name || looked!.phone}</p>
-            <p className={`num text-[18px] font-extrabold text-ink ${wrap}`}>{owesText(paiseOf(found.balance), currency)}</p>
+            <p className={`font-semibold text-ink ${wrap}`}>{found.name || looked!.phone}</p>
+            <p className={`num w-fit rounded-2xl text-2xl font-bold ${wrap} ${paiseOf(found.balance) > 0n ? "bg-warn-bg px-3 py-1 text-warn" : "text-ink"}`}>{owesText(paiseOf(found.balance), currency)}</p>
           </>
         )}
       </div>
@@ -134,7 +134,7 @@ export function QuickReceive({ onDone }: { onDone: () => void }) {
 }
 
 // Who owes: the total, sorted by amount or by the age of the oldest debt, with a call and a reminder to send.
-export function Owing({ stamp, onOpen }: { stamp: number; onOpen: (id: string) => void }) {
+export function Owing({ stamp, openId = null, onOpen }: { stamp: number; openId?: string | null; onOpen: (id: string) => void }) {
   const { me } = useSession();
   const currency = me.shop.currency;
   const [sort, setSort] = useState<"amount" | "age">("amount");
@@ -143,7 +143,7 @@ export function Owing({ stamp, onOpen }: { stamp: number; onOpen: (id: string) =
     <div className="min-w-0 space-y-3">
       <div role="group" aria-label="Sort by" className="flex flex-wrap gap-2">
         {(["amount", "age"] as const).map((value) => (
-          <button key={value} type="button" aria-pressed={sort === value} onClick={() => setSort(value)} className={sort === value ? primaryButton : secondaryButton}>
+          <button key={value} type="button" aria-pressed={sort === value} onClick={() => setSort(value)} className={pill}>
             {value === "amount" ? "Largest first" : "Oldest first"}
           </button>
         ))}
@@ -155,18 +155,20 @@ export function Owing({ stamp, onOpen }: { stamp: number; onOpen: (id: string) =
         noun={["customer owes", "customers owe"]}
         empty="Nobody owes anything."
         summary={(page) => (
-          <p className={`rounded-2xl border border-line bg-warn-bg px-4 py-3 ${wrap}`}>
-            <span className="block text-[13px] font-semibold text-warn">Total owed</span>
-            <span className="num block text-2xl font-extrabold text-ink">{money(page.owed, currency)}</span>
+          <p className={`w-fit max-w-full rounded-[22px] bg-warn-bg px-5 py-3 ${wrap}`}>
+            <span className="block font-medium text-warn">Total owed</span>
+            <span className="num block text-[clamp(36px,11vw,60px)] leading-none font-bold text-warn">{money(page.owed, currency)}</span>
           </p>
         )}
         row={(o) => (
-          <div className="space-y-2 py-3">
-            <button type="button" id={`o-${o.id}`} onClick={() => onOpen(o.id)} className="flex min-h-11 w-full flex-wrap items-center justify-between gap-x-3 text-left">
-              <span className={`min-w-0 text-[15px] font-extrabold text-ink ${wrap}`}>{nameOf(o)}</span>
-              <span className="num text-[16px] font-extrabold text-ink">{money(o.balance, currency)}</span>
-            </button>
-            <p className="text-[13px] text-ink-muted">{`${o.phone} · ${o.days === 0 ? "Oldest debt is from today" : `Oldest debt is ${o.days} ${o.days === 1 ? "day" : "days"} old`}`}</p>
+          <div className="space-y-2 rounded-[14px] px-3 py-3 has-[[aria-current]]:bg-tint @2xl:flex @2xl:items-center @2xl:gap-4 @2xl:space-y-0">
+            <div className="min-w-0 flex-1">
+              <button type="button" id={`o-${o.id}`} aria-current={openId === o.id ? "true" : undefined} onClick={() => onOpen(o.id)} className="flex min-h-11 w-full flex-wrap items-center justify-between gap-x-3 text-left">
+                <span className={`min-w-0 font-semibold text-ink ${wrap}`}>{nameOf(o)}</span>
+                <span className="num rounded-full bg-warn-bg px-2.5 py-0.5 font-bold text-warn">{owesText(paiseOf(o.balance), currency)}</span>
+              </button>
+              <p className="text-sm text-ink-muted">{`${o.phone} · ${o.days === 0 ? "Oldest debt is from today" : `Oldest debt is ${o.days} ${o.days === 1 ? "day" : "days"} old`}`}</p>
+            </div>
             <div className="flex flex-wrap gap-2">
               <a href={`tel:${o.phone}`} className={link}>
                 <Phone size={18} aria-hidden />

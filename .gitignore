@@ -5,3 +5,5 @@ out
 !.env.example
 *.tsbuildinfo
 .gstack/
+.superpowers/
+docs/superpowers

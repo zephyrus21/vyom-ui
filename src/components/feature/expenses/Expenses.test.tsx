@@ -74,6 +74,11 @@ describe("the list", () => {
     await show();
     expect(document.body.textContent).toContain("MN/E2627/0001");
     expect(document.body.textContent).toContain("Total ₹50");
+    // The sums per category are behind one line, so that the expenses are in view.
+    const sums = document.querySelector("details")!;
+    expect(sums.open).toBe(false);
+    expect(sums.querySelector("summary")!.textContent).toBe("Total by category");
+    expect(sums.textContent).toContain("Staff food₹50");
     await act(async () => {
       const state = field(document.body, "State") as unknown as HTMLSelectElement;
       state.value = "waiting";
@@ -299,5 +304,30 @@ describe("one expense", () => {
     type("Reason", "No bill");
     await click(submit());
     expect(dialog().textContent).toContain("This expense was changed.");
+  });
+});
+
+describe("on a wide screen", () => {
+  it("opens an expense beside the list, and what is asked from it over that", async () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+    const cancelled = detail({ state: "cancelled", version: 2, reason: "typed twice" });
+    await show({ [`POST /expenses/${id(50)}/cancel`]: json(200, cancelled) });
+    await row();
+    const region = () => document.querySelector('[role="region"][aria-labelledby]:not([aria-label])')!;
+    expect(region().textContent).toContain("MN/E2627/0001");
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(document.querySelector("li button")!.getAttribute("aria-current")).toBe("true");
+    await click(button(region(), "Cancel expense"));
+    expect(dialog().textContent).toContain("Cancel MN/E2627/0001");
+    expect(region().textContent).toContain("Recorded by");
+    await click(button(dialog(), "Cancel"));
+    expect(document.activeElement!.textContent).toBe("Cancel expense");
+    // Done: the button is gone, so the focus goes to what the expense now says instead of falling to the body.
+    await click(button(region(), "Cancel expense"));
+    type("Reason", "typed twice");
+    await click(submit());
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(document.activeElement!.textContent).toBe("₹50");
+    expect(region().contains(document.activeElement)).toBe(true);
   });
 });

@@ -23,6 +23,7 @@ export function row(n: number, o: Partial<Row> = {}): Row {
     udhaar: "0.00",
     cancelled: false,
     staffName: "Asha",
+    paidBy: ["cash"],
     ...o,
   };
 }
@@ -45,6 +46,7 @@ export function summary(o: Partial<Summary> = {}): Summary {
     creditHandedBack: ways(),
     returnsGiven: ways(),
     net: ways(),
+    taken: "0.00",
     ...o,
   };
 }

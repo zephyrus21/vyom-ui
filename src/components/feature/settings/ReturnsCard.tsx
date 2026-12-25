@@ -62,14 +62,14 @@ export function ReturnsCard() {
   }, [load]);
 
   return (
-    <section aria-labelledby="return-rules" className="min-w-0 rounded-[20px] border border-line bg-panel p-5 shadow-card">
-      <h2 id="return-rules" className="text-lg font-bold text-ink">
+    <section aria-labelledby="return-rules" className="min-w-0">
+      <h2 id="return-rules" className="text-lg font-semibold text-ink">
         Returns
       </h2>
 
       {loadError && (
         <div className="mt-4 flex flex-wrap items-center gap-3">
-          <p role="alert" className="text-[14px] font-semibold text-ink">
+          <p role="alert" className="text-[14px] font-medium text-ink">
             {loadError}
           </p>
           <button type="button" onClick={() => void load()} className={secondaryButton}>
@@ -139,7 +139,7 @@ function RulesForm({ stored, onSaved }: { stored: Settings; onSaved: (next: Sett
       <fieldset className="min-w-0">
         <legend className={labelClass}>What a customer can get for goods brought back</legend>
         {WAYS.map(([key, label]) => (
-          <label key={key} htmlFor={key} className="flex min-h-11 items-center justify-between gap-4 text-[15px] font-bold text-ink">
+          <label key={key} htmlFor={key} className="flex min-h-11 items-center justify-between gap-4 text-[15px] font-semibold text-ink">
             {label}
             <input
               id={key}
@@ -147,7 +147,7 @@ function RulesForm({ stored, onSaved }: { stored: Settings; onSaved: (next: Sett
               role="switch"
               checked={values[key]}
               onChange={(event) => form.set({ [key]: event.target.checked })}
-              className="h-6 w-11 shrink-0 accent-primary"
+              className="h-6 w-11 shrink-0 accent-primary-ink"
             />
           </label>
         ))}
@@ -171,12 +171,12 @@ function RulesForm({ stored, onSaved }: { stored: Settings; onSaved: (next: Sett
         <FieldNotes id="return-days" hint={DAYS_HINT} error={daysError} />
       </div>
 
-      <p data-rule="" className="rounded-xl border border-line-soft bg-surface px-3.5 py-2.5 text-[14px] font-semibold text-ink">
+      <p data-rule="" className="rounded-xl bg-surface px-3.5 py-2.5 text-[14px] font-medium text-ink">
         {returnRule(values, settingsBody.shape.returnDays.safeParse(days).success ? days : undefined)}
       </p>
 
       {formError && (
-        <p role="alert" className="rounded-xl border border-danger bg-danger-bg px-3.5 py-2.5 text-[14px] font-semibold text-ink">
+        <p role="alert" className="rounded-xl border border-danger bg-danger-bg px-3.5 py-2.5 text-[14px] font-medium text-ink">
           {formError}
         </p>
       )}

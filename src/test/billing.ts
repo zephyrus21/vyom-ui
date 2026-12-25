@@ -11,6 +11,7 @@ export function bp(n: number, o: Partial<BillingProduct> = {}, ...variants: Part
   return {
     id: pid(n),
     name: `Product ${n}`,
+    categoryId: null,
     photoVersion: null,
     optionNames: [],
     unitName: "pcs",

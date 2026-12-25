@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { z } from "zod";
 import { api, ApiError, messageOf } from "@/lib/api.ts";
 import { useBranch } from "@/lib/branch-store.ts";
-import { money } from "@/lib/receipt-text.ts";
+import { dayText, money } from "@/lib/receipt-text.ts";
 import type { cashHereResponse } from "@/shared/cashbook-schemas.ts";
 import type { LineKind } from "@/shared/cashbook.ts";
 import { todayIn } from "@/shared/stock-rules.ts";
@@ -77,6 +77,13 @@ export const signedMoneyText = (amount: string, currency: string): string =>
 /** A balance, which may be below zero: "− ₹50". */
 export const balanceText = (amount: string, currency: string): string =>
   amount.startsWith("-") ? `− ${money(amount.slice(1), currency)}` : money(amount, currency);
+
+/** What the dates of a filter cover, for a figure's label. "" is no date. */
+export function periodText(from: string, to: string, today: string): string {
+  if (from && to) return from !== to ? `${dayText(from)} – ${dayText(to)}` : from === today ? "Today" : dayText(from);
+  if (from) return `From ${dayText(from)}`;
+  return to ? `Up to ${dayText(to)}` : "All time";
+}
 
 export const DAY = 86_400_000;
 

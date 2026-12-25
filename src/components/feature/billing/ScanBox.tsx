@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, type RefObject } from "react";
+import { ScanBarcode } from "lucide-react";
 import { inputClass } from "@/components/feature/settings/Field.tsx";
 import { useScanKeys } from "@/components/feature/stock/scanKeys.ts";
 import { barcodeProblem } from "@/lib/stock-form.ts";
@@ -21,11 +22,17 @@ export function useTypeToBox(boxRef: RefObject<HTMLInputElement | null>) {
   }, [boxRef]);
 }
 
+// Keys closer together than this are a scanner's (scanKeys.ts judges the same way).
+const FAST_MS = 40;
+
 // The box that is always ready. Typing searches; Enter, which a scanner sends, adds by barcode. A scan made anywhere else
 // on the screen lands here; one made into a number box on the bill leaves the box as it was. While a dialog is open the
 // scan is collected instead, so its Enter never presses a button.
-// `off` while the payment dialog reads the keys itself. `byHand`: Enter in the box itself, too slow for a fast scanner.
-export function ScanBox({ value, onChange, onScan, boxRef, off, onBroken, readingRef }: { value: string; onChange: (text: string) => void; onScan: (code: string, byHand?: boolean) => void; boxRef: RefObject<HTMLInputElement | null>; off?: boolean; onBroken: (message: string) => void; readingRef: RefObject<(() => boolean) | null> }) {
+// `off` while the payment dialog reads the keys itself. `byHand`: typed into the box itself, not at a scanner's speed.
+// `hint`: what Enter will do, after the word "Enter".
+export function ScanBox({ hint, value, onChange, onScan, boxRef, off, onBroken, readingRef }: { hint: string; value: string; onChange: (text: string) => void; onScan: (code: string, byHand?: boolean) => void; boxRef: RefObject<HTMLInputElement | null>; off?: boolean; onBroken: (message: string) => void; readingRef: RefObject<(() => boolean) | null> }) {
+  // How many keys into the box came as fast as a scanner's, up to the last one.
+  const row = useRef({ at: 0, n: 0 });
   // Before the reader of keys, which has to know the box a scan's first character lands in.
   useTypeToBox(boxRef);
 
@@ -59,7 +66,8 @@ export function ScanBox({ value, onChange, onScan, boxRef, off, onBroken, readin
   }, [boxRef]);
 
   return (
-    <div className="min-w-0">
+    <div className="relative min-w-0">
+      <ScanBarcode size={22} aria-hidden className="pointer-events-none absolute left-4 top-[17px] text-ink-muted" />
       <label htmlFor="bill-scan" className="sr-only">
         Scan or search
       </label>
@@ -69,18 +77,33 @@ export function ScanBox({ value, onChange, onScan, boxRef, off, onBroken, readin
         type="search"
         value={value}
         onChange={(event) => onChange(event.target.value)}
+        aria-describedby={hint ? "bill-scan-hint" : undefined}
         onKeyDown={(event) => {
+          const { at, n } = row.current;
+          const quick = event.timeStamp - at < FAST_MS;
+          if (event.key.length === 1) row.current = { at: event.timeStamp, n: quick ? n + 1 : 1 };
           if (event.key !== "Enter") return;
           event.preventDefault();
           const code = event.currentTarget.value.trim();
-          if (code !== "") onScan(code, true);
+          row.current = { at: 0, n: 0 };
+          // Three fast keys and a fast Enter: a scanner, whose text is a barcode and never a name.
+          if (code !== "") onScan(code, !(quick && n >= 3));
         }}
         maxLength={120}
         placeholder="Scan or search…"
         autoComplete="off"
         enterKeyHint="go"
-        className={`${inputClass} w-full`}
+        className={`${inputClass} h-14 w-full rounded-2xl! pl-[52px] text-lg ${hint ? "lg:pr-[50%]" : ""}`}
       />
+      {/* Under the box on a phone; inside it at the right where there is room. Always there, so that it is read out. */}
+      <p aria-live="polite" id="bill-scan-hint" className={hint ? "pointer-events-none mt-1.5 px-1 text-[14px] leading-tight text-ink-muted lg:absolute lg:right-3 lg:top-0 lg:mt-0 lg:flex lg:h-14 lg:w-[46%] lg:items-center lg:justify-end lg:text-right" : "sr-only"}>
+        {hint && (
+          <span className="min-w-0 [overflow-wrap:anywhere] lg:line-clamp-2">
+            <kbd className="font-sans font-semibold text-ink">Enter</kbd>
+            {` ${hint}`}
+          </span>
+        )}
+      </p>
     </div>
   );
 }

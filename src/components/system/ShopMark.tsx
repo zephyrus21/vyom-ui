@@ -8,7 +8,7 @@ export function ShopMark({ logoUrl, size }: { logoUrl: string | null; size: "sm"
     return <img src={logoUrl} alt="" className={`${box} shrink-0 object-cover`} />;
   }
   return (
-    <div aria-hidden className={`${box} flex shrink-0 items-center justify-center bg-primary text-on-primary`}>
+    <div aria-hidden className={`${box} flex shrink-0 items-center justify-center bg-primary text-on-primary ring-1 ring-inset ring-ink/10`}>
       <Store size={size === "lg" ? 34 : 22} strokeWidth={1.8} />
     </div>
   );

@@ -33,9 +33,9 @@ const WAYS: [Way, string, string][] = [
 const CLOSE_WARNING = "The bill may already be cancelled. Close, then look at it: a cancelled bill says what was given back.";
 // Refusals the API gives after it has looked for the request's key: a saved first try would have answered with success.
 const AFTER_KEY_CHECK = ["NOT_FOUND", "VALIDATION", "ALREADY_CANCELLED", "CANCEL_CHANGED", "HAS_RETURN", "CASH_QUESTION"];
-const box = "rounded-xl border border-danger bg-danger-bg px-3.5 py-2.5 text-[14px] font-semibold text-ink [overflow-wrap:anywhere]";
-const card = "space-y-1.5 rounded-xl border border-line bg-surface px-3.5 py-2.5 text-[14px] text-ink [overflow-wrap:anywhere]";
-const radioRow = "flex min-h-11 cursor-pointer items-start gap-3 rounded-xl border border-line bg-panel px-3.5 py-2.5";
+const box = "rounded-xl border border-danger bg-danger-bg px-3.5 py-2.5 text-sm font-medium text-ink [overflow-wrap:anywhere]";
+const card = "space-y-1.5 rounded-xl bg-ink/5 px-3.5 py-2.5 text-[14px] text-ink [overflow-wrap:anywhere]";
+const radioRow = "flex min-h-11 cursor-pointer items-start gap-3 rounded-xl bg-ink/5 px-3.5 py-2.5";
 
 const isZero = (amount: string) => !/[1-9]/.test(amount);
 
@@ -235,12 +235,12 @@ export function CancelDialog({
       <legend className={labelClass}>Give it back by</legend>
       <div className="grid grid-cols-3 gap-2">
         {WAYS.map(([value, label]) => (
-          <label key={value} className="flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl border border-line bg-panel px-2 text-[14px] font-bold text-ink">
+          <label key={value} className="flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-full bg-ink/5 px-2 text-sm font-medium text-ink">
             <input
               id={`way-${value}`}
               type="radio"
               name="way"
-              className="h-5 w-5 shrink-0 accent-primary"
+              className="h-5 w-5 shrink-0 accent-primary-ink"
               style={{ width: 20 }}
               checked={method === value}
               onChange={() => {
@@ -262,7 +262,7 @@ export function CancelDialog({
         id={`money-${value}`}
         type="radio"
         name="money"
-        className="mt-0.5 h-5 w-5 shrink-0 accent-primary"
+        className="mt-0.5 h-5 w-5 shrink-0 accent-primary-ink"
         style={{ width: 20 }}
         checked={choice === value}
         onChange={() => {
@@ -271,7 +271,7 @@ export function CancelDialog({
         }}
       />
       <span className="min-w-0 [overflow-wrap:anywhere]">
-        <span className="block text-[15px] font-bold text-ink">{title}</span>
+        <span className="block text-[15px] font-semibold text-ink">{title}</span>
         {after !== null && <span className="block text-[13px] text-ink-muted">{after}</span>}
       </span>
     </label>
@@ -305,15 +305,15 @@ export function CancelDialog({
           className="space-y-4"
         >
           <fieldset disabled={frozen !== null || busy} className="min-w-0 space-y-4 border-0 p-0">
-            <p className="text-[14px] font-semibold text-ink">{"A cancelled bill can't be brought back. Its number stays."}</p>
+            <p className="text-sm font-medium text-ink">{"A cancelled bill can't be brought back. Its number stays."}</p>
             {preview.earlierMonth && bill.seller.gstin !== "" && (
-              <p className="rounded-xl border border-line bg-warn-bg px-3.5 py-2.5 text-[14px] font-semibold text-ink">
+              <p className="rounded-xl bg-warn-bg px-3.5 py-2.5 text-sm font-medium text-warn">
                 This bill is from an earlier month. GST may already have been filed for it.
               </p>
             )}
 
             <div className={card}>
-              <h3 className="font-extrabold">Stock</h3>
+              <h3 className="font-semibold">Stock</h3>
               {stock.length === 0 && blocked.length === 0 && <p>No stock goes back for this bill.</p>}
               {stock.length > 0 && (
                 <>
@@ -326,7 +326,7 @@ export function CancelDialog({
                 </>
               )}
               {blocked.length > 0 && (
-                <ul className="space-y-1 rounded-lg bg-warn-bg px-2.5 py-2 font-semibold">
+                <ul className="space-y-1 rounded-lg bg-warn-bg px-2.5 py-2 font-medium text-warn">
                   {blocked.map((l, i) => (
                     <li key={i}>{`Does not go back: ${l.qty} ${l.unitName} of ${l.name}. ${l.problem} Check its count and enter it by hand if needed.`}</li>
                   ))}
@@ -335,7 +335,7 @@ export function CancelDialog({
             </div>
 
             <div className={card}>
-              <h3 className="font-extrabold">Money</h3>
+              <h3 className="font-semibold">Money</h3>
               {preview.balance !== null && <p>{sentence(`${owes(preview.balance, currency, false)} now`)}</p>}
               {!isZero(preview.udhaar) && <p>{`${money(preview.udhaar, currency)} of udhaar from this bill comes off the account.`}</p>}
               {preview.loyalty && preview.loyalty.back !== 0 && <p>{`Points used on this bill go back to the customer: ${preview.loyalty.back}.`}</p>}
@@ -343,8 +343,8 @@ export function CancelDialog({
               {!isZero(preview.reversedWriteOff) && <p>{`${money(preview.reversedWriteOff, currency)} that was written off for this bill is reversed.`}</p>}
               {given && !isZero(preview.paid) && <p>{`${money(preview.paid, currency)} was paid for this bill at the counter.`}</p>}
               {!isZero(preview.overpaid) && <p>{`${money(preview.overpaid, currency)} paid later towards its udhaar is not needed for other bills.`}</p>}
-              {must > 0n && <p className="font-semibold">{`${kept} of this was paid with returned goods. This shop gives no money back for returns, so it stays as the customer's credit.`}</p>}
-              {!given && <p className="font-semibold">No money is given back.</p>}
+              {must > 0n && <p className="font-medium">{`${kept} of this was paid with returned goods. This shop gives no money back for returns, so it stays as the customer's credit.`}</p>}
+              {!given && <p className="font-medium">No money is given back.</p>}
               {!given && preview.balanceIfGiven !== null && <p>{after(preview.balanceIfGiven)}</p>}
               {given && must === 0n && preview.account === "deleted" && <p>This customer was deleted, so the money can only be given back.</p>}
               {given && must === 0n && preview.account === null && <p>This bill has no customer account, so the money can only be given back.</p>}
@@ -360,7 +360,7 @@ export function CancelDialog({
               </fieldset>
             )}
             {back > 0n && !canKeep && (
-              <p className="text-[15px] font-bold text-ink">
+              <p className="text-[15px] font-semibold text-ink">
                 {`Give back ${handed}`}
                 {preview.balanceIfGiven !== null && <span className="block text-[13px] font-normal text-ink-muted">{after(preview.balanceIfGiven)}</span>}
               </p>

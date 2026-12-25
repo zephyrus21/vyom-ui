@@ -111,11 +111,11 @@ export function StaffList() {
 
   if (data === null) {
     return (
-      <section aria-labelledby="staff" className="rounded-[20px] border border-line bg-panel p-5 shadow-card">
+      <section aria-labelledby="staff" className="min-w-0">
         <Heading headingRef={headingRef} onAdd={undefined} />
         {loadError ? (
           <div className="mt-4 flex flex-wrap items-center gap-3">
-            <p role="alert" className="text-[14px] font-semibold text-ink">
+            <p role="alert" className="text-[14px] font-medium text-ink">
               {loadError}
             </p>
             <button type="button" onClick={retry} className={secondaryButton}>
@@ -149,10 +149,10 @@ export function StaffList() {
     return (
       <li key={row.id} className="flex flex-col gap-3 py-4 first:pt-0 last:pb-0 sm:flex-row sm:items-center">
         <div className="min-w-0 flex-1">
-          <p className="flex min-w-0 flex-wrap items-center gap-2 text-[15px] font-bold text-ink">
+          <p className="flex min-w-0 flex-wrap items-center gap-2 text-[15px] font-semibold text-ink">
             <span className="min-w-0 [overflow-wrap:anywhere]">{row.name}</span>
-            <span className="rounded-lg bg-surface px-2 py-0.5 text-[12px] font-bold text-ink-muted">{roleLabel(row)}</span>
-            {row.archivedAt && <span className="rounded-lg bg-surface-dark px-2 py-0.5 text-[12px] font-bold text-ink">Archived</span>}
+            <span className="rounded-lg bg-surface px-2 py-0.5 text-[12px] font-medium text-ink-muted">{roleLabel(row)}</span>
+            {row.archivedAt && <span className="rounded-lg bg-surface-dark px-2 py-0.5 text-[12px] font-medium text-ink">Archived</span>}
           </p>
           <p className="mt-1 text-[13px] text-ink-muted [overflow-wrap:anywhere]">
             User ID {row.userId} · {branchText(row)}
@@ -199,7 +199,7 @@ export function StaffList() {
                     setConfirmError(null);
                     setConfirming({ row, action: "delete" });
                   }}
-                  className={`${secondaryButton} border-danger`}
+                  className={`${secondaryButton} border border-danger`}
                 >
                   Delete
                 </button>
@@ -212,11 +212,11 @@ export function StaffList() {
   };
 
   return (
-    <section aria-labelledby="staff" className="rounded-[20px] border border-line bg-panel p-5 shadow-card">
+    <section aria-labelledby="staff" className="min-w-0">
       <Heading headingRef={headingRef} onAdd={() => setEditing("new")} />
       {loadError && (
         <div className="mt-4 flex flex-wrap items-center gap-3">
-          <p role="alert" className="text-[14px] font-semibold text-ink">
+          <p role="alert" className="text-[14px] font-medium text-ink">
             {loadError}
           </p>
           <button type="button" onClick={retry} className={secondaryButton}>
@@ -233,7 +233,7 @@ export function StaffList() {
 
       {archived.length > 0 && (
         <div className="mt-5 border-t border-line-soft pt-4">
-          <h3 className="text-[14px] font-bold text-ink-muted">Archived ({archived.length})</h3>
+          <h3 className="text-[14px] font-semibold text-ink-muted">Archived ({archived.length})</h3>
           <ul className="mt-2 divide-y divide-line-soft">{archived.map(personRow)}</ul>
         </div>
       )}
@@ -252,7 +252,7 @@ export function StaffList() {
         <Modal title={CONFIRM[confirming.action].title(confirming.row.name)} onClose={() => setConfirming(null)} busy={busy}>
           <p className="text-[14px] text-ink-muted [overflow-wrap:anywhere]">{CONFIRM[confirming.action].body(confirming.row.name)}</p>
           {confirmError && (
-            <p role="alert" className="mt-3 rounded-xl border border-danger bg-danger-bg px-3.5 py-2.5 text-[14px] font-semibold text-ink">
+            <p role="alert" className="mt-3 rounded-xl border border-danger bg-danger-bg px-3.5 py-2.5 text-[14px] font-medium text-ink">
               {confirmError}
             </p>
           )}
@@ -285,7 +285,7 @@ export function StaffList() {
 function Heading({ onAdd, headingRef }: { onAdd: (() => void) | undefined; headingRef: RefObject<HTMLHeadingElement | null> }) {
   return (
     <div className="flex items-center justify-between gap-3">
-      <h2 id="staff" ref={headingRef} tabIndex={-1} className="rounded text-lg font-bold text-ink outline-none">
+      <h2 id="staff" ref={headingRef} tabIndex={-1} className="rounded text-lg font-semibold text-ink outline-none">
         Staff
       </h2>
       {onAdd && (

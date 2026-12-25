@@ -101,7 +101,8 @@ export function toBody(d: Draft, o: BodyOptions) {
     asksPrice: !d.countsStock && d.asksPrice,
     returnable: d.returnable,
     lowStockLevel: orNull(d.lowStockLevel),
-    packSize: d.packsOn ? orNull(d.packSize) : null,
+    // Ticked with no size: sent as typed, so that it is refused at its field and not saved without packs.
+    packSize: d.packsOn ? d.packSize.trim() : null,
     pieceUnitId: !d.packsOn || d.pieceUnitId === "" ? null : d.pieceUnitId,
     optionNames: isTable(d.model) ? livingOptions(d.model).map((x) => x.name.trim()) : [],
     details: d.details.filter((x) => x.label.trim() !== "" || x.value.trim() !== "").map((x) => ({ label: x.label.trim(), value: x.value.trim() })),

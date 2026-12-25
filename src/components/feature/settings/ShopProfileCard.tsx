@@ -99,15 +99,15 @@ export function ShopProfileCard() {
   };
 
   return (
-    <section aria-labelledby="shop-profile" className="min-w-0 rounded-[20px] border border-line bg-panel p-5 shadow-card">
-      <h2 id="shop-profile" ref={headingRef} tabIndex={-1} className="rounded text-lg font-bold text-ink outline-none">
+    <section aria-labelledby="shop-profile" className="min-w-0">
+      <h2 id="shop-profile" ref={headingRef} tabIndex={-1} className="rounded text-lg font-semibold text-ink outline-none">
         Shop details
       </h2>
 
       <div className="mt-4 flex flex-col gap-4 sm:flex-row sm:items-center">
         <ShopMark logoUrl={me.shop.logoUrl} size="lg" />
         <div className="min-w-0 flex-1">
-          <p className="text-[14px] font-bold text-ink">Logo</p>
+          <p className="text-[14px] font-semibold text-ink">Logo</p>
           <p className="mt-1 text-[13px] text-ink-muted">PNG, JPEG or WebP. Larger pictures are shrunk for you.</p>
           <div className="mt-3 flex flex-wrap gap-2.5">
             <button type="button" onClick={() => fileRef.current?.click()} disabled={logoBusy} className={secondaryButton}>
@@ -130,7 +130,7 @@ export function ShopProfileCard() {
             onChange={onPickLogo}
           />
           {logoError && (
-            <p role="alert" className="mt-2.5 text-[13px] font-semibold text-ink">
+            <p role="alert" className="mt-2.5 text-[13px] font-medium text-ink">
               {logoError}
             </p>
           )}
@@ -165,7 +165,7 @@ export function ShopProfileCard() {
           <FieldNotes id="shop-tagline" error={errors.tagline} />
         </div>
         {formError && (
-          <p role="alert" className="rounded-xl border border-danger bg-danger-bg px-3.5 py-2.5 text-[14px] font-semibold text-ink">
+          <p role="alert" className="rounded-xl border border-danger bg-danger-bg px-3.5 py-2.5 text-[14px] font-medium text-ink">
             {formError}
           </p>
         )}

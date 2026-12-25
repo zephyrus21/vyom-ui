@@ -2,9 +2,8 @@
 import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SessionProvider } from "@/components/system/SessionProvider.tsx";
-import { apiError, button, errorFor, field, json, makeMe, mount, typeInto } from "@/test/dom.tsx";
-import { BACKGROUND_PROBLEM, FAR_FROM_BACKGROUND_PROBLEM, ThemeCard } from "./ThemeCard.tsx";
-import { themeProblem } from "@/shared/theme.ts";
+import { apiError, button, field, json, makeMe, mount, typeInto } from "@/test/dom.tsx";
+import { ThemeCard } from "./ThemeCard.tsx";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 
@@ -41,21 +40,14 @@ describe("ThemeCard preview", () => {
     expect(primary()).toBe("");
   });
 
-  it("disables Save, and says why, for a theme that is hard to read", () => {
-    renderCard();
-    typeInto(field(document.body, "Background colour"), "#202020");
-    expect(button(document.body, "Save theme").disabled).toBe(true);
-    expect(document.body.textContent).toContain("Choose a lighter background.");
-  });
-
   it("a refused save puts the saved colour back on the page and keeps the picks", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => apiError(400, "THEME_UNREADABLE", "These colours are hard to read together.")));
+    vi.stubGlobal("fetch", vi.fn(async () => apiError(500, "INTERNAL", "Something went wrong.")));
     renderCard();
     typeInto(field(document.body, "Main colour"), "#1f5f99");
     await act(async () => button(document.body, "Save theme").click());
     expect(primary()).toBe("");
     expect(field(document.body, "Main colour").value).toBe("#1f5f99");
-    expect(document.body.textContent).toContain("These colours are hard to read together.");
+    expect(document.body.textContent).toContain("Something went wrong.");
   });
 });
 
@@ -69,7 +61,6 @@ describe("ThemeCard follows the saved theme", () => {
       </SessionProvider>,
     );
     expect(field(document.body, "Main colour").value).toBe("#1f5f99");
-    expect(field(document.body, "Background colour").value).toBe("#f5f0e6");
     expect(button(document.body, "Save theme").disabled).toBe(false);
   });
 
@@ -82,24 +73,6 @@ describe("ThemeCard follows the saved theme", () => {
     );
     expect(button(document.body, "Save theme").disabled).toBe(true);
     expect(primary()).toBe("");
-  });
-});
-
-describe("ThemeCard error wiring", () => {
-  it("points both inputs at the error that is shown, and marks only the input at fault", () => {
-    renderCard();
-    typeInto(field(document.body, "Background colour"), "#202020");
-    const background = field(document.body, "Background colour");
-    const main = field(document.body, "Main colour");
-    expect(errorFor(background)).toBe(BACKGROUND_PROBLEM);
-    expect(errorFor(main)).toBe(BACKGROUND_PROBLEM);
-    expect(background.getAttribute("aria-invalid")).toBe("true");
-    expect(main.getAttribute("aria-invalid")).toBeNull();
-  });
-
-  it("uses the exact messages the shared check gives, so a change there is caught", () => {
-    expect(themeProblem({ primary: "#7c4a1e", background: "#202020" })).toBe(BACKGROUND_PROBLEM);
-    expect(themeProblem({ primary: "#fdf6ee", background: "#fdf6ee" })).toBe(FAR_FROM_BACKGROUND_PROBLEM);
   });
 });
 
@@ -119,13 +92,28 @@ describe("ThemeCard round 2", () => {
 describe("ThemeCard types in every field", () => {
   it("erases each colour and restores it without a crash", () => {
     renderCard();
-    for (const label of ["Main colour", "Background colour"]) {
-      const original = field(document.body, label).value;
-      act(() => typeInto(field(document.body, label), ""));
-      act(() => typeInto(field(document.body, label), original));
-    }
+    const original = field(document.body, "Main colour").value;
+    act(() => typeInto(field(document.body, "Main colour"), ""));
+    act(() => typeInto(field(document.body, "Main colour"), original));
     expect(field(document.body, "Main colour").value).toBe("#7c4a1e");
-    expect(field(document.body, "Background colour").value).toBe("#fdf6ee");
+  });
+});
+
+describe("ThemeCard has one colour", () => {
+  it("offers no background colour", () => {
+    renderCard();
+    expect(document.body.textContent).not.toContain("Background colour");
+    expect(document.querySelectorAll('input[type="color"]')).toHaveLength(1);
+  });
+
+  it("a preset picks only the main colour, and is marked by it whatever background is stored", async () => {
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => json(200, { ...makeMe().shop }));
+    vi.stubGlobal("fetch", fetchMock);
+    mounted = mount(<SessionProvider me={makeMe({ theme: { primary: "#7c4a1e", background: "#202020" } })}><ThemeCard /></SessionProvider>);
+    expect(button(document.body, "Walnut").getAttribute("aria-pressed")).toBe("true");
+    act(() => button(document.body, "Ocean").click());
+    await act(async () => button(document.body, "Save theme").click());
+    expect(JSON.parse(fetchMock.mock.calls[0]![1]!.body as string)).toEqual({ theme: { primary: "#1f5f99", background: "#202020" } });
   });
 });
 

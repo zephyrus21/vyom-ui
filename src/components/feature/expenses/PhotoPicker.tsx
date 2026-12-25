@@ -29,7 +29,7 @@ export function PhotoPicker({ label, onPick }: { label: string; onPick: (blob: B
           void pick(event.target.files?.[0]);
           event.target.value = "";
         }}
-        className="min-h-11 w-full min-w-0 text-[15px] text-ink file:mr-3 file:min-h-11 file:rounded-xl file:border file:border-primary file:bg-panel file:px-4 file:font-bold file:text-ink"
+        className="min-h-11 w-full min-w-0 text-[15px] text-ink file:mr-3 file:min-h-11 file:rounded-xl file:border file:border-primary-ink file:bg-panel file:px-4 file:font-bold file:text-ink"
       />
       <FieldNotes id="expense-photo" error={error} />
     </div>

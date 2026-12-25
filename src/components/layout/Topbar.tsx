@@ -1,23 +1,32 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Loader2 } from "lucide-react";
 import { BranchSwitcher } from "./BranchSwitcher.tsx";
 import { ShopMark } from "@/components/system/ShopMark.tsx";
 import { SignOutButton } from "@/components/system/SignOutButton.tsx";
 import { useSession } from "@/components/system/SessionProvider.tsx";
+import { primaryButton, secondaryButton } from "@/components/feature/settings/Field.tsx";
 import { Modal } from "@/components/ui/Modal.tsx";
 import { applyBranch } from "@/components/feature/settings/branches.ts";
 import { isGone, onRefused } from "@/components/feature/settings/form.ts";
 import { api, messageOf } from "@/lib/api.ts";
 import { useBranch } from "@/lib/branch-store.ts";
 import { toast } from "@/lib/ui-store.ts";
-import { hasPermission } from "@/shared/permissions.ts";
+import { hasPermission, roleLabel } from "@/shared/permissions.ts";
 import type { BranchRow } from "@/shared/schemas.ts";
 
 type Confirming = { id: string; name: string; isOpen: boolean };
 
-export function Topbar() {
+function initials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "?";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+}
+
+// The top of the frame: the shop, the menu (wide screens), the branch and whether it is open, the person.
+export function Topbar({ menu }: { menu?: ReactNode }) {
   const session = useSession();
   const { me } = session;
   const activeId = useBranch((state) => state.activeBranchId);
@@ -46,19 +55,22 @@ export function Topbar() {
     }
   };
 
-  const pillClass = `inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 py-1.5 text-[12.5px] font-bold text-ink ${
-    branch?.isOpen ? "bg-success-bg" : "bg-danger-bg"
-  }`;
-  const dot = <span aria-hidden className={`h-2 w-2 rounded-full ${branch?.isOpen ? "bg-success" : "bg-danger"}`} />;
+  const pillClass = "inline-flex min-h-11 items-center gap-2 rounded-full px-2 text-[15px] font-medium text-on-primary";
+  const dot = <span aria-hidden className={`h-2.5 w-2.5 rounded-full ring-[3px] ring-on-primary/30 ${branch?.isOpen ? "bg-open" : "bg-danger"}`} />;
+  const person = `${me.user.name}, ${roleLabel(me.user)}`;
 
   return (
     <>
-      <header className="sticky top-0 z-40 flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line bg-panel/95 px-4 py-3 backdrop-blur lg:px-6">
-        <div className="flex min-w-0 flex-[1_1_10rem] items-center gap-2.5 lg:hidden">
+      {/* One row of --bar from the wide layout up; on a phone it may take two. */}
+      <header className="sticky top-0 z-40 flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 bg-primary px-4 py-2 text-on-primary lg:h-16 lg:flex-nowrap lg:gap-x-4 lg:py-0 xl:gap-x-6 xl:px-[22px]">
+        <div className="flex min-w-0 max-w-full flex-[1_1_min-content] items-center gap-2.5 lg:max-w-[260px] lg:flex-[0_1_auto]">
           <ShopMark logoUrl={me.shop.logoUrl} size="sm" />
-          <p className="min-w-0 truncate text-base font-extrabold text-ink">{me.shop.name}</p>
+          <p title={me.shop.name} className="shop-name line-clamp-2 min-w-0 text-[21px] leading-[1.1] [overflow-wrap:break-word] lg:text-[20px] xl:text-[23px]">
+            {me.shop.name}
+          </p>
         </div>
-        <div className="ml-auto flex items-center gap-2.5">
+        {menu}
+        <div className="ml-auto flex shrink-0 items-center gap-1.5 xl:gap-3">
           {me.branches.length >= 2 && <BranchSwitcher />}
           {branch &&
             (hasPermission(me.user, "store.status") ? (
@@ -67,7 +79,7 @@ export function Topbar() {
                 onClick={() => setConfirming({ id: branch.id, name: branch.name, isOpen: branch.isOpen })}
                 aria-haspopup="dialog"
                 title="Change this branch's status"
-                className={`${pillClass} transition-transform active:scale-95`}
+                className={`${pillClass} on-frame hover:bg-on-primary/15 active:scale-95 motion-safe:transition-transform`}
               >
                 {dot}
                 {branch.isOpen ? "Open" : "Closed"}
@@ -78,7 +90,10 @@ export function Topbar() {
                 {branch.isOpen ? "Open" : "Closed"}
               </span>
             ))}
-          <SignOutButton iconOnly className="px-2.5 lg:hidden" />
+          <span role="img" aria-label={person} title={person} className="hidden h-[38px] w-[38px] shrink-0 items-center justify-center rounded-full bg-on-primary/15 text-sm font-semibold lg:flex">
+            {initials(me.user.name)}
+          </span>
+          <SignOutButton iconOnly className="on-frame border-0! bg-transparent! min-w-11 px-2.5! text-on-primary!" />
         </div>
       </header>
 
@@ -98,7 +113,7 @@ export function Topbar() {
               type="button"
               onClick={() => setOpen(confirming)}
               disabled={saving}
-              className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-[15px] font-bold text-on-primary"
+              className={`${primaryButton} flex-1`}
             >
               {saving && <Loader2 size={16} className="animate-spin" />}
               {confirming.isOpen ? "Close branch" : "Open branch"}
@@ -107,7 +122,7 @@ export function Topbar() {
               type="button"
               onClick={() => setConfirming(null)}
               disabled={saving}
-              className="min-h-11 flex-1 rounded-xl border border-primary px-4 py-3 text-[15px] font-bold text-ink"
+              className={`${secondaryButton} flex-1`}
             >
               Cancel
             </button>
