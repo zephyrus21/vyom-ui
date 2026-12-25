@@ -3,7 +3,7 @@ import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { apiError, button, field, json, typeInto } from "@/test/dom.tsx";
 import { server } from "@/test/products.tsx";
-import { makeMe, renderStock, settle } from "@/test/stock.tsx";
+import { makeMe, renderStock, scan, settle } from "@/test/stock.tsx";
 import { Categories } from "./Categories.tsx";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }), usePathname: () => "/expenses" }));
@@ -23,6 +23,22 @@ afterEach(() => {
 });
 
 describe("the categories dialog", () => {
+  it("takes no scan as a category or a name", async () => {
+    const api = server({ "GET /expense-categories": json(200, { items: [{ id: RENT, name: "Rent", archived: false }] }) });
+    vi.stubGlobal("fetch", api.fetchMock);
+    view = renderStock(<Categories canAdd onClose={() => {}} />, makeMe());
+    await settle();
+    for (const label of ["New category", "Rent"]) {
+      const box = field(document.body, label) as HTMLInputElement;
+      const before = box.value;
+      act(() => box.focus());
+      await act(async () => scan("8901234567890"));
+      expect(box.value).toBe(before);
+    }
+    expect(api.sent.filter((s) => s.method !== "GET")).toEqual([]);
+    expect(document.body.textContent).toContain("A barcode was scanned.");
+  });
+
   it("adds, renames and puts away, and shows the server's refusal", async () => {
     let posts = 0;
     const api = server({

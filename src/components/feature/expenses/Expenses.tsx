@@ -5,9 +5,11 @@ import { Loader2, Plus, SlidersHorizontal } from "lucide-react";
 import type { z } from "zod";
 import { useTypeToBox } from "@/components/feature/billing/ScanBox.tsx";
 import { inputClass, labelClass, primaryButton, secondaryButton } from "@/components/feature/settings/Field.tsx";
+import { selectClass } from "@/components/feature/stock/TextBox.tsx";
 import { useSession } from "@/components/system/SessionProvider.tsx";
 import { api, messageOf } from "@/lib/api.ts";
 import { useBranch } from "@/lib/branch-store.ts";
+import { useGet } from "@/lib/cashbook.ts";
 import { WAY_TEXT } from "@/lib/expense-form.ts";
 import { dayText, money } from "@/lib/receipt-text.ts";
 import { toast } from "@/lib/ui-store.ts";
@@ -21,7 +23,6 @@ import { expensesChanged, useWaiting } from "./waiting.ts";
 type Filters = { from: string; to: string; categoryId: string; state: string; way: string; payee: string };
 const NO_FILTERS: Filters = { from: "", to: "", categoryId: "", state: "", way: "", payee: "" };
 const SEARCH_WAIT_MS = 250;
-const selectClass = "min-h-11 w-full min-w-0 rounded-xl border-[1.5px] border-line bg-panel px-3 text-[15px] text-ink outline-none focus:border-primary";
 
 // The expenses of the active branch. Another branch starts the screen afresh.
 export function Expenses() {
@@ -44,8 +45,10 @@ function BranchExpenses() {
   const [adding, setAdding] = useState(false);
   const [viewing, setViewing] = useState<{ id: string; notice: string | null; unsent?: Unsent[] } | null>(null);
   const [listing, setListing] = useState(false);
-  const [categories, setCategories] = useState<z.infer<typeof expenseCategoriesResponse>["items"]>([]);
-  const [payees, setPayees] = useState<string[]>([]);
+  // For the filters; asked again with the list, and after the categories dialog.
+  const stamp = attempt * 2 + Number(listing);
+  const categories = useGet<z.infer<typeof expenseCategoriesResponse>>("/expense-categories", stamp).data?.items ?? [];
+  const payees = useGet<z.infer<typeof expensePayeesResponse>>("/expenses/payees", stamp).data?.payees ?? [];
   const generation = useRef(0);
   const last = useRef<string | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -77,18 +80,6 @@ function BranchExpenses() {
     );
   }, [key]);
 
-  // For the filters. Without them the filter lists are just empty, and another try comes with the next change.
-  useEffect(() => {
-    api<z.infer<typeof expenseCategoriesResponse>>("GET", "/expense-categories").then(
-      (read) => setCategories(read.items),
-      () => {},
-    );
-    api<z.infer<typeof expensePayeesResponse>>("GET", "/expenses/payees").then(
-      (read) => setPayees(read.payees),
-      () => {},
-    );
-  }, [attempt, listing]);
-
   // A dialog gone with its opener: the focus goes to the row it was about.
   useEffect(() => {
     if (viewing !== null || adding || last.current === null) return;
@@ -115,8 +106,9 @@ function BranchExpenses() {
     last.current = saved.id;
     expensesChanged();
     changed();
-    toast(saved.state === "paid" ? `${saved.number} saved.` : `${saved.number} sent for approval.`, "success");
-    if (notice !== null) setViewing({ id: saved.id, notice, unsent });
+    // The opened expense says it itself, and a toast would lie over its buttons.
+    if (notice !== null || unsent?.length) setViewing({ id: saved.id, notice, unsent });
+    else toast(saved.state === "paid" ? `${saved.number} saved.` : `${saved.number} sent for approval.`, "success");
   };
 
   const set = (patch: Partial<Filters>) => setFilters((f) => ({ ...f, ...patch }));
@@ -161,8 +153,13 @@ function BranchExpenses() {
         )}
       </div>
       {!hasPermission(me.user, "expense.view") && <p className="text-[14px] text-ink-muted">These are the expenses you recorded.</p>}
-      {waiting > 0 && filters.state !== "waiting" && (
-        <button type="button" onClick={() => set({ state: "waiting" })} className={`${secondaryButton} w-full !justify-start bg-warn-bg`}>
+      {/* Without expense.view the list holds one's own only, so the number would not match it. */}
+      {hasPermission(me.user, "expense.view") && waiting > 0 && filters.state !== "waiting" && (
+        <button type="button" onClick={() => {
+            setTyped("");
+            setText({ search: "", payee: "" });
+            setFilters({ ...NO_FILTERS, state: "waiting" });
+          }} className={`${secondaryButton} w-full !justify-start bg-warn-bg`}>
           {`${waiting} waiting for approval. Show ${waiting === 1 ? "it" : "them"}`}
         </button>
       )}
@@ -254,7 +251,7 @@ function BranchExpenses() {
                           <span className="min-w-0 text-[15px] font-extrabold text-ink [overflow-wrap:anywhere]">{row.categoryName}</span>
                           <span className="num ml-auto whitespace-nowrap text-[16px] font-extrabold text-ink">{money(row.amount, currency)}</span>
                         </span>
-                        {(row.payee || row.note) && <span className="block text-[14px] text-ink [overflow-wrap:anywhere]">{[row.payee, row.note].filter(Boolean).join(" · ")}</span>}
+                        {(row.payee || row.note) && <span className="line-clamp-2 text-[14px] text-ink [overflow-wrap:anywhere]">{[row.payee, row.note].filter(Boolean).join(" · ")}</span>}
                         <span className="block text-[13px] text-ink-muted [overflow-wrap:anywhere]">{`${dayText(row.costDate)} · ${row.number}${row.mine ? "" : ` · ${row.recordedBy}`}`}</span>
                         {row.state !== "paid" && (
                           <span className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[12px] font-bold ${row.state === "waiting" ? "bg-warn-bg text-warn" : "bg-danger-bg text-danger"}`}>{stateText(row)}</span>

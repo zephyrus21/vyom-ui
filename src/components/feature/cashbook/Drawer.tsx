@@ -1,20 +1,20 @@
 "use client";
 
+import { useEffect } from "react";
 import { Loader2 } from "lucide-react";
 import type { z } from "zod";
 import { primaryButton, secondaryButton } from "@/components/feature/settings/Field.tsx";
 import { RetryNotice } from "@/components/feature/stock/RetryNotice.tsx";
+import { paiseOf } from "@/components/feature/customers/PaymentForm.tsx";
 import { useSession } from "@/components/system/SessionProvider.tsx";
 import { useBranch } from "@/lib/branch-store.ts";
 import { balanceText, countedAtText, DAY, kindText, signedMoneyText, useGet, type CashHere } from "@/lib/cashbook.ts";
 import type { drawerResponse } from "@/shared/cashbook-schemas.ts";
 import type { LineKind } from "@/shared/cashbook.ts";
-import { formatSignedMoney, parseMoney } from "@/shared/decimal.ts";
+import { formatSignedMoney } from "@/shared/decimal.ts";
 import { hasPermission } from "@/shared/permissions.ts";
 
 type Answer = z.infer<typeof drawerResponse>;
-
-const signedPaise = (amount: string): bigint => (amount.startsWith("-") ? -parseMoney(amount.slice(1)) : parseMoney(amount));
 
 // Kinds that mean the same to a person are one row.
 function rowName(kind: LineKind, amount: string): string {
@@ -28,7 +28,7 @@ function rowsOf(sums: { kind: LineKind; amount: string }[]): [string, string][] 
   const totals = new Map<string, bigint>();
   for (const s of sums) {
     const name = rowName(s.kind, s.amount);
-    totals.set(name, (totals.get(name) ?? 0n) + signedPaise(s.amount));
+    totals.set(name, (totals.get(name) ?? 0n) + paiseOf(s.amount));
   }
   return [...totals].filter(([, total]) => total !== 0n).map(([name, total]) => [name, formatSignedMoney(total)]);
 }
@@ -61,6 +61,12 @@ export function Drawer({
   const views = hasPermission(me.user, "cashbook.view");
   const drawer = useGet<Answer>(views ? "/cashbook/drawer" : null, stamp);
   const data = views ? drawer.data : null;
+  // Selling goes on while the tab stays open: read again when the window is looked at again.
+  const { reload } = drawer;
+  useEffect(() => {
+    window.addEventListener("focus", reload);
+    return () => window.removeEventListener("focus", reload);
+  }, [reload]);
 
   const since = data?.counted ? data.since : (here?.lastCountAt ?? null);
   const never = data !== null ? !data.counted : here !== null && here.lastCountAt === null;
@@ -102,7 +108,7 @@ export function Drawer({
           <Loader2 size={16} className="animate-spin" aria-hidden /> Loading…
         </p>
       )}
-      {never && <p className="text-[15px] font-bold text-ink">Count the drawer to start.</p>}
+      {never && <p className="text-[15px] font-bold text-ink">{hasPermission(me.user, "cashbook.close") ? "Count the drawer to start." : "The drawer has not been counted yet."}</p>}
       {stale && <p className="rounded-xl border border-line bg-warn-bg px-3.5 py-2.5 text-[14px] font-semibold text-ink">{`Not counted since ${countedAtText(since!, timezone)}.`}</p>}
       {data?.counted && (
         <dl className="text-[15px] text-ink">

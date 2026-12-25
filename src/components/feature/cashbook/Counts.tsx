@@ -13,7 +13,8 @@ import { balanceText, kindText, signedMoneyText, useGet } from "@/lib/cashbook.t
 import type { countDetailResponse, countRow, countsResponse } from "@/shared/cashbook-schemas.ts";
 import { api, messageOf } from "@/lib/api.ts";
 import { dayOf, dayText, money, timeText } from "@/lib/receipt-text.ts";
-import { LineRows } from "./Lines.tsx";
+import { LineRows, OpenedView, useOpened } from "./Lines.tsx";
+import { HereLoading } from "./MoneyDialog.tsx";
 
 type Row = z.infer<typeof countRow>;
 type Page = z.infer<typeof countsResponse>;
@@ -37,9 +38,9 @@ export function CountFigures({ count }: { count: Row & { start: string | null; m
     <div className="space-y-2">
       <dl className="text-[15px] text-ink">
         {rows.map(([name, amount]) => (
-          <div key={name} className="flex flex-wrap justify-between gap-x-3 py-0.5">
+          <div key={name} className="flex items-baseline justify-between gap-x-3 py-0.5">
             <dt className={`min-w-0 ${wrap}`}>{name}</dt>
-            <dd className="num ml-auto whitespace-nowrap font-bold">{amount}</dd>
+            <dd className="num shrink-0 whitespace-nowrap font-bold">{amount}</dd>
           </div>
         ))}
       </dl>
@@ -99,11 +100,11 @@ export function Counts({ stamp }: { stamp: number }) {
                   opener.current = event.currentTarget;
                   setOpened(c.no);
                 }}
-                className="flex min-h-11 w-full flex-wrap items-center justify-between gap-x-3 py-2.5 text-left"
+                className="grid min-h-11 w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 py-2.5 text-left"
               >
                 <span className={`min-w-0 text-[14px] text-ink ${wrap}`}>{`${dayOf(c.at, timezone)}, ${timeText(c.at, timezone)} · ${c.by}`}</span>
-                <span className="num ml-auto text-[15px] font-bold text-ink">{differenceText(c, currency)}</span>
-                <span className="num w-full text-[13px] text-ink-muted">{`Counted ${balanceText(c.counted, currency)}`}</span>
+                <span className="num whitespace-nowrap text-[15px] font-bold text-ink">{differenceText(c, currency)}</span>
+                <span className="num col-span-2 text-[13px] text-ink-muted">{`Counted ${balanceText(c.counted, currency)}`}</span>
               </button>
             </li>
           ))}
@@ -142,6 +143,7 @@ function CountView({ no, onClose, onNoted }: { no: number; onClose: () => void; 
   const [note, setNote] = useState("");
   const [problem, setProblem] = useState<string>();
   const addButton = useRef<HTMLButtonElement>(null);
+  const [opened, setOpened] = useOpened();
   const was = useRef(false);
   useEffect(() => {
     if (was.current && !writing) addButton.current?.focus();
@@ -192,15 +194,23 @@ function CountView({ no, onClose, onNoted }: { no: number; onClose: () => void; 
       </ActionDialog>
     );
   }
+  if (opened !== null) {
+    return (
+      <OpenedView
+        opened={opened}
+        setOpened={setOpened}
+        onChanged={() => {
+          reload();
+          onNoted();
+        }}
+      />
+    );
+  }
   return (
     <Modal title="Count" onClose={onClose}>
       <div className="space-y-4">
-        {error !== null && <RetryNotice message={error} onRetry={reload} />}
-        {data === null && error === null && (
-          <p className="flex items-center gap-2 text-[14px] text-ink-muted">
-            <Loader2 size={16} className="animate-spin" aria-hidden /> Loading…
-          </p>
-        )}
+        {data === null && <HereLoading error={error} onRetry={reload} />}
+        {data !== null && error !== null && <RetryNotice message={error} onRetry={reload} />}
         {data !== null && (
           <>
             <CountFigures count={data} />
@@ -229,7 +239,8 @@ function CountView({ no, onClose, onNoted }: { no: number; onClose: () => void; 
             {data.lines && data.lines.length > 0 && (
               <div className="space-y-1">
                 <h3 className="text-[15px] font-extrabold text-ink">Lines of this count</h3>
-                <LineRows lines={data.lines} />
+                <LineRows lines={data.lines} onOpen={setOpened} />
+                {data.moreLines && <p className="text-[14px] font-semibold text-ink">Only the newest 500 lines are shown. See All lines for the rest.</p>}
               </div>
             )}
           </>

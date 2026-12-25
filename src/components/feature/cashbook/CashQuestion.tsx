@@ -2,13 +2,15 @@
 
 // The one question about cash and the drawer's last count. Show it only when cash moves and the drawer was counted
 // (`kind="late"`), or after the API answered CASH_QUESTION (`kind="undo"`).
-import { useId } from "react";
+import { useId, useState } from "react";
 import { labelClass } from "@/components/feature/settings/Field.tsx";
 import { useSession } from "@/components/system/SessionProvider.tsx";
+import { ApiError } from "@/lib/api.ts";
+import { useBranch } from "@/lib/branch-store.ts";
 import { countedAtText } from "@/lib/cashbook.ts";
 
 type Props = { lastCountAt: string | null; legend?: string } & (
-  | { kind: "late"; value: "now" | "before"; onChange: (value: "now" | "before") => void }
+  | { kind: "late"; value: "now" | "before" | null; onChange: (value: "now" | "before") => void }
   | { kind: "undo"; value: "now" | "wrong" | null; onChange: (value: "now" | "wrong") => void }
 );
 
@@ -38,4 +40,51 @@ export function CashQuestion(props: Props) {
       ))}
     </fieldset>
   );
+}
+
+/**
+ * "Was the cash handed over now?", asked once the server has answered CASH_QUESTION: something is put right after a
+ * count covered its cash. `missing()` says so and marks it when it was asked and not answered. The drawer asked about is
+ * named when it is not this branch's; `toward` is which way the cash goes there.
+ */
+export function useCashBack(legend = "Was the cash handed over now?", toward: "from" | "to" | "at" = "from") {
+  const active = useBranch((state) => state.activeBranchId);
+  const [asked, setAsked] = useState<{ lastCountAt: string | null; other: string | null } | null>(null);
+  const [answer, setAnswer] = useState<"now" | "wrong" | null>(null);
+  const [unanswered, setUnanswered] = useState(false);
+  return {
+    answered: answer !== null,
+    body: asked !== null && answer !== null ? { cashBack: answer } : {},
+    /** True when this failure was that question. */
+    refused(failure: unknown): boolean {
+      if (!(failure instanceof ApiError && failure.code === "CASH_QUESTION")) return false;
+      const d = failure.details as { lastCountAt?: string | null; branchId?: string; branchName?: string } | undefined;
+      setAsked({ lastCountAt: d?.lastCountAt ?? null, other: d?.branchName && d.branchId !== active ? d.branchName : null });
+      return true;
+    },
+    missing(): boolean {
+      if (asked === null || answer !== null) return false;
+      setUnanswered(true);
+      return true;
+    },
+    question: asked !== null && (
+      <div className="space-y-1.5">
+        <CashQuestion
+          kind="undo"
+          legend={asked.other === null ? legend : `${legend.slice(0, -1)}, ${toward} the drawer of ${asked.other}?`}
+          lastCountAt={asked.lastCountAt}
+          value={answer}
+          onChange={(value) => {
+            setAnswer(value);
+            setUnanswered(false);
+          }}
+        />
+        {unanswered && (
+          <p role="alert" className="text-[13px] font-semibold text-ink">
+            Answer the question about the cash.
+          </p>
+        )}
+      </div>
+    ),
+  };
 }

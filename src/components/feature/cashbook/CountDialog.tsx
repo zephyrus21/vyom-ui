@@ -2,10 +2,8 @@
 
 // Counting the drawer. Nothing here shows, or asks for, what should be there until the count is saved.
 import { useEffect, useRef, useState } from "react";
-import { Loader2 } from "lucide-react";
 import type { z } from "zod";
 import { primaryButton, secondaryButton } from "@/components/feature/settings/Field.tsx";
-import { RetryNotice } from "@/components/feature/stock/RetryNotice.tsx";
 import { TextBox } from "@/components/feature/stock/TextBox.tsx";
 import { ActionDialog } from "@/components/feature/customers/PaymentForm.tsx";
 import { useSession } from "@/components/system/SessionProvider.tsx";
@@ -13,7 +11,8 @@ import { Modal } from "@/components/ui/Modal.tsx";
 import { balanceText, signedMoneyText, useHere } from "@/lib/cashbook.ts";
 import { countBody, type countResponse } from "@/shared/cashbook-schemas.ts";
 import { CountFigures } from "./Counts.tsx";
-import { LineRows } from "./Lines.tsx";
+import { LineRows, OpenedView, useOpened } from "./Lines.tsx";
+import { HereLoading } from "./MoneyDialog.tsx";
 
 type Count = z.infer<typeof countResponse>;
 
@@ -25,7 +24,7 @@ export function CountDialog({ onClose, onDone, onTakeOut }: { onClose: () => voi
   const [error, setError] = useState<string>();
   const [done, setDone] = useState<Count | null>(null);
 
-  if (done !== null) return <Result count={done} onClose={onClose} onTakeOut={onTakeOut} />;
+  if (done !== null) return <Result count={done} onClose={onClose} onChanged={onDone} onTakeOut={onTakeOut} />;
   return (
     <ActionDialog<Count>
       title="Count the drawer"
@@ -52,12 +51,7 @@ export function CountDialog({ onClose, onDone, onTakeOut }: { onClose: () => voi
         onDone();
       }}
     >
-      {here === null && hereError !== null && <RetryNotice message={hereError} onRetry={reload} />}
-      {here === null && hereError === null && (
-        <p className="flex items-center gap-2 text-[14px] text-ink-muted">
-          <Loader2 size={16} className="animate-spin" aria-hidden /> Loading…
-        </p>
-      )}
+      {here === null && <HereLoading error={hereError} onRetry={reload} />}
       <TextBox
         id="count-cash"
         label="Cash in the drawer"
@@ -76,7 +70,8 @@ export function CountDialog({ onClose, onDone, onTakeOut }: { onClose: () => voi
   );
 }
 
-function Result({ count, onClose, onTakeOut }: { count: Count; onClose: () => void; onTakeOut?: () => void }) {
+function Result({ count, onClose, onChanged, onTakeOut }: { count: Count; onClose: () => void; onChanged: () => void; onTakeOut?: () => void }) {
+  const [opened, setOpened] = useOpened();
   const { me } = useSession();
   const { currency } = me.shop;
   const summary = useRef<HTMLParagraphElement>(null);
@@ -89,6 +84,7 @@ function Result({ count, onClose, onTakeOut }: { count: Count; onClose: () => vo
       : !off
         ? "Saved. Nothing missing, nothing extra."
         : `Saved. ${count.difference.startsWith("-") ? "Missing" : "Extra"} ${amount}.`;
+  if (opened !== null) return <OpenedView opened={opened} setOpened={setOpened} onChanged={onChanged} />;
   return (
     <Modal title="Drawer counted" onClose={onClose}>
       <div className="space-y-4">
@@ -101,7 +97,7 @@ function Result({ count, onClose, onTakeOut }: { count: Count; onClose: () => vo
             <p className="font-bold">
               {`Recorded while you were counting, together ${signedMoneyText(count.afterSum, currency)}.${off ? " This may be why there is a difference." : ""}`}
             </p>
-            <LineRows lines={count.after} />
+            <LineRows lines={count.after} onOpen={setOpened} />
           </div>
         )}
         {onTakeOut && (

@@ -7,6 +7,7 @@ import { B1, choice, makeMe, renderStock, scan, settle } from "@/test/stock.tsx"
 import { todayIn } from "@/shared/stock-rules.ts";
 import type { ExpenseDetail } from "@/shared/expense-schemas.ts";
 import { Expenses } from "./Expenses.tsx";
+import { useStore as useWaitingStore } from "./waiting.ts";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }), usePathname: () => "/expenses" }));
 
@@ -117,7 +118,7 @@ describe("adding", () => {
     type("GST in the amount (optional)", "60");
     await click(button(dialog(), "Less"));
     await click(submit());
-    expect(dialog().textContent).toContain("The GST must be less than the amount.");
+    expect(dialog().textContent!.split("The GST must be less than the amount.")).toHaveLength(2);
     expect(posts()).toHaveLength(0);
   });
 
@@ -127,6 +128,16 @@ describe("adding", () => {
     expect(dialog().textContent).not.toContain("Account");
     await click(choice(dialog(), "UPI"));
     expect((field(dialog(), "Account") as unknown as HTMLSelectElement).value).toBe(id(8));
+  });
+
+  it("says once what is wrong with a split, in money", async () => {
+    await show();
+    await open();
+    fill();
+    await click(button(dialog(), "Split"));
+    expect(dialog().textContent).toContain("The parts must add up to ₹50.");
+    await click(submit());
+    expect(dialog().textContent!.split("Enter an amount for each part.")).toHaveLength(2);
   });
 
   it("adds a category without leaving the form", async () => {
@@ -146,6 +157,16 @@ describe("adding", () => {
     fill();
     await click(submit());
     expect(dialog().textContent).toContain("MN/E2627/0000 has the same bill number");
+  });
+
+  it("freezes on a cut answer, and Try again sends the same key", async () => {
+    await show({ "POST /expenses": () => new Response('{"id":"', { status: 201 }) });
+    await open();
+    fill();
+    await click(submit());
+    await click(button(dialog(), "Try again"));
+    expect(posts()).toHaveLength(2);
+    expect(posts()[1]!.body).toEqual(posts()[0]!.body);
   });
 
   it("keeps what was typed through a scan and a lost connection, and sends the same key again", async () => {
@@ -169,7 +190,71 @@ describe("adding", () => {
   });
 });
 
+describe("the waiting ones", () => {
+  it("shows them without the other filters", async () => {
+    await show({ "GET /cashbook/here": json(200, here({ waitingExpenses: 2 })) });
+    await act(async () => {
+      const way = field(document.body, "Paid by") as unknown as HTMLSelectElement;
+      way.value = "upi";
+      way.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    act(() => useWaitingStore.setState({ count: 2 }));
+    await click(button(document.body, "2 waiting for approval. Show them"));
+    expect(posts("/expenses/search").at(-1)!.body).toEqual({ state: "waiting" });
+  });
+});
+
+describe("a count made while the form is open", () => {
+  const AT = `${today}T09:00:00Z`;
+  const refusal = json(409, { error: { code: "CASH_QUESTION", message: "The drawer was counted.", details: { lastCountAt: AT } } });
+  const counted = () => {
+    let reads = 0;
+    return { "GET /cashbook/here": () => json(200, here({ lastCountAt: reads++ === 0 ? null : AT })) };
+  };
+
+  it("is asked about when adding, and what was typed stays", async () => {
+    let calls = 0;
+    await show({ ...counted(), "POST /expenses": () => (calls++ === 0 ? refusal.clone() : json(201, { ...detail(), sameBill: null, belowZero: true })) });
+    await open();
+    fill();
+    await click(submit());
+    expect(posts()[0]!.body).toMatchObject({ pay: { lastCountAt: null } });
+    expect((field(dialog(), "Amount") as HTMLInputElement).value).toBe("50");
+    expect(choice(dialog(), "Since the last count").checked).toBe(false);
+    await click(submit());
+    expect(posts()).toHaveLength(1);
+    await click(choice(dialog(), "Since the last count"));
+    await click(submit());
+    expect(posts()[1]!.body).toMatchObject({ pay: { cash: "now", lastCountAt: AT } });
+    expect(dialog().textContent).toContain("More goes out than the book shows");
+  });
+
+  it("is asked about when approving", async () => {
+    let calls = 0;
+    const path = `/expenses/${id(50)}/pay`;
+    await show({
+      ...counted(),
+      "GET /expenses/:id": json(200, detail({ state: "waiting", paidDate: null, parts: [], mine: false })),
+      [`POST ${path}`]: () => (calls++ === 0 ? refusal.clone() : json(200, { ...detail(), belowZero: true })),
+    });
+    await row();
+    await click(button(dialog(), "Approve and pay"));
+    await click(submit());
+    await click(choice(dialog(), "Since the last count"));
+    await click(submit());
+    expect(posts(path)[1]!.body).toMatchObject({ pay: { cash: "now", lastCountAt: AT } });
+    expect(dialog().textContent).toContain("More goes out than the book shows");
+  });
+});
+
 describe("one expense", () => {
+  it("of a branch that is gone can still be cancelled", async () => {
+    await show({ "GET /expenses/:id": json(200, detail({ branchId: id(99), branchName: "Old" })) });
+    await row();
+    expect(() => button(dialog(), "Cancel expense")).not.toThrow();
+    expect(dialog().textContent).not.toContain("Switch to that branch");
+  });
+
   it("shows which fields of a paid one can still be changed", async () => {
     await show();
     await row();
@@ -187,7 +272,7 @@ describe("one expense", () => {
     expect(posts(`/expenses/${id(50)}/pay`)[0]!.body).toMatchObject({ version: 1, pay: { date: today, parts: [{ way: "cash", accountId: null, amount: "50.00" }] } });
   });
 
-  it("asks about the cash when a cancel needs it, and sends the same key", async () => {
+  it("asks about the cash when a cancel needs it, and keeps the reason", async () => {
     let calls = 0;
     await show({
       [`POST /expenses/${id(50)}/cancel`]: () =>
@@ -198,9 +283,11 @@ describe("one expense", () => {
     type("Reason", "Entered twice");
     await click(submit());
     await click(choice(dialog(), "No, it was entered wrong"));
+    expect(dialog().textContent).not.toContain("goes back");
+    expect(dialog().textContent).toContain("No cash is expected back.");
     await click(submit());
     const [first, second] = posts(`/expenses/${id(50)}/cancel`);
-    expect(second!.body).toEqual({ ...(first!.body as object), cashBack: "wrong" });
+    expect(second!.body).toEqual({ ...(first!.body as object), requestKey: expect.any(String), cashBack: "wrong" });
   });
 
   it("refuses with a reason", async () => {

@@ -108,12 +108,16 @@ export function billPointsRows(bill: BillDetail): string[] {
   return [...(l.earned > 0 ? [`Points earned on this bill: ${l.earned}`] : []), `Points after this bill: ${signedPoints(l.balance)}`];
 }
 
+/** A cancel entered wrong handed no cash back, whatever amount the bill holds as returned. */
+export const NO_CASH = "Entered wrong: no cash was given back.";
+
 export function cancelledRows(bill: BillDetail, timeZone: string): string[] {
   const c = bill.cancelled;
   if (!c) return [];
   // The first is the mark itself, short enough for one line on the narrowest slip.
   const rows = ["CANCELLED", `Cancelled on ${dayOf(c.at, timeZone)}`];
-  if (c.returnedMethod && !isZero(c.returnedAmount)) {
+  if (c.noCash) rows.push(NO_CASH);
+  else if (c.returnedMethod && !isZero(c.returnedAmount)) {
     rows.push(`Given back (${METHOD[c.returnedMethod]}): ${money(c.returnedAmount, bill.seller.currency)}`);
   }
   return rows;

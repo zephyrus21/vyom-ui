@@ -5,8 +5,10 @@ import { labelClass, secondaryButton, FieldNotes, fieldAria } from "@/components
 import { selectClass } from "@/components/feature/stock/TextBox.tsx";
 import { CashQuestion } from "@/components/feature/cashbook/CashQuestion.tsx";
 import { useSession } from "@/components/system/SessionProvider.tsx";
-import { whenFor, type CashHere } from "@/lib/cashbook.ts";
-import { WAY_TEXT, type Part, type PayValues } from "@/lib/expense-form.ts";
+import type { CashHere, useWhen } from "@/lib/cashbook.ts";
+import { money } from "@/lib/receipt-text.ts";
+import { formatMoney } from "@/shared/decimal.ts";
+import { paiseOf, WAY_TEXT, type Part, type PayValues } from "@/lib/expense-form.ts";
 import { EXPENSE_WAYS, MAX_EXPENSE_PARTS, type ExpenseWay } from "@/shared/expense-schemas.ts";
 
 export const chip = "flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-line bg-panel px-3 text-[14px] font-bold text-ink has-[:checked]:border-primary has-[:checked]:bg-surface";
@@ -35,6 +37,8 @@ function Account({ id, label, way, value, here, onChange }: { id: string; label:
 // The way (or ways) an expense is paid.
 export function PayFields({ values, onChange, here, amount, error }: { values: PayValues; onChange: (patch: Partial<PayValues>) => void; here: CashHere | null; amount: string; error?: string }) {
   const { split } = values;
+  const { me } = useSession();
+  const total = paiseOf(amount);
   const change = (i: number, patch: Partial<Part>) => onChange({ split: split!.map((p, n) => (n === i ? { ...p, ...patch } : p)) });
   return (
     <fieldset className="min-w-0 space-y-2 border-0 p-0" aria-describedby={error ? "expense-parts-error" : undefined}>
@@ -92,7 +96,7 @@ export function PayFields({ values, onChange, here, amount, error }: { values: P
               Add a part
             </button>
           )}
-          {amount !== "" && <p className="text-[13px] text-ink-muted">{`The parts must add up to ${amount}.`}</p>}
+          {total !== null && !error && <p className="text-[13px] text-ink-muted">{`The parts must add up to ${money(formatMoney(total), me.shop.currency)}.`}</p>}
         </>
       )}
       <FieldNotes id="expense-parts" error={error} />
@@ -101,11 +105,11 @@ export function PayFields({ values, onChange, here, amount, error }: { values: P
 }
 
 // Asked only when cash moves and this drawer has been counted before.
-export function WhenQuestion({ values, date, here, onChange }: { values: PayValues; date: string; here: CashHere | null; onChange: (when: "now" | "before") => void }) {
+export function WhenQuestion({ values, date, here, when }: { values: PayValues; date: string; here: CashHere | null; when: ReturnType<typeof useWhen> }) {
   const { me } = useSession();
   const cash = values.split === null ? values.way === "cash" : values.split.some((p) => p.way === "cash");
   if (!cash || here === null || here.lastCountAt === null) return null;
-  return <CashQuestion kind="late" lastCountAt={here.lastCountAt} value={values.when ?? whenFor(date, here.lastCountAt, me.shop.timezone)} onChange={onChange} />;
+  return <CashQuestion kind="late" lastCountAt={here.lastCountAt} value={when.value(date, here.lastCountAt, me.shop.timezone)} onChange={when.pick} />;
 }
 
 export function DayField({ id, label, value, today, min, onChange, error }: { id: string; label: string; value: string; today: string; min: string; onChange: (day: string) => void; error?: string }) {

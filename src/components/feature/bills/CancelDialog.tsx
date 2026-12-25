@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
 import type { z } from "zod";
-import { CashQuestion } from "@/components/feature/cashbook/CashQuestion.tsx";
+import { useCashBack } from "@/components/feature/cashbook/CashQuestion.tsx";
 import { useSession } from "@/components/system/SessionProvider.tsx";
 import { labelClass, primaryButton, secondaryButton, textareaClass, fieldAria, FieldNotes } from "@/components/feature/settings/Field.tsx";
 import { onRefused } from "@/components/feature/settings/form.ts";
@@ -14,6 +14,7 @@ import { useNoScanForm } from "@/components/feature/stock/scanKeys.ts";
 import { Modal } from "@/components/ui/Modal.tsx";
 import { ApiError, api, messageOf, sessionHasEnded } from "@/lib/api.ts";
 import { money } from "@/lib/receipt-text.ts";
+import { ERROR_MESSAGES } from "@/shared/errors.ts";
 import { lostAnswer } from "@/lib/stock-form.ts";
 import { billCancelBody, type BillCancelBody, type BillDetail, type billCancelResponse, type CancelPreview } from "@/shared/billing-schemas.ts";
 import { phoneInput } from "@/shared/customer-schemas.ts";
@@ -22,7 +23,7 @@ import { formatMoney, parseMoney } from "@/shared/decimal.ts";
 export type Cancelled = z.infer<typeof billCancelResponse>;
 type Money = "give_back" | "keep";
 type Way = "cash" | "upi" | "card";
-type Errors = { reason?: string; money?: string; method?: string; phone?: string; cashBack?: string };
+type Errors = { reason?: string; money?: string; method?: string; phone?: string };
 
 const WAYS: [Way, string, string][] = [
   ["cash", "Cash", "in cash"],
@@ -71,9 +72,7 @@ export function CancelDialog({
   // A bill paid in one way only starts on that way.
   const [method, setMethod] = useState<Way | null>(() => (bill.payments.length === 1 ? (WAYS.find(([w]) => w === bill.payments[0]!.method)?.[0] ?? null) : null));
   const [errors, setErrors] = useState<Errors>({});
-  // Set when the API asks what happened to the cash: a count already covered it.
-  const [asked, setAsked] = useState<{ lastCountAt: string | null } | null>(null);
-  const [cashBack, setCashBack] = useState<"now" | "wrong" | null>(null);
+  const cashBack = useCashBack();
   // Who keeps the credit where the bill has no account; a walk-in's typed name and number are on the bill.
   const [phone, setPhone] = useState<string | null>(null);
   const [name, setName] = useState<string | null>(null);
@@ -144,13 +143,14 @@ export function CancelDialog({
   const typedPhone = phone ?? walkIn?.phone ?? "";
   const typedName = name ?? walkIn?.name ?? "";
   const way = WAYS.find(([w]) => w === method);
-  const asksCash = asked !== null && needsWay && method === "cash";
+  const asksCash = needsWay && method === "cash";
 
   const consequence = () => {
     if (preview === null) return "Cancel bill";
     if (!given) return isZero(preview.udhaar) ? "Cancel bill" : `Cancel bill and take ${money(preview.udhaar, currency)} off udhaar`;
     if (picked === "keep") return `Cancel bill and keep ${money(preview.giveBack, currency)} as credit`;
     if (picked === "give_back" && back === 0n) return `Cancel bill and keep ${kept} as credit`;
+    if (picked === "give_back" && asksCash && cashBack.body.cashBack === "wrong") return "Cancel bill, no cash is given back";
     if (picked === "give_back") return `Cancel bill and give back ${handed}${way ? ` ${way[2]}` : ""}`;
     return "Cancel bill";
   };
@@ -164,6 +164,8 @@ export function CancelDialog({
     setScanned(null);
     try {
       const result = await api<Cancelled>("POST", `/bills/${bill.id}/cancel`, body);
+      // An answer cut off on the way: it is not known what was saved.
+      if (!result?.number) throw new ApiError("INTERNAL", 0, ERROR_MESSAGES.INTERNAL);
       onDone(result, preview, body.money);
     } catch (failure) {
       const code = failure instanceof ApiError ? failure.code : null;
@@ -181,9 +183,8 @@ export function CancelDialog({
       if (failure instanceof ApiError && code === "CANCEL_CHANGED") {
         const figures = failure.details as unknown as CancelPreview;
         setPreview(figures);
-      } else if (code === "CASH_QUESTION") setAsked({ lastCountAt: ((failure as ApiError).details?.lastCountAt as string | undefined) ?? null });
-      else if (code === "VALIDATION") setAttempt((n) => n + 1);
-      else onRefused(failure, refresh);
+      } else if (code === "VALIDATION") setAttempt((n) => n + 1);
+      else if (!cashBack.refused(failure)) onRefused(failure, refresh);
       setFormError(messageOf(failure));
     } finally {
       inFlight.current = false;
@@ -199,17 +200,17 @@ export function CancelDialog({
     if (needsWay && method === null) problems.method = "Choose how you give the money back: cash, UPI or card.";
     const number = needsPhone ? phoneInput.safeParse(typedPhone) : null;
     if (number && !number.success) problems.phone = typedPhone.trim() === "" ? "Type the phone number of the customer who keeps the credit." : number.error.issues[0]!.message;
-    if (asksCash && cashBack === null) problems.cashBack = "Say whether the cash was handed over now.";
+    const unanswered = asksCash && cashBack.missing();
     setErrors(problems);
-    if (problems.cashBack && Object.keys(problems).length === 1) return;
     const first = problems.reason ? "cancel-reason" : problems.money ? "money-give_back" : problems.method ? "way-cash" : problems.phone ? "cancel-phone" : null;
     if (first !== null) return document.getElementById(first)?.focus();
+    if (unanswered) return;
     const body = billCancelBody.safeParse({
       requestKey: crypto.randomUUID(),
       reason,
       money: picked,
       ...(needsWay ? { method } : {}),
-      ...(asksCash && { cashBack }),
+      ...(asksCash && cashBack.body),
       seenGiveBack: preview.giveBack,
       ...(must > 0n && { seenMustKeep: preview.mustKeep }),
       ...(number && { customer: { phone: number.data, name: typedName.trim() } }),
@@ -365,20 +366,7 @@ export function CancelDialog({
               </p>
             )}
             {ways}
-            {asksCash && (
-              <div>
-                <CashQuestion
-                  kind="undo"
-                  lastCountAt={asked.lastCountAt}
-                  value={cashBack}
-                  onChange={(value) => {
-                    setCashBack(value);
-                    setErrors((e) => ({ ...e, cashBack: undefined }));
-                  }}
-                />
-                <FieldNotes id="cash-back" error={errors.cashBack} />
-              </div>
-            )}
+            {asksCash && cashBack.question}
             {needsPhone && (
               <div className="space-y-3">
                 <TextBox

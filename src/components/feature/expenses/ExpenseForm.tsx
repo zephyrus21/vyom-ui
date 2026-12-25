@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
+import { HereLoading } from "@/components/feature/cashbook/MoneyDialog.tsx";
 import { ActionDialog, alertBox } from "@/components/feature/customers/PaymentForm.tsx";
 import { labelClass, secondaryButton, FieldNotes, fieldAria } from "@/components/feature/settings/Field.tsx";
 import { onRefused, withoutKeys } from "@/components/feature/settings/form.ts";
@@ -9,10 +10,11 @@ import { RetryNotice } from "@/components/feature/stock/RetryNotice.tsx";
 import { selectClass, TextBox } from "@/components/feature/stock/TextBox.tsx";
 import { useSession } from "@/components/system/SessionProvider.tsx";
 import { Modal } from "@/components/ui/Modal.tsx";
-import { api, messageOf } from "@/lib/api.ts";
-import { useHere } from "@/lib/cashbook.ts";
+import { ApiError, api, messageOf } from "@/lib/api.ts";
+import { useGet, useHere, useWhen } from "@/lib/cashbook.ts";
 import { blankForm, createBody, firstDay, patchBody, type ExpenseErrors, type ExpenseValues } from "@/lib/expense-form.ts";
 import { money } from "@/lib/receipt-text.ts";
+import { ERROR_MESSAGES } from "@/shared/errors.ts";
 import { MAX_EXPENSE_PHOTOS, type ExpenseDetail, type ExpenseSaved, type expenseCategoriesResponse, type expensePayeesResponse } from "@/shared/expense-schemas.ts";
 import { hasPermission } from "@/shared/permissions.ts";
 import { todayIn } from "@/shared/stock-rules.ts";
@@ -22,6 +24,8 @@ import { PhotoPicker } from "./PhotoPicker.tsx";
 
 // A photo that did not get through, kept so that it can be sent again.
 export type Unsent = { no: number; blob: Blob };
+
+export const BELOW_ZERO = "Saved. More goes out than the book shows, so a balance is now below zero.";
 
 type Category = z.infer<typeof expenseCategoriesResponse>["items"][number];
 
@@ -59,6 +63,7 @@ const FIELD_ID: Record<keyof ExpenseErrors, string> = {
   categoryId: "expense-category",
   costDate: "expense-day",
   parts: "expense-parts-error",
+  cash: "expense-when",
   paidDate: "expense-paid-day",
   gst: "expense-gst",
   payee: "expense-payee",
@@ -85,6 +90,8 @@ export function ExpenseForm({
   const canPay = hasPermission(me.user, "expense.pay");
   const today = todayIn(timezone);
   const { here, error: hereError, reload } = useHere();
+  const when = useWhen(reload);
+  const payees = useGet<z.infer<typeof expensePayeesResponse>>("/expenses/payees").data?.payees ?? [];
   const [was] = useState(() => (edit ? valuesOf(edit) : blankForm(today)));
   const [values, setValues] = useState(was);
   const [errors, setErrors] = useState<ExpenseErrors>({});
@@ -92,7 +99,6 @@ export function ExpenseForm({
   const [categories, setCategories] = useState<Category[] | null>(null);
   const [categoryError, setCategoryError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const [payees, setPayees] = useState<string[]>([]);
   const [adding, setAdding] = useState<string | null>(null);
   const [addError, setAddError] = useState<string | null>(null);
   const [photos, setPhotos] = useState<{ blob: Blob; url: string }[]>([]);
@@ -110,13 +116,6 @@ export function ExpenseForm({
       newest = false;
     };
   }, [attempt]);
-  useEffect(() => {
-    // Suggestions only: without them the name is typed.
-    api<z.infer<typeof expensePayeesResponse>>("GET", "/expenses/payees").then(
-      (read) => setPayees(read.payees),
-      () => {},
-    );
-  }, []);
   useEffect(() => {
     if (focus.current === null) return;
     const target = document.getElementById(focus.current);
@@ -165,19 +164,18 @@ export function ExpenseForm({
     const paying = canPay || values.taken;
     // Whether to ask about the drawer's last count is not known yet.
     if (paying && here === null) {
-      reload();
+      setErrors({ cash: hereError === null ? "Still loading the drawer's details. Press Save again in a moment." : "The drawer's details could not be loaded. Press Try again above." });
       return null;
     }
-    const made = createBody(values, { today, canPay, accounts: here?.accounts.filter((a) => !a.archived).length ?? 0, lastCountAt: here?.lastCountAt ?? null, timezone });
+    const made = createBody(values, { today, canPay, accounts: here?.accounts.filter((a) => !a.archived).length ?? 0, lastCountAt: here?.lastCountAt ?? null, timezone, when: here ? when.value(values.date ?? values.costDate, here.lastCountAt, timezone) : null });
     show(made.errors);
     return made.body ?? null;
   };
 
   const saved = async (answer: ExpenseSaved) => {
-    // Without its number it is not known what was saved: the form freezes, and Try again asks again.
-    if (!answer?.number) throw new Error("no expense");
     remember(answer.categoryId);
     const notes: string[] = [];
+    if ("belowZero" in answer && answer.belowZero) notes.push(BELOW_ZERO);
     if (answer.sameBill) notes.push(`${answer.sameBill.number} has the same bill number for ${answer.payee || "the same person"}. Check that this is not paid twice.`);
     const unsent: Unsent[] = [];
     if (photos.length > 0) {
@@ -185,7 +183,6 @@ export function ExpenseForm({
       for (const [i, photo] of photos.entries()) {
         await api("PUT", `/expenses/${answer.id}/photos/${i + 1}`, photo.blob).catch(() => unsent.push({ no: i + 1, blob: photo.blob }));
       }
-      if (unsent.length > 0) notes.push("The expense is saved, but not every photo. Try again below.");
     }
     onDone(answer, notes.length > 0 ? notes.join(" ") : null, unsent);
   };
@@ -216,11 +213,17 @@ export function ExpenseForm({
       keyed={!edit}
       check="the expenses"
       submit={label}
-      dirty={JSON.stringify(values) !== JSON.stringify(was) || photos.length > 0}
+      dirty={JSON.stringify(values) !== JSON.stringify(was) || photos.length > 0 || when.picked !== null}
       draft={draft}
       onClose={onClose}
-      onSaved={(answer) => void saved(answer)}
+      say={(failure) => (failure.code === "EXPENSE_CHANGED" ? "This expense has changed since you opened it. Close it and look: your change may already be saved." : undefined)}
+      onSaved={(answer) => {
+        // Without its number it is not known what was saved. Thrown before the async part, so the dialog hears of it.
+        if (!answer?.number) throw new ApiError("INTERNAL", 0, ERROR_MESSAGES.INTERNAL);
+        void saved(answer);
+      }}
       onRefused={(failure) => {
+        if (when.refused(failure)) return;
         if (failure.code === "EXPENSE_CHANGED") onStale?.();
         else if (failure.code === "VALIDATION") setAttempt((n) => n + 1);
         else onRefused(failure, refresh);
@@ -284,7 +287,7 @@ export function ExpenseForm({
         </label>
       )}
       {!edit && canPay && <PayFields values={values} onChange={set} here={here} amount={values.amount.trim()} error={errors.parts} />}
-      {paying && hereError !== null && here === null && <RetryNotice message={hereError} onRetry={reload} />}
+      {paying && here === null && <HereLoading error={hereError} onRetry={reload} />}
 
       <div className="flex items-end gap-2">
         {!paid && (
@@ -296,7 +299,7 @@ export function ExpenseForm({
           {more ? "Less" : "More"}
         </button>
       </div>
-      {paying && <WhenQuestion values={canPay ? values : { ...values, way: "cash", split: null }} date={payDate} here={here} onChange={(when) => set({ when })} />}
+      {paying && <WhenQuestion values={canPay ? values : { ...values, way: "cash", split: null }} date={payDate} here={here} when={when} />}
 
       <div hidden={!more} className="space-y-4">
         {paying && <DayField id="expense-paid-day" label="Day it was paid" value={payDate} today={today} min={firstDay(today)} onChange={(date) => set({ date })} error={errors.paidDate} />}
@@ -326,9 +329,9 @@ export function ExpenseForm({
           </div>
         )}
       </div>
-      {Object.keys(errors).length > 0 && (
+      {errors.cash && (
         <p role="alert" className={alertBox}>
-          {Object.values(errors)[0]}
+          {errors.cash}
         </p>
       )}
     </ActionDialog>

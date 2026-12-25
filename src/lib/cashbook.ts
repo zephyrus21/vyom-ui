@@ -1,7 +1,7 @@
 // What the cash book, expense and other screens share: the drawer's state here and the words for lines.
 import { useCallback, useEffect, useState } from "react";
 import type { z } from "zod";
-import { api, messageOf } from "@/lib/api.ts";
+import { api, ApiError, messageOf } from "@/lib/api.ts";
 import { useBranch } from "@/lib/branch-store.ts";
 import { money } from "@/lib/receipt-text.ts";
 import type { cashHereResponse } from "@/shared/cashbook-schemas.ts";
@@ -50,7 +50,7 @@ const WORDS: Record<Exclude<LineKind, "move" | "count">, string> = {
   reversal: "Udhaar payment reversed",
   refund: "Credit handed back",
   expense: "Expense",
-  expense_undone: "Expense money back",
+  expense_undone: "Expense undone",
   owner_in: "Owner put in",
   loan_in: "Loan received",
   other_in: "Other income",
@@ -92,3 +92,29 @@ export function countedAtText(at: string, timeZone: string, now: Date = new Date
 /** Where "When did the cash move?" starts: "before" only for a day earlier than the last count's day. */
 export const whenFor = (date: string, lastCountAt: string | null, timeZone: string): "now" | "before" =>
   lastCountAt !== null && date < todayIn(timeZone, new Date(lastCountAt)) ? "before" : "now";
+
+export type When = "now" | "before";
+
+/**
+ * The answer to "When did the cash move?". It starts by the date; once the server has refused with CASH_QUESTION (the
+ * drawer was counted while the form was open) nothing is chosen until the person chooses, and `here` is read again.
+ * Send `lastCountAt` as the form showed it along with the answer.
+ */
+export function useWhen(reload: () => void) {
+  const [picked, pick] = useState<When | null>(null);
+  const [again, setAgain] = useState(false);
+  return {
+    picked,
+    again,
+    pick,
+    value: (date: string, lastCountAt: string | null, timeZone: string): When | null => picked ?? (again ? null : whenFor(date, lastCountAt, timeZone)),
+    /** True when this failure was that refusal. */
+    refused(failure: unknown): boolean {
+      if (!(failure instanceof ApiError && failure.code === "CASH_QUESTION")) return false;
+      pick(null);
+      setAgain(true);
+      reload();
+      return true;
+    },
+  };
+}

@@ -10,7 +10,7 @@ describe("createBody", () => {
   it("is cash, today, for the common case", () => {
     expect(createBody(form(), ctx).body).toEqual({
       categoryId: CAT, costDate: today, amount: "50.00", gst: null, payee: "", payeeBillNo: "", note: "",
-      pay: { date: today, parts: [{ way: "cash", accountId: null, amount: "50.00" }] },
+      pay: { date: today, parts: [{ way: "cash", accountId: null, amount: "50.00" }], lastCountAt: null },
     });
   });
 
@@ -23,7 +23,7 @@ describe("createBody", () => {
   it("splits only when the parts add up and no way is used twice", () => {
     const split = (b: string, way: "upi" | "cash" = "upi") => form({ amount: "100", split: [{ way: "cash", accountId: null, amount: "40" }, { way, accountId: null, amount: b }] });
     expect(createBody(split("50"), ctx).errors.parts).toBe("The parts must add up to the amount.");
-    expect(createBody(split("60", "cash"), ctx).errors.parts).toBe("Use each way of payment once.");
+    expect(createBody(split("60", "cash"), ctx).errors.parts).toBe("Use each way of payment once for each account.");
     expect(createBody(split("60"), ctx).body!.pay!.parts).toHaveLength(2);
   });
 

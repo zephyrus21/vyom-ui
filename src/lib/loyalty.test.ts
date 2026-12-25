@@ -50,7 +50,7 @@ describe("a bill's paper", () => {
   it("says nothing without loyalty, on a cancelled bill, or where there are no points at all", () => {
     expect(billText(makeBill(), TZ)).not.toMatch(WORDS);
     expect(billPointsRows(makeBill({ loyalty: { offer: null, used: 0, value: "0.00", earned: 0, balance: 0 } }))).toEqual([]);
-    expect(billPointsRows(makeBill({ loyalty, cancelled: { at: "2026-12-25T05:00:00.000Z", byName: "R", reason: "x", returnedMethod: null, returnedAmount: "0.00" } }))).toEqual([]);
+    expect(billPointsRows(makeBill({ loyalty, cancelled: { at: "2026-12-25T05:00:00.000Z", byName: "R", reason: "x", returnedMethod: null, returnedAmount: "0.00", noCash: false } }))).toEqual([]);
   });
 });
 

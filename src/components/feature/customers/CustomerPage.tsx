@@ -10,7 +10,7 @@ import { useSession } from "@/components/system/SessionProvider.tsx";
 import { api, messageOf } from "@/lib/api.ts";
 import { useBranch } from "@/lib/branch-store.ts";
 import { monthDayText, pointsText } from "@/lib/loyalty.ts";
-import { METHOD, dayOf, dayText, money } from "@/lib/receipt-text.ts";
+import { METHOD, NO_CASH, dayOf, dayText, money } from "@/lib/receipt-text.ts";
 import { toast } from "@/lib/ui-store.ts";
 import type { billSearchResponse } from "@/shared/billing-schemas.ts";
 import type { customerPointsResponse, customerResponse, entriesResponse, receiptCopyResponse } from "@/shared/customer-schemas.ts";
@@ -269,7 +269,7 @@ export function CustomerPage({ id, onBack, onOpen }: { id: string; onBack: () =>
                 <li key={e.id} data-entry className="space-y-1 py-2.5">
                   <p className="flex flex-wrap items-baseline justify-between gap-x-3 text-[15px] font-bold text-ink">
                     <span>
-                      {e.type === "reversal" ? undoText(e, items, currency) : TYPE[e.type]}
+                      {e.type === "reversal" ? undoText(e, items, currency) : e.noCash ? NO_CASH : TYPE[e.type]}
                       {mark !== null && <span className="ml-2 text-[13px] font-semibold text-ink-muted">{mark}</span>}
                     </span>
                     <span className="num">{`${down ? "−" : "+"}${money(down ? e.amount.slice(1) : e.amount, currency)}`}</span>

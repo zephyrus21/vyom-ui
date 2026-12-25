@@ -13,7 +13,7 @@ import { Modal } from "@/components/ui/Modal.tsx";
 import { api, messageOf } from "@/lib/api.ts";
 import { useBranch } from "@/lib/branch-store.ts";
 import { startExchange } from "@/lib/held-bills.ts";
-import { dayOf, dayText, keptText, money, timeText } from "@/lib/receipt-text.ts";
+import { NO_CASH, dayOf, dayText, keptText, money, timeText } from "@/lib/receipt-text.ts";
 import type { BillDetail, CancelPreview } from "@/shared/billing-schemas.ts";
 import { parseQty } from "@/shared/decimal.ts";
 import { ERROR_MESSAGES } from "@/shared/errors.ts";
@@ -43,7 +43,7 @@ function DoneNotice({ result, preview, choice }: Outcome) {
   return (
     <div data-testid="cancel-done" data-modal-initial role="status" tabIndex={-1} className="space-y-1.5 rounded-xl border border-success bg-success-bg px-3.5 py-2.5 text-[14px] font-semibold text-ink [overflow-wrap:anywhere]">
       <p className="text-[15px] font-extrabold">Bill cancelled.</p>
-      {c?.returnedMethod && /[1-9]/.test(c.returnedAmount) && <p>{`Give the customer ${money(c.returnedAmount, currency)} ${BY[c.returnedMethod]}.`}</p>}
+      {c?.noCash ? <p>{NO_CASH}</p> : c?.returnedMethod && /[1-9]/.test(c.returnedAmount) && <p>{`Give the customer ${money(c.returnedAmount, currency)} ${BY[c.returnedMethod]}.`}</p>}
       {/* Kept: all of it by choice, otherwise what an exchange had to keep. */}
       {/[1-9]/.test(choice === "keep" ? preview.giveBack : preview.mustKeep) && <p>{`${money(choice === "keep" ? preview.giveBack : preview.mustKeep, currency)} is kept as credit on the customer's account.`}</p>}
       {result.notReturned.length > 0 && (

@@ -59,6 +59,12 @@ If `API_URL` or `PROXY_SECRET` is missing, each request that needs it fails with
 
 Logo URLs come from the API as `/api/public/...`, so the browser loads them through this proxy with no extra setup.
 
+## Updating to part 3a
+
+Part 3a adds the **Cash book** and **Expenses** screens and the bank accounts setting. Update the API first, following "Updating to part 3a" in `vyom-api/README.md` (backup, migrate, restart), then build and start this app (`pnpm build`, `pnpm start`).
+
+Some cash book and expense rights that staff already hold take effect with the update, so check everyone's rights in Settings, Staff. Then count each drawer in Cash book and type each bank balance (Check against the bank).
+
 ## Installable app
 
 Each shop's login page and signed-in pages link `/manifest/<shop-code>`, so the installed app takes the shop's name, colours and logo. Pages without a shop (the shop-code page, the platform admin area) link `/manifest/_`, which always gives the Vyom defaults. A malformed or unknown code, or an API that is down, also gives the defaults, with status 200. The manifest is cached for 60 seconds.

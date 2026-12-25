@@ -8,7 +8,7 @@ import { useBranch } from "@/lib/branch-store.ts";
 import type { CashHere } from "@/lib/cashbook.ts";
 import { hasPermission } from "@/shared/permissions.ts";
 
-const useStore = create(() => ({ count: 0, stale: 0 }));
+export const useStore = create(() => ({ count: 0, stale: 0 }));
 
 /** An expense was saved, paid or refused: the menu asks again. */
 export const expensesChanged = () => useStore.setState((s) => ({ stale: s.stale + 1 }));

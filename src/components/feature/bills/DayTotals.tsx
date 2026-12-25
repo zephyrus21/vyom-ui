@@ -30,6 +30,7 @@ function WayCard({ s, way, name, place, currency }: { s: Summary; way: Way; name
     ["Udhaar received", "+", s.udhaarReceived[way], true],
     ["Udhaar payments reversed", "−", s.udhaarReversed[way], false],
     ["Given back for cancelled bills", "−", s.cancelReturns[way], true],
+    ["Cancelled bills entered wrong", "−", way === "cash" ? s.cancelWrong : "0.00", false],
     ["Credit handed back", "−", s.creditHandedBack[way], false],
     ["Given back for returns", "−", s.returnsGiven[way], false],
   ];

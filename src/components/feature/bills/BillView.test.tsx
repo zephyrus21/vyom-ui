@@ -30,7 +30,7 @@ const onChanged = vi.fn();
 
 const bill = (o: BillSpec = {}) => makeBill({ id: ID, branchId: B1, lines: [{ name: "Wood screw", price: "500" }], ...o });
 const done = (o: BillSpec = {}, extra: object = {}) => ({
-  ...bill({ cancelled: { at: "2026-12-24T10:00:00.000Z", byName: "Ravi", reason: "Wrong item", returnedMethod: "cash", returnedAmount: "500.00" }, ...o }),
+  ...bill({ cancelled: { at: "2026-12-24T10:00:00.000Z", byName: "Ravi", reason: "Wrong item", returnedMethod: "cash", returnedAmount: "500.00", noCash: false }, ...o }),
   notReturned: [],
   ...extra,
 });
@@ -248,7 +248,7 @@ describe("cancelling", () => {
   it("says what was kept as credit", async () => {
     await show({
       routes: {
-        [`POST /bills/${ID}/cancel`]: Response.json(done({ cancelled: { at: "2026-12-24T10:00:00.000Z", byName: "Ravi", reason: "x", returnedMethod: null, returnedAmount: "0.00" } })),
+        [`POST /bills/${ID}/cancel`]: Response.json(done({ cancelled: { at: "2026-12-24T10:00:00.000Z", byName: "Ravi", reason: "x", returnedMethod: null, returnedAmount: "0.00", noCash: false } })),
       },
     });
     await open();
@@ -688,7 +688,7 @@ describe("cancelling after the drawer was counted", () => {
         [`POST /bills/${ID}/cancel`]: () =>
           n++ === 0
             ? Response.json({ error: { code: "CASH_QUESTION", message: "The drawer was counted.", details: { lastCountAt: "2026-12-24T15:30:00.000Z" } } }, { status: 409 })
-            : Response.json(done()),
+            : Response.json(done({ cancelled: { at: "2026-12-24T10:00:00.000Z", byName: "Ravi", reason: "Wrong item", returnedMethod: "cash", returnedAmount: "500.00", noCash: true } })),
       },
     });
     await open();
@@ -698,9 +698,36 @@ describe("cancelling after the drawer was counted", () => {
     expect((field(body(), "Reason for cancelling") as HTMLTextAreaElement).value).toBe("Wrong item");
     await click(confirm());
     expect(posts()).toHaveLength(1);
-    expect(text()).toContain("Say whether the cash was handed over now.");
+    expect(text()).toContain("Answer the question about the cash.");
     await click(radio(/^No, it was entered wrong/));
+    expect(confirm().textContent).toBe("Cancel bill, no cash is given back");
     await click(confirm());
     expect(posts()[1]!.body).toMatchObject({ reason: "Wrong item", method: "cash", cashBack: "wrong" });
+    expect(text()).toContain("Entered wrong: no cash was given back.");
+    expect(text()).not.toContain("Give the customer");
+    expect(text()).not.toContain("Given back (Cash)");
+  });
+
+  it("still says so when the bill is opened again", async () => {
+    await show({ of: bill({ cancelled: { at: "2026-12-24T10:00:00.000Z", byName: "Ravi", reason: "Wrong item", returnedMethod: "cash", returnedAmount: "500.00", noCash: true } }) });
+    expect(text()).toContain("Entered wrong: no cash was given back.");
+    expect(text()).not.toContain("Given back (Cash)");
+  });
+});
+
+describe("cancelling with a cut-off answer", () => {
+  it("freezes and sends the same key again", async () => {
+    let n = 0;
+    await show({
+      of: bill({ payments: [{ method: "cash", amount: "500.00" }] }),
+      figures: preview({ account: null, balance: null, balanceIfGiven: null, balanceIfKept: null }),
+      routes: { [`POST /bills/${ID}/cancel`]: () => (n++ === 0 ? new Response('{"num', { status: 200, headers: { "content-type": "application/json" } }) : Response.json(done())) },
+    });
+    await open();
+    reason("Wrong item");
+    await click(confirm());
+    await click(button(body(), "Try again"));
+    expect(posts()).toHaveLength(2);
+    expect(posts()[1]!.body).toEqual(posts()[0]!.body);
   });
 });

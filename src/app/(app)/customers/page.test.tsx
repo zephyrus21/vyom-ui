@@ -399,7 +399,8 @@ describe("receiving a payment", () => {
       await press(button(dialog(), "Close"));
       expect(dialog().textContent).toContain("may have gone through");
       await press(button(dialog(), "Keep open"));
-      await press(button(dialog(), "Try again"));
+      // The drawer could not be read either: that notice's own button sits in the frozen part, where CSS hides it.
+      await press([...dialog().querySelectorAll("button")].find((b) => b.textContent === "Try again" && !b.matches(":disabled"))!);
       const sent = sentTo("POST", PAY);
       expect(sent).toHaveLength(2);
       expect(sent[1].body).toEqual(sent[0].body);

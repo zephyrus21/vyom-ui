@@ -41,6 +41,7 @@ export function summary(o: Partial<Summary> = {}): Summary {
     udhaarReceived: ways(),
     udhaarReversed: ways(),
     cancelReturns: ways(),
+    cancelWrong: "0.00",
     creditHandedBack: ways(),
     returnsGiven: ways(),
     net: ways(),

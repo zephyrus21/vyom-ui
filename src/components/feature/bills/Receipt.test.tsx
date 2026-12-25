@@ -123,7 +123,7 @@ describe.each(layouts)("words on %s", (_, ui) => {
   });
 
   it("marks Cancelled and gives no balance then", () => {
-    const text = render(ui({ balanceAfter: "300.00", cancelled: { at: "2026-12-25T05:00:00.000Z", byName: "Ravi", reason: "oops", returnedMethod: null, returnedAmount: "0.00" } })).textContent!;
+    const text = render(ui({ balanceAfter: "300.00", cancelled: { at: "2026-12-25T05:00:00.000Z", byName: "Ravi", reason: "oops", returnedMethod: null, returnedAmount: "0.00", noCash: false } })).textContent!;
     expect(text).toContain("CANCELLED");
     expect(text).not.toMatch(/Balance|oops/);
   });

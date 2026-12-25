@@ -1,8 +1,9 @@
 "use client";
 
 // Everything that changes a customer or their account, other than receiving a payment.
+import { useBranch } from "@/lib/branch-store.ts";
 import { useState } from "react";
-import { CashQuestion } from "@/components/feature/cashbook/CashQuestion.tsx";
+import { useCashBack } from "@/components/feature/cashbook/CashQuestion.tsx";
 import { secondaryButton, labelClass } from "@/components/feature/settings/Field.tsx";
 import { changedFields, fieldErrors, useSavedForm, withoutKeys, type Errors } from "@/components/feature/settings/form.ts";
 import { selectClass, TextBox } from "@/components/feature/stock/TextBox.tsx";
@@ -116,15 +117,15 @@ export function MoneyForm({ action, person, onClose, onDone }: { action: MoneyAc
 }
 
 // `left` is what can still be undone of an entry, and `amount` the entry's own signed amount, which gives the direction.
-export function UndoForm({ person, entry, what, onClose, onDone }: { person: Person; entry: { id: string; amount: string; reversible: string }; what: string; onClose: () => void; onDone: () => void }) {
+export function UndoForm({ person, entry, what, onClose, onDone }: { person: Person; entry: { id: string; amount: string; reversible: string; method?: string | null; branchName?: string }; what: string; onClose: () => void; onDone: () => void }) {
   const { me } = useSession();
   const currency = me.shop.currency;
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string>();
-  // Set when the API asks what happened to the cash: a count already covered it.
-  const [asked, setAsked] = useState<{ lastCountAt: string | null } | null>(null);
-  const [cashBack, setCashBack] = useState<"now" | "wrong" | null>(null);
-  const [unanswered, setUnanswered] = useState(false);
+  const cashBack = useCashBack();
+  const active = useBranch((state) => state.activeBranchId);
+  // Cash of another branch's drawer: what was done names it.
+  const other = entry.method === "cash" && entry.branchName !== me.branches.find((b) => b.id === active)?.name ? entry.branchName : undefined;
   const left = parseMoney(entry.reversible);
   const after = paiseOf(person.balance) + (entry.amount.startsWith("-") ? left : -left);
   const shown = money(entry.reversible, currency);
@@ -136,21 +137,20 @@ export function UndoForm({ person, entry, what, onClose, onDone }: { person: Per
       submit={`Undo ${shown}`}
       confirm={`Undo the ${what} of ${shown}? ${nameOf(person)} ${will(after, currency)}. The account keeps both.`}
       draft={() => {
-        if (asked && cashBack === null) return (setUnanswered(true), null);
-        const parsed = reverseBody.safeParse({ requestKey: KEY, reason, ...(asked && { cashBack }) });
+        if (cashBack.missing()) return null;
+        const parsed = reverseBody.safeParse({ requestKey: KEY, reason, ...cashBack.body });
         if (parsed.success) return unkeyed(parsed.data);
         setError(fieldErrors(parsed.error).reason);
         return null;
       }}
-      dirty={reason !== "" || cashBack !== null}
+      dirty={reason !== "" || cashBack.answered}
       onClose={onClose}
       onRefused={(failure) => {
-        if (failure.code === "CASH_QUESTION") setAsked({ lastCountAt: (failure.details?.lastCountAt as string | undefined) ?? null });
-        else onDone();
+        if (!cashBack.refused(failure)) onDone();
       }}
-      say={(failure) => (failure.code === "CASH_QUESTION" ? "The drawer was counted after this was recorded. Answer the question above, then continue." : undefined)}
       onSaved={() => {
-        toast(`${shown} undone`, "success");
+        const drawer = !other ? "" : cashBack.body.cashBack === "wrong" ? `. The drawer of ${other} is unchanged.` : `, from the drawer of ${other}`;
+        toast(`${shown} undone${drawer}`, "success");
         onDone();
         onClose();
       }}
@@ -168,22 +168,7 @@ export function UndoForm({ person, entry, what, onClose, onDone }: { person: Per
         }}
         error={error}
       />
-      {asked !== null && (
-        <CashQuestion
-          kind="undo"
-          lastCountAt={asked.lastCountAt}
-          value={cashBack}
-          onChange={(value) => {
-            setCashBack(value);
-            setUnanswered(false);
-          }}
-        />
-      )}
-      {unanswered && (
-        <p role="alert" className="text-[13px] font-semibold text-ink">
-          Say whether the cash was handed over now.
-        </p>
-      )}
+      {cashBack.question}
     </ActionDialog>
   );
 }

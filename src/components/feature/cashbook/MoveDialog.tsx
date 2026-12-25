@@ -1,20 +1,22 @@
 "use client";
 
 import { useState } from "react";
+import type { z } from "zod";
 import { labelClass, FieldNotes, fieldAria } from "@/components/feature/settings/Field.tsx";
 import { withoutKeys, type Errors } from "@/components/feature/settings/form.ts";
 import { selectClass, TextBox } from "@/components/feature/stock/TextBox.tsx";
 import { ActionDialog, typedAmount } from "@/components/feature/customers/PaymentForm.tsx";
 import { useSession } from "@/components/system/SessionProvider.tsx";
 import { useBranch } from "@/lib/branch-store.ts";
-import { useHere, whenFor } from "@/lib/cashbook.ts";
+import { useGet, useHere, useWhen } from "@/lib/cashbook.ts";
+import { firstDay } from "@/lib/expense-form.ts";
 import { toast } from "@/lib/ui-store.ts";
-import { moveBody } from "@/shared/cashbook-schemas.ts";
+import { moveBody, type banksResponse } from "@/shared/cashbook-schemas.ts";
+import { hasPermission } from "@/shared/permissions.ts";
 import { formatMoney } from "@/shared/decimal.ts";
 import { CashQuestion } from "./CashQuestion.tsx";
-import { dateProblem, HereLoading, oldestDay, type Written } from "./MoneyDialog.tsx";
+import { dateProblem, HereLoading, type Written } from "./MoneyDialog.tsx";
 
-type When = "now" | "before";
 // A place in the lists: "d:<branch>" for a drawer, "a:<account>" for a bank account.
 const placeOf = (value: string) => (value.startsWith("d:") ? { branchId: value.slice(2) } : { accountId: value.slice(2) });
 
@@ -29,15 +31,19 @@ export function MoveDialog({ onClose, onSaved, onRefused }: { onClose: () => voi
   const [amount, setAmount] = useState("");
   const [date, setDate] = useState<string | null>(null);
   const [note, setNote] = useState("");
-  const [picked, setPicked] = useState<{ from?: When; to?: When }>({});
+  const whens = { from: useWhen(reload), to: useWhen(reload) };
   const [errors, setErrors] = useState<Errors>({});
   const forget = (key: string) => setErrors((e) => withoutKeys(e, [key]));
 
   const accounts = here?.accounts.filter((a) => !a.archived) ?? [];
+  // A put-away account that got money again can still be emptied; only who may see balances is told which.
+  const banks = useGet<z.infer<typeof banksResponse>>(hasPermission(me.user, "cashbook.bank") ? "/cashbook/banks" : null);
+  const putAway = banks.data?.accounts.filter((a) => a.archived) ?? [];
   const places: [string, string][] = [
     [mine, "Drawer"],
     ...me.branches.filter((b) => b.id !== branchId).map((b): [string, string] => [`d:${b.id}`, `Drawer of ${b.name}`]),
     ...accounts.map((a): [string, string] => [`a:${a.id}`, a.name]),
+    ...putAway.map((a): [string, string] => [`a:${a.id}`, `${a.name} (put away)`]),
   ];
   const target = to ?? (accounts[0] ? `a:${accounts[0].id}` : "");
   const day = date ?? here?.today ?? "";
@@ -46,7 +52,7 @@ export function MoveDialog({ onClose, onSaved, onRefused }: { onClose: () => voi
     .map((side) => ({ side, value: side === "from" ? from : target }))
     .filter(({ value }) => value.startsWith("d:") && !(value === mine && (here === null || here.lastCountAt === null)));
   const countOf = (value: string) => (value === mine ? (here?.lastCountAt ?? null) : null);
-  const when = (side: "from" | "to", value: string): When => picked[side] ?? whenFor(day, countOf(value), me.shop.timezone);
+  const moved = (side: "from" | "to", value: string) => whens[side].value(day, countOf(value), me.shop.timezone);
 
   const draft = () => {
     const problems: Errors = {};
@@ -56,7 +62,9 @@ export function MoveDialog({ onClose, onSaved, onRefused }: { onClose: () => voi
     if (typed.problem) problems.amount = typed.problem;
     const wrong = dateProblem(day, here!.today);
     if (wrong) problems.date = wrong;
+    if (sides.some(({ side, value }) => moved(side, value) === null)) problems.cash = "Say when the cash moved.";
     setErrors(problems);
+    if (problems.cash && Object.keys(problems).length === 1) return null;
     const first = ["to", "amount", "date"].find((key) => problems[key]);
     if (first) {
       document.getElementById(`move-${first}`)?.focus();
@@ -68,11 +76,12 @@ export function MoveDialog({ onClose, onSaved, onRefused }: { onClose: () => voi
       amount: formatMoney(typed.paise!),
       date: day,
       note: note.trim(),
-      ...Object.fromEntries(sides.map(({ side, value }) => [side === "from" ? "cashFrom" : "cashTo", when(side, value)])),
+      ...Object.fromEntries(sides.map(({ side, value }) => [side === "from" ? "cashFrom" : "cashTo", moved(side, value)])),
     };
     const parsed = moveBody.safeParse({ requestKey: crypto.randomUUID(), ...body });
     if (!parsed.success) return (setErrors({ amount: parsed.error.issues[0]!.message }), null);
-    return body;
+    // This drawer's last count as the form showed it: a later one makes the server ask.
+    return { ...body, ...((from === mine || target === mine) && { lastCountAt: here!.lastCountAt }) };
   };
 
   const select = (id: string, label: string, value: string, choose: (v: string) => void, problem?: string) => (
@@ -103,7 +112,11 @@ export function MoveDialog({ onClose, onSaved, onRefused }: { onClose: () => voi
       dirty={amount !== "" || note !== "" || from !== mine || to !== null || date !== null}
       draft={draft}
       onClose={onClose}
-      onRefused={onRefused}
+      onRefused={(failure) => {
+        // Which drawer was counted is not said: both are asked again.
+        const again = [whens.from.refused(failure), whens.to.refused(failure)].some(Boolean);
+        if (!again) onRefused();
+      }}
       onSaved={(written) => {
         if (!written?.lines) throw new Error("no lines");
         toast("Money moved", "success");
@@ -130,7 +143,7 @@ export function MoveDialog({ onClose, onSaved, onRefused }: { onClose: () => voi
         id="move-date"
         label="Date"
         type="date"
-        min={here ? oldestDay(here.today) : undefined}
+        min={here ? firstDay(here.today) : undefined}
         max={here?.today}
         value={day}
         frozen={false}
@@ -147,10 +160,14 @@ export function MoveDialog({ onClose, onSaved, onRefused }: { onClose: () => voi
           kind="late"
           lastCountAt={countOf(value)}
           legend={sides.length > 1 || value !== mine ? `When did the cash ${side === "from" ? "leave" : "reach"} ${nameOf(value)}?` : undefined}
-          value={when(side, value)}
-          onChange={(next) => setPicked((p) => ({ ...p, [side]: next }))}
+          value={moved(side, value)}
+          onChange={(next) => {
+            whens[side].pick(next);
+            forget("cash");
+          }}
         />
       ))}
+      <FieldNotes id="move-cash" error={errors.cash} />
     </ActionDialog>
   );
 }

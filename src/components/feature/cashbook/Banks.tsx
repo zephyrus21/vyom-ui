@@ -88,7 +88,7 @@ export function Banks({ closed, stamp, onChanged }: { closed: boolean; stamp: nu
                 <p>{`Checked ${dayOf(last.at, timezone)} by ${last.by}: the bank showed ${balanceText(last.shown, currency)}.`}</p>
                 {off ? (
                   <>
-                    <p className="font-bold">{`The bank shows ${money(last.difference!.replace("-", ""), currency)} ${last.difference!.startsWith("-") ? "less" : "more"} than the book.`}</p>
+                    <p className="font-bold">{`The bank showed ${money(last.difference!.replace("-", ""), currency)} ${last.difference!.startsWith("-") ? "less" : "more"} than the book.`}</p>
                     {last.recorded ? <p>Recorded in the book.</p> : <p>Card or UPI money still on its way to the bank is a normal reason for a difference.</p>}
                   </>
                 ) : (
@@ -131,7 +131,8 @@ export function Banks({ closed, stamp, onChanged }: { closed: boolean; stamp: nu
           <TextBox
             id="bank-shown"
             label="Balance the bank shows"
-            inputMode="decimal"
+            // Not "decimal": an iPhone's keypad has no minus sign, and an overdraft needs one.
+            inputMode="text"
             autoComplete="off"
             value={typed}
             frozen={false}
@@ -154,7 +155,8 @@ export function Banks({ closed, stamp, onChanged }: { closed: boolean; stamp: nu
           draft={() => ({ note: typed.trim() })}
           onClose={close}
           onRefused={changed}
-          onSaved={() => {
+          onSaved={(answer) => {
+            if (!answer?.check) throw new Error("no check");
             toast("Difference recorded", "success");
             saved(dialog.account.id);
           }}

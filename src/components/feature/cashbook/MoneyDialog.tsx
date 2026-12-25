@@ -8,7 +8,8 @@ import { fieldErrors, withoutKeys, type Errors } from "@/components/feature/sett
 import { RetryNotice } from "@/components/feature/stock/RetryNotice.tsx";
 import { selectClass, TextBox } from "@/components/feature/stock/TextBox.tsx";
 import { ActionDialog, typedAmount } from "@/components/feature/customers/PaymentForm.tsx";
-import { kindText, useHere, whenFor, type CashHere } from "@/lib/cashbook.ts";
+import { kindText, useHere, useWhen } from "@/lib/cashbook.ts";
+import { firstDay } from "@/lib/expense-form.ts";
 import { useSession } from "@/components/system/SessionProvider.tsx";
 import { toast } from "@/lib/ui-store.ts";
 import { MONEY_IN_KINDS, moneyBody, moneyKind, type writtenResponse } from "@/shared/cashbook-schemas.ts";
@@ -17,10 +18,8 @@ import { CashQuestion } from "./CashQuestion.tsx";
 
 export type Written = z.infer<typeof writtenResponse>;
 
-/** The oldest day an entry made by hand may name. */
-export const oldestDay = (today: string): string => new Date(Date.parse(`${today}T00:00:00Z`) - DAYS_BACK * 86_400_000).toISOString().slice(0, 10);
 export const dateProblem = (date: string, today: string): string | undefined =>
-  date > today ? "The date can't be in the future." : date === "" || date < oldestDay(today) ? `Choose today or one of the ${DAYS_BACK} days before.` : undefined;
+  date > today ? "The date can't be in the future." : date === "" || date < firstDay(today) ? `Choose today or one of the ${DAYS_BACK} days before.` : undefined;
 
 export function HereLoading({ error, onRetry }: { error: string | null; onRetry: () => void }) {
   return error !== null ? (
@@ -42,13 +41,13 @@ export function MoneyDialog(props: Props) {
   const [account, setAccount] = useState("");
   const [date, setDate] = useState<string | null>(null);
   const [note, setNote] = useState("");
-  const [picked, setPicked] = useState<"now" | "before" | null>(null);
+  const when = useWhen(reload);
   const [errors, setErrors] = useState<Errors>({});
   const forget = (key: string) => setErrors((e) => withoutKeys(e, [key]));
 
   const day = date ?? here?.today ?? "";
   const asks = account === "" && here !== null && here.lastCountAt !== null;
-  const when = (h: CashHere) => picked ?? whenFor(day, h.lastCountAt, me.shop.timezone);
+  const moved = asks ? when.value(day, here.lastCountAt, me.shop.timezone) : null;
 
   const draft = () => {
     const h = here!;
@@ -59,16 +58,18 @@ export function MoneyDialog(props: Props) {
     const wrong = dateProblem(day, h.today);
     if (wrong) problems.date = wrong;
     if (kind === "other_in" && note.trim() === "") problems.note = "Write what the money is.";
-    const body = { kind, amount, accountId: account || null, date: day, note: note.trim(), ...(asks && { cash: when(h) }) };
+    const body = { kind, amount, accountId: account || null, date: day, note: note.trim(), ...(asks && { cash: moved ?? undefined }) };
+    if (asks && moved === null) problems.cash = "Say when the cash moved.";
     const parsed = moneyBody.safeParse({ requestKey: crypto.randomUUID(), ...body });
     if (!parsed.success) for (const [key, message] of Object.entries(fieldErrors(parsed.error))) problems[key] ??= message;
     setErrors(problems);
     const first = ["kind", "amount", "date", "note"].find((key) => problems[key]);
-    if (first || !parsed.success) {
+    if (first || problems.cash || !parsed.success) {
       if (first) document.getElementById(`money-${first}`)?.focus();
       return null;
     }
-    return { ...body, amount: parsed.data.amount };
+    // The drawer's last count as this form showed it: a later one makes the server ask.
+    return { ...body, amount: parsed.data.amount, ...(account === "" && { lastCountAt: h.lastCountAt }) };
   };
 
   return (
@@ -81,7 +82,9 @@ export function MoneyDialog(props: Props) {
       dirty={kind !== "" || amount !== "" || note !== "" || account !== "" || date !== null}
       draft={draft}
       onClose={props.onClose}
-      onRefused={props.onRefused}
+      onRefused={(failure) => {
+        if (!when.refused(failure)) props.onRefused();
+      }}
       onSaved={(written) => {
         if (!written?.lines) throw new Error("no lines");
         toast("Saved", "success");
@@ -150,7 +153,7 @@ export function MoneyDialog(props: Props) {
         id="money-date"
         label="Date"
         type="date"
-        min={here ? oldestDay(here.today) : undefined}
+        min={here ? firstDay(here.today) : undefined}
         max={here?.today}
         value={day}
         frozen={false}
@@ -173,7 +176,20 @@ export function MoneyDialog(props: Props) {
         }}
         error={errors.note}
       />
-      {asks && <CashQuestion kind="late" lastCountAt={here.lastCountAt} value={when(here)} onChange={setPicked} />}
+      {asks && (
+        <div>
+          <CashQuestion
+            kind="late"
+            lastCountAt={here.lastCountAt}
+            value={moved}
+            onChange={(value) => {
+              when.pick(value);
+              forget("cash");
+            }}
+          />
+          <FieldNotes id="money-cash" error={errors.cash} />
+        </div>
+      )}
     </ActionDialog>
   );
 }

@@ -93,6 +93,12 @@ describe("day totals", () => {
     expect(text()).toContain("12 bills made, 1 bill cancelled");
   });
 
+  it("does not count a cancel entered wrong as cash given back", async () => {
+    await show({ "GET /bills/summary": Response.json(summary({ cancelWrong: "500.00" })) });
+    expect(way("Cash")).toContain("Cancelled bills entered wrong− ₹500");
+    expect(way("UPI")).not.toContain("entered wrong");
+  });
+
   it("says how much less the drawer holds when more went out than came in", async () => {
     await show({ "GET /bills/summary": Response.json(summary({ net: { cash: "-200.00", upi: "0.00", card: "0.00" } })) });
     expect(way("Cash")).toContain("The drawer should hold ₹200 less than at the start of the day");
@@ -225,7 +231,7 @@ describe("list", () => {
   });
 
   it("marks the row and reads the totals again after a cancel", async () => {
-    const cancelled = { at: "2026-12-24T10:00:00.000Z", byName: "Ravi", reason: "x", returnedMethod: "cash" as const, returnedAmount: "100.00" };
+    const cancelled = { at: "2026-12-24T10:00:00.000Z", byName: "Ravi", reason: "x", returnedMethod: "cash" as const, returnedAmount: "100.00", noCash: false };
     await show({
       [`GET /bills/${billId(1)}/cancel`]: Response.json(preview({ account: null, balance: null, balanceIfGiven: null, balanceIfKept: null })),
       [`POST /bills/${billId(1)}/cancel`]: Response.json({ ...makeBill({ id: billId(1), branchId: B1, cancelled }), notReturned: [] }),

@@ -6,6 +6,7 @@ import { server } from "@/test/products.tsx";
 import { B1, makeMe, renderStock, settle } from "@/test/stock.tsx";
 import { todayIn } from "@/shared/stock-rules.ts";
 import { Expenses } from "./Expenses.tsx";
+import { ExpenseView } from "./ExpenseView.tsx";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }), usePathname: () => "/expenses" }));
 // jsdom has no canvas: the shrinking is lib/image's own test.
@@ -75,5 +76,22 @@ describe("photos of an expense", () => {
     expect(sent.map((s) => `${s.method} ${s.path.replace(id(50), "x")}`)).toEqual(["POST /expenses", "PUT /expenses/x/photos/1", "PUT /expenses/x/photos/2", "PUT /expenses/x/photos/2"]);
     expect(dialog().textContent).not.toContain("saved, but not every photo");
     expect(() => button(dialog(), "Try photo 2 again")).toThrow();
+  });
+
+  it("asks once before removing a photo, and keeps the warning", async () => {
+    const api = server({
+      "GET /cashbook/here": json(200, { now: `${today}T10:00:00Z`, today, lastCountAt: null, accounts: [], upiAccountId: id(8), cardAccountId: id(8) }),
+      "GET /expenses/:id": json(200, { ...expense, photos: [{ no: 1, version: "a" }] }),
+      [`DELETE /expenses/${id(50)}/photos/1`]: new Response(null, { status: 204 }),
+    });
+    vi.stubGlobal("fetch", api.fetchMock);
+    view = renderStock(<ExpenseView expenseId={id(50)} notice="Same bill number." onClose={() => {}} onChanged={() => {}} />, makeMe());
+    await settle();
+    const deletes = () => api.sent.filter((s) => s.method === "DELETE");
+    await click("Remove photo 1");
+    expect(deletes()).toHaveLength(0);
+    await click("Yes, remove photo 1");
+    expect(deletes()).toHaveLength(1);
+    expect(dialog().textContent).toContain("Same bill number.");
   });
 });

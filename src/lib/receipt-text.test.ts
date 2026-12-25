@@ -38,8 +38,14 @@ describe("billText", () => {
     expect(billText(makeBill({ customer }), TZ)).not.toMatch(/GST|HSN|Hill Road/);
   });
 
+  it("prints no money given back for a cancel entered wrong", () => {
+    const text = billText(makeBill({ cancelled: { at: "2026-12-25T05:00:00.000Z", byName: "Ravi", reason: "x", returnedMethod: "cash", returnedAmount: "100.00", noCash: true } }), TZ);
+    expect(text).toContain("Entered wrong: no cash was given back.");
+    expect(text).not.toContain("Given back (");
+  });
+
   it("says cancelled and duplicate", () => {
-    const bill = makeBill({ cancelled: { at: "2026-12-25T05:00:00.000Z", byName: "Ravi", reason: "wrong item", returnedMethod: "cash", returnedAmount: "100.00" } });
+    const bill = makeBill({ cancelled: { at: "2026-12-25T05:00:00.000Z", byName: "Ravi", reason: "wrong item", returnedMethod: "cash", returnedAmount: "100.00", noCash: false } });
     const text = billText(bill, TZ, true);
     expect(text).toContain("CANCELLED\nCancelled on 25 Dec 2026");
     expect(text).toContain("Duplicate");

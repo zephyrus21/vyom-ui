@@ -1,36 +1,32 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { z } from "zod";
+import { alertBox } from "@/components/feature/customers/PaymentForm.tsx";
 import { secondaryButton } from "@/components/feature/settings/Field.tsx";
 import { RetryNotice } from "@/components/feature/stock/RetryNotice.tsx";
+import { useNoScanForm } from "@/components/feature/stock/scanKeys.ts";
 import { TextBox } from "@/components/feature/stock/TextBox.tsx";
 import { Modal } from "@/components/ui/Modal.tsx";
 import { api, messageOf } from "@/lib/api.ts";
+import { useGet } from "@/lib/cashbook.ts";
 import type { expenseCategoriesResponse } from "@/shared/expense-schemas.ts";
 
 type Category = z.infer<typeof expenseCategoriesResponse>["items"][number];
 
 // The shop's own list: add, rename, put away and bring back. None is ever deleted.
 export function Categories({ canAdd, onClose }: { canAdd: boolean; onClose: () => void }) {
-  const [items, setItems] = useState<Category[] | null>(null);
   const [names, setNames] = useState<Record<string, string>>({});
   const [added, setAdded] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ id: string; message: string } | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [attempt, setAttempt] = useState(0);
-
-  useEffect(() => {
-    let newest = true;
-    api<z.infer<typeof expenseCategoriesResponse>>("GET", "/expense-categories").then(
-      (read) => newest && (setItems(read.items), setLoadError(null)),
-      (failed: unknown) => newest && setLoadError(messageOf(failed)),
-    );
-    return () => {
-      newest = false;
-    };
-  }, [attempt]);
+  const [stamp, setStamp] = useState(0);
+  const { data, error: loadError, reload } = useGet<z.infer<typeof expenseCategoriesResponse>>("/expense-categories", stamp);
+  const items = data?.items ?? null;
+  const form = useRef<HTMLFormElement>(null);
+  const [scanned, setScanned] = useState<string | null>(null);
+  // A scan never adds or renames: a category can only be put away.
+  useNoScanForm(form, busy, setScanned);
 
   // Every request here can be repeated or read back, so the list is read again whatever the answer.
   const send = async (id: string, method: "POST" | "PATCH", path: string, body: object, ok?: () => void) => {
@@ -43,7 +39,7 @@ export function Categories({ canAdd, onClose }: { canAdd: boolean; onClose: () =
     } catch (failed) {
       setError({ id, message: messageOf(failed) });
     }
-    setAttempt((n) => n + 1);
+    setStamp((n) => n + 1);
     setBusy(false);
   };
   const forget = (id: string) =>
@@ -57,9 +53,15 @@ export function Categories({ canAdd, onClose }: { canAdd: boolean; onClose: () =
   return (
     <Modal title="Expense categories" onClose={onClose}>
       <div className="space-y-4">
-        {loadError !== null && <RetryNotice message={loadError} onRetry={() => setAttempt((n) => n + 1)} />}
+        {loadError !== null && <RetryNotice message={loadError} onRetry={reload} />}
+        {scanned !== null && (
+          <p role="alert" className={alertBox}>
+            {scanned}
+          </p>
+        )}
         {canAdd && (
           <form
+            ref={form}
             className="space-y-2"
             onSubmit={(event) => {
               event.preventDefault();

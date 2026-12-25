@@ -38,10 +38,12 @@ describe("Banks", () => {
     expect(document.body.textContent).toContain("In the book ₹10,000");
     await press("Check against the bank");
     expect(document.body.textContent).toContain("The first check sets the starting balance");
+    // A phone's decimal keypad has no minus sign, and an overdraft needs one.
+    expect(field(document.body, "Balance the bank shows").getAttribute("inputmode")).toBe("text");
     await act(async () => typeInto(field(document.body, "Balance the bank shows"), "9950"));
     await press("Save check");
     expect(posts[0]).toEqual([`/api/cashbook/banks/${account.id}/checks`, expect.objectContaining({ shown: "9950.00" })]);
-    expect(document.body.textContent).toContain("The bank shows ₹50 less than the book.");
+    expect(document.body.textContent).toContain("The bank showed ₹50 less than the book.");
     expect(document.body.textContent).toContain("Card or UPI money still on its way");
     await press("Record the difference");
     await press("Record it");

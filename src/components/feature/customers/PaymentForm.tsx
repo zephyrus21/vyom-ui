@@ -6,16 +6,17 @@ import type { z } from "zod";
 import { CashQuestion } from "@/components/feature/cashbook/CashQuestion.tsx";
 import { PrintBar } from "@/components/feature/bills/PrintBar.tsx";
 import { PaymentReceipt } from "@/components/feature/bills/Receipt.tsx";
-import { primaryButton, secondaryButton } from "@/components/feature/settings/Field.tsx";
+import { FieldNotes, primaryButton, secondaryButton } from "@/components/feature/settings/Field.tsx";
 import { withoutKeys, type Errors } from "@/components/feature/settings/form.ts";
 import { FrozenLine, LOST } from "@/components/feature/stock/FrozenLine.tsx";
 import { useNoScanForm } from "@/components/feature/stock/scanKeys.ts";
 import { TextBox } from "@/components/feature/stock/TextBox.tsx";
+import { RetryNotice } from "@/components/feature/stock/RetryNotice.tsx";
 import { useSession } from "@/components/system/SessionProvider.tsx";
 import { Modal } from "@/components/ui/Modal.tsx";
 import { ApiError, api, messageOf, sessionHasEnded } from "@/lib/api.ts";
 import { useBranch } from "@/lib/branch-store.ts";
-import { useHere } from "@/lib/cashbook.ts";
+import { useHere, useWhen } from "@/lib/cashbook.ts";
 import { METHOD_KEY, lastMethod } from "@/lib/payment.ts";
 import { money, type PaymentEntry } from "@/lib/receipt-text.ts";
 import { lostAnswer } from "@/lib/stock-form.ts";
@@ -171,7 +172,9 @@ export function ActionDialog<T>({
         } else if (gone && lostBefore.current && failure instanceof ApiError && failure.code === "NOT_FOUND") {
           onSaved(undefined as T);
         } else {
-          setError((failure instanceof ApiError && say?.(failure)) || messageOf(failure));
+          // The server's words for a closed branch speak of stock.
+          const closed = failure instanceof ApiError && failure.code === "BRANCH_CLOSED" ? "This branch is closed. Open it first." : undefined;
+          setError(closed || (failure instanceof ApiError && say?.(failure)) || messageOf(failure));
           if (failure instanceof ApiError) {
             if (maybeSaved.current && !AFTER_KEY_CHECK.includes(failure.code)) setDoubt(true);
             onRefused?.(failure);
@@ -325,9 +328,10 @@ export function PaymentForm({ person, onClose, onDone }: { person: Person; onClo
   const [errors, setErrors] = useState<Errors>({});
   const [done, setDone] = useState<z.infer<typeof receiptResponse> | null>(null);
   // Cash taken before the drawer's last count is already in what was counted. Asked only where that can be.
-  const { here } = useHere(method === "cash");
+  const { here, error: hereError, reload } = useHere(method === "cash");
   const lastCountAt = method === "cash" ? (here?.lastCountAt ?? null) : null;
-  const [when, setWhen] = useState<"now" | "before">("now");
+  const when = useWhen(reload);
+  const taken = lastCountAt === null ? null : when.value(here!.today, lastCountAt, me.shop.timezone);
 
   const typed = typedAmount(amount);
   const tooMuch = `Only ${money(formatMoney(owed > 0n ? owed : 0n), currency)} is owed. Enter that or less.`;
@@ -341,19 +345,31 @@ export function PaymentForm({ person, onClose, onDone }: { person: Person; onClo
       path={`/customers/${person.id}/payments`}
       keyed
       submit="Receive"
-      dirty={amount !== suggested || method !== first || when !== "now"}
+      dirty={amount !== suggested || method !== first || when.picked !== null}
       draft={() => {
         const problem = typed.problem ?? (typed.paise! > owed ? tooMuch : undefined);
+        if (!problem && lastCountAt !== null && taken === null) {
+          setErrors({ cash: "Say when the cash moved." });
+          return null;
+        }
         if (problem) {
           setErrors({ amount: problem });
           document.getElementById("pay-amount")?.focus();
           return null;
         }
         // The checks above passed, so the schema only tidies the amount.
-        return { amount: paymentBody.shape.amount.parse(amount), method, ...(lastCountAt !== null && when === "before" && { cash: when }) };
+        return {
+          amount: paymentBody.shape.amount.parse(amount),
+          method,
+          ...(lastCountAt !== null && (taken === "before" || when.again) && { cash: taken }),
+          // The drawer's last count as the form showed it: a later one makes the server ask.
+          ...(method === "cash" && here !== null && { lastCountAt: here.lastCountAt }),
+        };
       }}
       onClose={onClose}
-      onRefused={onDone}
+      onRefused={(failure) => {
+        if (!when.refused(failure)) onDone();
+      }}
       // The server's words, with the amount as the screen writes it (its own amount has no sign).
       say={(failure) => {
         const owedText = /^Only ([0-9]+(?:\.[0-9]{1,2})?) is owed/.exec(failure.message);
@@ -387,12 +403,22 @@ export function PaymentForm({ person, onClose, onDone }: { person: Person; onClo
         error={errors.amount}
       />
       <MethodChoice legend="Paid by" value={method} onChange={setMethod} />
+      {method === "cash" && here === null && hereError !== null && <RetryNotice message={hereError} onRetry={reload} />}
       {lastCountAt !== null && (
-        <details>
+        <details open={when.again || undefined}>
           <summary className="flex min-h-11 cursor-pointer items-center text-[14px] font-bold text-ink-muted">
-            {when === "before" ? "Taken before the last count: yes" : "Taken before the last count?"}
+            {taken === "before" ? "Taken before the last count: yes" : "Taken before the last count?"}
           </summary>
-          <CashQuestion kind="late" lastCountAt={lastCountAt} value={when} onChange={setWhen} />
+          <CashQuestion
+            kind="late"
+            lastCountAt={lastCountAt}
+            value={taken}
+            onChange={(value) => {
+              when.pick(value);
+              setErrors((e) => withoutKeys(e, ["cash"]));
+            }}
+          />
+          <FieldNotes id="pay-cash-when" error={errors.cash} />
         </details>
       )}
     </ActionDialog>
