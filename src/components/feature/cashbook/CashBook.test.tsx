@@ -57,6 +57,7 @@ const line = {
   entryId: null,
   customerId: null,
   expenseId: null,
+  supplierPaymentId: null,
   countNo: null,
   checkId: null,
   moveId: null,
@@ -326,6 +327,18 @@ describe("lines", () => {
     expect(text()).toContain("Bill MN/1");
     expect(has("Bill MN/1")).toBe(false);
     expect(has("Undo")).toBe(false);
+  });
+
+  it("opens a supplier's payment, only with suppliers.financial", async () => {
+    const paid = { ...line, kind: "supplier", amount: "-500.00", billId: null, ref: "MN/SP/1", note: "Sharma Traders", supplierPaymentId: "77777777-7777-4777-8777-777777777777" };
+    const routes = { "POST /cashbook/lines/search": { ...search, lines: [paid] } };
+    await render(["cashbook.view"], routes);
+    expect(text()).toContain("Supplier paid");
+    expect(has("MN/SP/1")).toBe(false);
+    mounted!.unmount();
+    const calls = await render(["cashbook.view", "suppliers.financial"], routes);
+    await press("MN/SP/1");
+    expect(calls.some((c) => c.path === `/supplier-payments/${paid.supplierPaymentId}`)).toBe(true);
   });
 
   it("opens a bill, and asks the question when an undo is refused for it", async () => {

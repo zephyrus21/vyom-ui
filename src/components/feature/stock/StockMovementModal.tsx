@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Loader2 } from "lucide-react";
 import type { z } from "zod";
 import { useSession } from "@/components/system/SessionProvider.tsx";
@@ -49,12 +49,15 @@ export function StockMovementModal({
   onClose,
   onDone,
   onScanned,
+  note,
 }: {
   mode: Mode;
   productId?: string;
   onClose: () => void;
   onDone: () => void;
   onScanned?: (text: string, complete: boolean) => void;
+  // A line over the form while nothing is typed in it.
+  note?: ReactNode;
 }) {
   const { me, refresh } = useSession();
   const activeBranchId = useBranch((state) => state.activeBranchId);
@@ -347,6 +350,7 @@ export function StockMovementModal({
   const sendable = product !== null && lists !== null && !busy && frozen === null;
   return (
     <Modal title={title} onClose={requestClose} busy={busy}>
+      {!dirty && frozen === null && !busy && note}
       {listError !== null && (
         <RetryNotice
           message={listError}

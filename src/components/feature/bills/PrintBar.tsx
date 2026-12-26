@@ -14,9 +14,11 @@ import { PaymentReceipt, Receipt } from "./Receipt.tsx";
 
 // `foot`: in the Bills page's panel Print, WhatsApp and the `children` stay at the bottom; the paper size scrolls.
 type Props = { foot?: boolean; children?: ReactNode } & (
-  | { bill: BillDetail; duplicate?: boolean; payment?: never; note?: never }
-  | ({ payment: PaymentEntry; bill?: never; note?: never } & Marks)
-  | { note: ReturnDetail; bill?: never; payment?: never }
+  | { bill: BillDetail; duplicate?: boolean; payment?: never; note?: never; slip?: never }
+  | ({ payment: PaymentEntry; bill?: never; note?: never; slip?: never } & Marks)
+  | { note: ReturnDetail; bill?: never; payment?: never; slip?: never }
+  // Any other paper, drawn for the chosen size. It goes to no customer, so it has no WhatsApp.
+  | { slip: (paper: Paper) => ReactNode; bill?: never; payment?: never; note?: never }
 );
 // Over the panel's own padding, on the panel's own ground.
 const FOOT = "sticky -bottom-5 z-10 -mx-5 -mb-5 space-y-2 bg-panel px-5 pt-2 pb-5 in-data-beside:bg-surface";
@@ -28,7 +30,8 @@ const SIZES: [Paper, string][] = [
 ];
 const BUTTON = "flex min-h-12 flex-1 items-center justify-center gap-2 rounded-full px-5 text-base font-medium";
 
-// Size, Print and WhatsApp for a bill, a return slip or a payment receipt. Nothing without bill.print.
+// Size, Print and WhatsApp for a bill, a return slip or a payment receipt, or Size and Print for a `slip`. Nothing
+// without bill.print, except for a `slip`, which is no bill.
 export function PrintBar(props: Props) {
   const { me } = useSession();
   const [paper, setPaper] = useState(readPaper);
@@ -45,15 +48,16 @@ export function PrintBar(props: Props) {
       {content}
     </div>
   );
-  if (!hasPermission(me.user, "bill.print")) return foot ? atFoot(children) : children;
+  if (!props.slip && !hasPermission(me.user, "bill.print")) return foot ? atFoot(children) : children;
 
   const { timezone } = me.shop;
-  const phone = (props.bill ? props.bill.customer : props.note ? props.note.customer : props.payment.customer)?.phone ?? "";
-  const text = props.bill
-    ? billText(props.bill, timezone, props.duplicate)
-    : props.note
-      ? returnText(props.note, timezone)
-      : paymentText(props.payment, timezone, props);
+  const whatsApp = () => {
+    if (props.slip) return null;
+    const phone = (props.bill ? props.bill.customer : props.note ? props.note.customer : props.payment.customer)?.phone ?? "";
+    const text = props.bill ? billText(props.bill, timezone, props.duplicate) : props.note ? returnText(props.note, timezone) : paymentText(props.payment, timezone, props);
+    return whatsAppUrl(phone, text);
+  };
+  const url = whatsApp();
   // A payment receipt is a slip also on A4 paper.
   const width = paper === 58 ? 58 : 80;
 
@@ -63,10 +67,12 @@ export function PrintBar(props: Props) {
         <Printer size={18} aria-hidden />
         Print
       </button>
-      <a href={whatsAppUrl(phone, text)} target="_blank" rel="noopener noreferrer" className={`${BUTTON} bg-ink/5 text-ink`}>
-        <MessageCircle size={18} aria-hidden />
-        WhatsApp
-      </a>
+      {url !== null && (
+        <a href={url} target="_blank" rel="noopener noreferrer" className={`${BUTTON} bg-ink/5 text-ink`}>
+          <MessageCircle size={18} aria-hidden />
+          WhatsApp
+        </a>
+      )}
     </>
   );
   const sizes = (
@@ -91,7 +97,9 @@ export function PrintBar(props: Props) {
     <>
       {/* What Print copies. */}
       <div ref={source} hidden>
-        {props.note ? (
+        {props.slip ? (
+          props.slip(paper)
+        ) : props.note ? (
           <ReturnSlip note={props.note} paper={paper} />
         ) : !props.bill ? (
           <PaymentReceipt entry={props.payment} width={width} copy={props.copy} cancelled={props.cancelled} />

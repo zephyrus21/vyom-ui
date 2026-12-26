@@ -464,3 +464,53 @@ describe("Product details: reading again", () => {
     expect(c.querySelector("h2")?.textContent).toBe("New name");
   });
 });
+
+describe("Product details: deliveries", () => {
+  const D = (n: number, extra: object = {}) => ({
+    id: `00000000-0000-4000-8000-0000000006${String(n).padStart(2, "0")}`, day: "2026-12-12", kind: "purchase", variantId: V.black6, name: "Running shoe (6, Black)",
+    supplierName: "Sharma Traders", purchaseId: B.one, number: "MN/P2627/0001", qty: "10", left: "7", unitName: "pair", pieceName: null, packSize: null,
+    expiryDates: ["2027-04-01"], cost: "126.00", ...extra,
+  });
+  const routes = (items: object[], more = false) => ({
+    [`GET /products/${P.shoe}/batches`]: json(200, BATCHES),
+    [`GET /products/${P.shoe}/history`]: json(200, { items: [], next: null }),
+    [`GET /products/${P.shoe}/deliveries`]: json(200, { items, more }),
+  });
+  const list = (c: HTMLElement) => c.querySelector('[aria-labelledby="deliveries-title"]')!.textContent!;
+
+  it("lists day, supplier or kind, quantity, what is left, cost and expiry, and more on request", async () => {
+    const items = [D(1), D(2, { kind: "made", supplierName: "", purchaseId: null, cost: null, expiryDates: [] }), D(3, { kind: "in", supplierName: "", purchaseId: null, cost: undefined })];
+    const { c, sent } = open(makeMe(), {
+      ...routes(items, true),
+      [`GET /products/${P.shoe}/deliveries`]: (_init: RequestInit, url: URL) => Response.json(url.search ? { items: [D(4, { kind: "opening", supplierName: "", purchaseId: null })], more: false } : { items, more: true }),
+    });
+    await settle();
+    for (const part of ["12 Dec 2026", "Sharma Traders", "7 pair left of 10 pair", "Cost ₹126 per pair", "Expires 1 Apr 2027", "Made here", "Cost not known yet", "Stock in"]) expect(list(c)).toContain(part);
+    await act(async () => button(c, "Show more").click());
+    await settle();
+    expect(sent.at(-1)!.path).toBe(`/products/${P.shoe}/deliveries?before=${items[2]!.id}`);
+    expect(list(c)).toContain("Opening stock");
+  });
+
+  it("opens a row's purchase only for who may see purchases, and shows a cost only when sent", async () => {
+    const a = open(makeMe(), routes([D(1)]));
+    await settle();
+    expect(button(a.c, "12 Dec 2026 · Sharma Traders")).toBeTruthy();
+    unmount?.();
+    const b = open(staff(["stock.view"]), routes([D(1, { cost: undefined, supplierName: undefined })]));
+    await settle();
+    expect(list(b.c)).toContain("12 Dec 2026 · Purchase");
+    expect(list(b.c)).not.toContain("Cost");
+    expect(b.c.querySelector('[aria-labelledby="deliveries-title"] button')).toBeNull();
+  });
+});
+
+describe("Product details: batches with the same date", () => {
+  it("says when each came", async () => {
+    const twin = (n: string, cameOn: string) => ({ id: n, variantId: V.black6, packs: "2", loose: "0", expiryDate: null, version: 1, cameOn });
+    const { c } = open(staff(["stock.view"]), { [`GET /products/${P.shoe}/batches`]: json(200, { items: [twin(B.one, "2026-12-12"), twin(B.two, "2026-12-20")] }) });
+    await settle();
+    expect(c.textContent).toContain("came 12 Dec 2026");
+    expect(c.textContent).toContain("came 20 Dec 2026");
+  });
+});

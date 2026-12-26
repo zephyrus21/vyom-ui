@@ -66,6 +66,9 @@ export function BatchList({
   };
   const dateOf = (b: Batch) => (b.expiryDate === null ? "with no date" : dayText(b.expiryDate));
 
+  // Two piles of one variant with the same date look alike: each also says when it came.
+  const cameText = (b: Batch) => (batches!.some((x) => x.id !== b.id && x.variantId === b.variantId && x.expiryDate === b.expiryDate) ? ` that came ${dayText(b.cameOn)}` : "");
+
   const open = (kind: "date" | "off", batch: Batch, from: HTMLButtonElement) => {
     opener.current = from;
     setDateProblem(null);
@@ -166,6 +169,7 @@ export function BatchList({
                   <p className="num text-[14px] text-ink">{stockText({ packs: b.packs, loose: b.loose }, product.unitName, product.pieceUnitName)}</p>
                   <p className="text-[13px] text-ink-muted">
                     {b.expiryDate === null ? "No expiry date" : `Expires ${dateOf(b)}`}
+                    {cameText(b) !== "" && ` · came ${dayText(b.cameOn)}`}
                     {expired && <span className="ml-2 rounded-full bg-danger-bg px-2 py-0.5 font-bold text-danger">Expired</span>}
                   </p>
                 </div>
@@ -200,8 +204,8 @@ export function BatchList({
                   <div className="space-y-3 rounded-xl border border-line bg-surface p-3.5">
                     <p className="text-[14px] font-semibold text-ink [overflow-wrap:anywhere]">
                       {b.expiryDate === null
-                        ? `Write off ${stockText({ packs: b.packs, loose: b.loose }, product.unitName, product.pieceUnitName)} from the batch with no expiry date? It counts as a loss.`
-                        : `Write off ${stockText({ packs: b.packs, loose: b.loose }, product.unitName, product.pieceUnitName)} from the batch that expires ${dayText(b.expiryDate)}? It counts as a loss.`}
+                        ? `Write off ${stockText({ packs: b.packs, loose: b.loose }, product.unitName, product.pieceUnitName)} from the batch with no expiry date${cameText(b)}? It counts as a loss.`
+                        : `Write off ${stockText({ packs: b.packs, loose: b.loose }, product.unitName, product.pieceUnitName)} from the batch that expires ${dayText(b.expiryDate)}${cameText(b)}? It counts as a loss.`}
                     </p>
                     <div className="flex gap-2.5">
                       {/* The safe choice gets focus, so a keyboard user confirms or keeps the batch on purpose. */}

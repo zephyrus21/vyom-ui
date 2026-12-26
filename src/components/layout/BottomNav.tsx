@@ -4,11 +4,10 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { Ellipsis } from "lucide-react";
-import { useWaiting } from "@/components/feature/expenses/waiting.ts";
 import { useSession } from "@/components/system/SessionProvider.tsx";
 import { fitMenu, navItems } from "@/lib/nav.ts";
 import { ICONS } from "./icons.ts";
-import { MoreDialog, Waiting } from "./TopMenu.tsx";
+import { Counts, MoreDialog } from "./TopMenu.tsx";
 
 const place = (active: boolean) =>
   `relative flex min-h-11 min-w-0 flex-1 flex-col items-center gap-1 rounded-xl py-1.5 text-[12px] leading-4 ${active ? "font-semibold text-primary-ink" : "font-medium text-ink-muted"}`;
@@ -18,7 +17,6 @@ const place = (active: boolean) =>
 export function BottomNav() {
   const { me } = useSession();
   const pathname = usePathname();
-  const waiting = useWaiting();
   const [open, setOpen] = useState(false);
   const { shown, more } = fitMenu(navItems(me.user), 5);
   const inMore = more.some((item) => item.href === pathname);
@@ -32,7 +30,7 @@ export function BottomNav() {
           <Link key={item.key} href={item.href} aria-current={active ? "page" : undefined} className={place(active)}>
             {Icon && <Icon size={23} strokeWidth={1.8} aria-hidden />}
             {item.label}
-            <Waiting count={item.key === "expenses" ? waiting : 0} className="absolute right-1 top-0" />
+            <Counts keys={[item.key]} className="absolute right-1 top-0" />
           </Link>
         );
       })}
@@ -49,7 +47,9 @@ export function BottomNav() {
         >
           <Ellipsis size={23} strokeWidth={1.8} aria-hidden />
           More
-          <Waiting count={more.some((item) => item.key === "expenses") ? waiting : 0} className="absolute right-1 top-0" />
+          <span className="absolute right-1 top-0 flex gap-0.5">
+            <Counts keys={more.map((item) => item.key)} />
+          </span>
         </button>
       )}
       {open && <MoreDialog items={more} onClose={() => setOpen(false)} />}

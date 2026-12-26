@@ -8,11 +8,11 @@ const cashier: Access = { role: "Staff", permissions: ROLE_PRESETS.Cashier };
 
 describe("navItems", () => {
   it("shows every entry to the Owner", () => {
-    expect(navItems(owner).map((item) => item.key)).toEqual(["billing", "bills", "stock", "customers", "cashbook", "expenses", "settings"]);
+    expect(navItems(owner).map((item) => item.key)).toEqual(["billing", "bills", "stock", "purchases", "customers", "cashbook", "expenses", "settings"]);
   });
 
   it("shows Stock first, then Settings, to a Storekeeper", () => {
-    expect(navItems(storekeeper).map((item) => item.key)).toEqual(["stock", "settings"]);
+    expect(navItems(storekeeper).map((item) => item.key)).toEqual(["stock", "purchases", "settings"]);
   });
 
   it("shows Billing, Bills and Customers, but no Stock, to a Cashier", () => {
@@ -58,7 +58,7 @@ describe("fitMenu", () => {
 
   it("keeps the order", () => {
     const menu = fitMenu(navItems(owner), 5);
-    expect([menu.shown.map((item) => item.key), menu.more.map((item) => item.key)]).toEqual([["billing", "bills", "stock", "customers"], ["cashbook", "expenses", "settings"]]);
+    expect([menu.shown.map((item) => item.key), menu.more.map((item) => item.key)]).toEqual([["billing", "bills", "stock", "purchases"], ["customers", "cashbook", "expenses", "settings"]]);
   });
 });
 

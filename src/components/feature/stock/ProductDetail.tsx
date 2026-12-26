@@ -14,6 +14,7 @@ import { hasPermission } from "@/shared/permissions.ts";
 import { stockText, todayIn } from "@/shared/stock-rules.ts";
 import type { productDetail } from "@/shared/product-schemas.ts";
 import { BatchList } from "./BatchList.tsx";
+import { Deliveries } from "./Deliveries.tsx";
 import { HistoryList } from "./HistoryList.tsx";
 import { CorrectCountPanel } from "./CorrectCount.tsx";
 
@@ -173,6 +174,8 @@ export function ProductDetail({
           )}
 
           {product.countsStock && <BatchList product={product} reloadKey={reloadKey} today={today} canExpiry={canExpiry} onChanged={changed} onBusy={setBatchBusy} />}
+
+          {product.countsStock && <Deliveries productId={product.id} stamp={changes + reloadKey} onChanged={changed} />}
 
           {canHistory && (
             <HistoryList

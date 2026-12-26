@@ -48,7 +48,9 @@ const typedBeyondName = (v: Draft, blank: Draft) => canonical({ ...v, name: "" }
 
 // Adds a product, or edits one. Saves send the stored version; a conflict is shown until the product is reloaded.
 // After a lost answer the form is frozen: only the same request again, or closing, goes on.
-export function ProductModal({ productId, onClose, onDone }: { productId?: string; onClose: () => void; onDone: () => void }) {
+// `onSaved` hears which product was saved, for a form that puts it on a line.
+// `noOpening`: from a purchase, which brings the stock itself: typed here too it would count twice.
+export function ProductModal({ productId, onClose, onDone, onSaved, noOpening = false }: { productId?: string; onClose: () => void; onDone: () => void; onSaved?: (id: string) => void; noOpening?: boolean }) {
   const { me, refresh } = useSession();
   const activeBranchId = useBranch((state) => state.activeBranchId);
   const can = (key: Parameters<typeof hasPermission>[1]) => hasPermission(me.user, key);
@@ -59,7 +61,7 @@ export function ProductModal({ productId, onClose, onDone }: { productId?: strin
   const closedHere = branch !== undefined && !branch.isOpen && me.user.role !== "Owner";
   const canCost = can("items.cost");
   const canEdit = can("items.edit");
-  const canOpening = !isEdit && can("stock.in") && !closedHere;
+  const canOpening = !noOpening && !isEdit && can("stock.in") && !closedHere;
   const openingClosed = closedHere
     ? `Opening stock can't be added in ${branch.name}, because it is closed. Clear it, or switch to an open branch.`
     : "Opening stock can't be added here. Clear it, or ask someone who can add stock.";
@@ -247,6 +249,7 @@ export function ProductModal({ productId, onClose, onDone }: { productId?: strin
           else await api<null>("DELETE", `/products/${id}/photo`);
         } catch {
           // The product is saved already: the form becomes its edit form, so another Save sends only the photo.
+          onSaved?.(id);
           onDone();
           const fresh = await readStored(id).catch(() => null);
           if (fresh === null) {
@@ -261,6 +264,7 @@ export function ProductModal({ productId, onClose, onDone }: { productId?: strin
         }
       }
       toast(isEdit ? "Product saved" : "Product added", "success");
+      onSaved?.(id);
       onDone();
       finish();
     } catch (failure) {

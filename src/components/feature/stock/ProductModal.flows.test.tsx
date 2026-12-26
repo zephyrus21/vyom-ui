@@ -34,7 +34,6 @@ describe("C1 options can be ticked on a new product", () => {
 describe("C2 a cost-only edit is saved", () => {
   it("sends the new cost in the update", async () => {
     const { sent } = await open(defaultRoutes(stored({ variants: [storedVariant()] })), { productId: PRODUCT_ID });
-    require("node:fs").writeFileSync("/private/tmp/claude-501/s/595829403374/scratchpad/t14/dom2.txt", container().innerHTML.slice(0, 3000) + "\nLOAD:" + text().slice(0, 300));
     fill("Cost price", "120");
     await save();
     await flush();

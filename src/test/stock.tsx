@@ -111,6 +111,7 @@ export function stockRoutes(extra: Record<string, Reply> = {}, product: Detail =
     "GET /shop/settings": Response.json(SETTINGS),
     "GET /products": Response.json({ total: 1, items: [shoeRow()] }),
     "GET /products/:id": Response.json(product),
+    [`GET /products/${product.id}/deliveries`]: Response.json({ items: [], more: false }),
     "POST /stock/in": Response.json({ variantId: V.black6, stock: { packs: "12", loose: "0" }, status: "ok" }),
     "POST /stock/out": Response.json({ variantId: V.black6, stock: { packs: "2", loose: "0" }, status: "low" }),
     ...extra,

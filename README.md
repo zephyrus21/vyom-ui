@@ -65,6 +65,12 @@ Part 3a adds the **Cash book** and **Expenses** screens and the bank accounts se
 
 Some cash book and expense rights that staff already hold take effect with the update, so check everyone's rights in Settings, Staff. Then count each drawer in Cash book and type each bank balance (Check against the bank).
 
+## Updating to part 3b
+
+Part 3b adds the **Purchases** and **Suppliers** screens. Back up the database first and update the API, following "Updating to part 3b" in `vyom-api/README.md`, then build and start this app (`pnpm build`, `pnpm start`).
+
+That section also lists what the Owner does afterwards: staff rights, and the GST in the cost of goods.
+
 ## Installable app
 
 Each shop's login page and signed-in pages link `/manifest/<shop-code>`, so the installed app takes the shop's name, colours and logo. Pages without a shop (the shop-code page, the platform admin area) link `/manifest/_`, which always gives the Vyom defaults. A malformed or unknown code, or an API that is down, also gives the defaults, with status 200. The manifest is cached for 60 seconds.

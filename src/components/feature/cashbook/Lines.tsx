@@ -7,6 +7,7 @@ import type { z } from "zod";
 import { ExpenseView } from "@/components/feature/expenses/ExpenseView.tsx";
 import { BillView } from "@/components/feature/bills/BillView.tsx";
 import { ReturnView } from "@/components/feature/returns/ReturnView.tsx";
+import { PaymentView } from "@/components/feature/suppliers/PaymentView.tsx";
 import { labelClass, secondaryButton, selectClass } from "@/components/feature/settings/Field.tsx";
 import { RetryNotice } from "@/components/feature/stock/RetryNotice.tsx";
 import { Filters } from "@/components/ui/Filters.tsx";
@@ -23,7 +24,7 @@ import { todayIn } from "@/shared/stock-rules.ts";
 
 type Page = z.infer<typeof linesResponse>;
 // What is open from a line; `from` is that line.
-type Opened = { from: string } & ({ bill: string } | { return: string } | { expense: string });
+type Opened = { from: string } & ({ bill: string } | { return: string } | { expense: string } | { payment: string });
 const wrap = "[overflow-wrap:anywhere]";
 // A line of a count has no balance; a line of the book has, and it may be unknown.
 type Line = CashLineRow & { balance?: string | null };
@@ -56,6 +57,7 @@ export function OpenedView({ opened, setOpened, onChanged }: { opened: Opened; s
   const close = () => setOpened(null);
   if ("bill" in opened) return <BillView billId={opened.bill} onClose={close} onChanged={onChanged} />;
   if ("expense" in opened) return <ExpenseView expenseId={opened.expense} onClose={close} onChanged={() => onChanged?.()} />;
+  if ("payment" in opened) return <PaymentView id={opened.payment} onClose={close} onChanged={() => onChanged?.()} />;
   return <ReturnView returnId={opened.return} onClose={close} onOpenBill={(bill) => setOpened({ from: opened.from, bill })} />;
 }
 
@@ -71,7 +73,7 @@ function useLineParts(ids: string, onOpen: (opened: Opened) => void, onUndo?: (l
   const source = (l: CashLineRow) => {
     if (l.ref === null && l.customerId === null) return null;
     const text = l.ref === null ? "Customer" : refText(l)!;
-    const button = (next: { bill: string } | { return: string } | { expense: string }) => (
+    const button = (next: { bill: string } | { return: string } | { expense: string } | { payment: string }) => (
       <button
         id={`${ids}-${l.id}`}
         type="button"
@@ -87,6 +89,7 @@ function useLineParts(ids: string, onOpen: (opened: Opened) => void, onUndo?: (l
     if (l.returnId !== null && bills) return button({ return: l.returnId });
     if (l.billId !== null && l.returnId === null && bills) return button({ bill: l.billId });
     if (l.expenseId !== null && hasPermission(me.user, "expense.view")) return button({ expense: l.expenseId });
+    if (l.supplierPaymentId !== null && hasPermission(me.user, "suppliers.financial")) return button({ payment: l.supplierPaymentId });
     if (l.customerId !== null && hasPermission(me.user, "customers.view")) {
       return (
         <Link href={`/customers?id=${l.customerId}`} className={link}>

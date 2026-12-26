@@ -5,25 +5,37 @@ import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { createPortal } from "react-dom";
 import { useWaiting, useWaitingWatch } from "@/components/feature/expenses/waiting.ts";
+import { useUnpriced, useUnpricedWatch } from "@/components/feature/purchases/unpriced.ts";
 import { useSession } from "@/components/system/SessionProvider.tsx";
 import { Modal } from "@/components/ui/Modal.tsx";
 import { useMedia } from "@/components/ui/Page.tsx";
 import { fitMenu, navItems, type NavItem } from "@/lib/nav.ts";
 import { ICONS } from "./icons.ts";
 
-export function Waiting({ count, className = "" }: { count: number; className?: string }) {
+function Waiting({ count, label, className = "" }: { count: number; label: string; className?: string }) {
   if (count <= 0) return null;
   return (
-    <span aria-label={`${count} waiting for approval`} className={`num rounded-full bg-warn-bg px-1.5 text-[12px] font-medium text-warn ${className}`}>
+    <span aria-label={label} className={`num rounded-full bg-warn-bg px-1.5 text-[12px] font-medium text-warn ${className}`}>
       {count}
     </span>
+  );
+}
+
+// The numbers behind the named menu entries: what waits there.
+export function Counts({ keys, className }: { keys: string[]; className?: string }) {
+  const expenses = useWaiting();
+  const unpriced = useUnpriced();
+  return (
+    <>
+      {keys.includes("expenses") && <Waiting count={expenses} label={`${expenses} waiting for approval`} className={className} />}
+      {keys.includes("purchases") && <Waiting count={unpriced} label={`${unpriced} ${unpriced === 1 ? "purchase" : "purchases"} waiting for prices`} className={className} />}
+    </>
   );
 }
 
 // What did not fit in a menu, the top one or the phone's.
 export function MoreDialog({ items, onClose }: { items: NavItem[]; onClose: () => void }) {
   const pathname = usePathname();
-  const waiting = useWaiting();
   // Drawn in the body: inside the top bar it would share the bar's layer and lie under an open detail.
   return createPortal(
     <Modal title="More" onClose={onClose}>
@@ -41,7 +53,7 @@ export function MoreDialog({ items, onClose }: { items: NavItem[]; onClose: () =
               >
                 {Icon && <Icon size={20} strokeWidth={1.8} aria-hidden />}
                 {item.label}
-                <Waiting count={item.key === "expenses" ? waiting : 0} className="ml-auto" />
+                <Counts keys={[item.key]} className="ml-auto" />
               </Link>
             </li>
           );
@@ -63,7 +75,7 @@ export function TopMenu() {
   const { me } = useSession();
   const pathname = usePathname();
   useWaitingWatch();
-  const waiting = useWaiting();
+  useUnpricedWatch();
   const [open, setOpen] = useState(false);
   const roomy = useMedia("(min-width: 1280px)");
   const { shown, more } = fitMenu(navItems(me.user), roomy ? 8 : 5);
@@ -77,7 +89,7 @@ export function TopMenu() {
           return (
             <Link key={item.key} href={item.href} aria-current={active ? "page" : undefined} className={`on-frame ${tab(active)}`}>
               {item.label}
-              <Waiting count={item.key === "expenses" ? waiting : 0} />
+              <Counts keys={[item.key]} />
             </Link>
           );
         })}
@@ -93,7 +105,7 @@ export function TopMenu() {
             className={`on-frame ${tab(inMore)}`}
           >
             More
-            <Waiting count={more.some((item) => item.key === "expenses") ? waiting : 0} />
+            <Counts keys={more.map((item) => item.key)} />
           </button>
         )}
       </nav>

@@ -8,6 +8,8 @@ process.env.VYOM_SW_VERSION ||= randomUUID().slice(0, 8);
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  // Dev only: lets hot reload work through a cloudflared quick tunnel, whose hostname changes every run.
+  allowedDevOrigins: ["*.trycloudflare.com"],
   env: { VYOM_SW_VERSION: process.env.VYOM_SW_VERSION },
   async headers() {
     // The browser checks sw.js for updates; a long cache here would keep an old worker alive.
