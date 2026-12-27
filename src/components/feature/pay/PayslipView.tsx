@@ -105,9 +105,9 @@ export function PayslipView({ id, onClose, onChanged }: { id: string; onClose: (
                   <>
                     <Line label="Total" value={m(s.total)} />
                     <Line label="Advance taken back" value={m(`-${s.takenBack}`)} />
-                    <Line label="Advance left after it" value={m(s.advanceLeft)} />
                   </>
                 )}
+                {(paiseOf(s.takenBack) > 0n || paiseOf(s.advanceLeft) > 0n) && <Line label="Advance left after it" value={m(s.advanceLeft)} />}
                 <Line strong label="To pay" value={m(s.toPay)} />
                 {!s.undone && (
                   <>

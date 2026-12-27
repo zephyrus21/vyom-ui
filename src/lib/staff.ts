@@ -6,11 +6,8 @@ import type { personListResponse, personResponse } from "@/shared/staff-schemas.
 
 export type PersonRow = z.infer<typeof personListResponse>["people"][number];
 export type Rate = NonNullable<PersonRow["rate"]>;
-// The four lists of GET /people/:id below the person: each is there only with its right.
-export type Payslip = { id: string; number: string; kind: "monthly" | "daily" | "correction"; from: string | null; to: string | null; madeAt: string; toPay: string; takenBack: string; undone: boolean };
-export type Payment = { id: string; number: string; kind: "pay" | "advance" | "back"; paidOn: string; amount: string; toAdvance?: string; ways: string[]; note: string; undone: boolean };
-export type LetGo = { id: string; amount: string; onDate: string; note: string; undone: boolean };
-export type PersonDetail = z.infer<typeof personResponse> & { payslips?: Payslip[]; payments?: Payment[]; advancesLetGo?: LetGo[]; older?: boolean };
+export type PersonDetail = z.infer<typeof personResponse>;
+export type Payslip = NonNullable<PersonDetail["payslips"]>[number];
 
 // `mayTouchPay` is false for one's own record, unless one is the Owner.
 type Theirs = Pick<PersonRow, "mayTouchPay">;

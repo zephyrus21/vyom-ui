@@ -50,7 +50,7 @@ const payment = (o: object = {}) => ({
   actorName: "Asha", at: `${today}T10:00:00Z`, parts: [{ way: "cash", accountId: null, accountName: null, amount: "500.00" }], undone: null, ...o,
 });
 const monthRow = (o: object = {}) => ({
-  id: RAVI, name: "Ravi Kumar", kind: "monthly", earned: "11419.35", takenBack: "0.00", paid: "0.00", due: "0.00", advance: "5000.00", difference: "-400.00", unmarked: 3,
+  id: RAVI, name: "Ravi Kumar", kind: "monthly", earned: "11419.35", takenBack: "0.00", paid: "0.00", due: "0.00", advance: "5000.00", difference: "-400.00", differences: 1, left: false, unmarked: 3,
   mayTouchPay: true, payslips: [], next: { kind: "monthly", month }, ...o,
 });
 const monthOf = (...people: ReturnType<typeof monthRow>[]) => ({
@@ -112,6 +112,13 @@ describe("the pay month", () => {
     expect(requests("GET", "/pay")).toHaveLength(2);
   });
 
+  it("says so when corrections add up to zero and opens the form, and says what is open for someone who left", async () => {
+    await show(<PayMonth />, { "GET /pay": json(200, monthOf(monthRow({ difference: "0.00", differences: 2, left: true, unmarked: 0, next: null }))) });
+    for (const words of ["Corrections that add up to ₹0", "Left", "Advance ₹5,000 to get back"]) expect(body()).toContain(words);
+    await click(document.querySelector<HTMLButtonElement>('[aria-label="People"] li button')!);
+    expect(requests("GET", `/pay/people/${RAVI}/next`)).toHaveLength(1);
+  });
+
   it("gives one's own row no buttons and says why, and asks nothing without salary.view", async () => {
     await show(<PayMonth />, { "GET /pay": json(200, monthOf(monthRow({ mayTouchPay: false }))) }, staff("salary.view", "salary.edit", "salary.pay"));
     const row = document.querySelector('[aria-label="People"] li')!;
@@ -126,7 +133,7 @@ describe("the pay month", () => {
   it("pays a daily worker for today in two taps", async () => {
     const period = { kind: "daily", from: today, to: today, lastTo: today };
     await show(<PayMonth />, {
-      "GET /pay": json(200, monthOf(monthRow({ kind: "daily", difference: "0.00", unmarked: 0, next: { kind: "daily", from: today, lastTo: today } }))),
+      "GET /pay": json(200, monthOf(monthRow({ kind: "daily", difference: "0.00", differences: 0, unmarked: 0, next: { kind: "daily", from: today, lastTo: today } }))),
       [`GET /pay/people/${RAVI}/next`]: json(200, next({ period, facts: facts({ present: 1, earned: "500.00", salary: "500.00" }), corrections: [], advance: "0.00" })),
     });
     expect(body()).toContain("Earned so far");
@@ -172,6 +179,12 @@ describe("the payslip form", () => {
     await press("Confirm", dialog());
     expect(confirmed()[0]!.body).toMatchObject({ lines: [{ kind: "correction", forPayslipId: NOV, amount: "-100.00" }], takeBack: "0.00" });
     expect(confirmed()[0]!.body!.pay).toBeUndefined();
+  });
+
+  it("says which payslip the changed days are against, also when no day differs", async () => {
+    await show(form, { [`GET /pay/people/${RAVI}/next`]: json(200, next({ corrections: [correction(), correction({ payslipId: id(72), number: "MN/PS/0003", from: "2026-10-01", to: "2026-10-31", why: [], amount: "400.00" })] })) });
+    expect(body()).toContain("Changed since payslip MN/PS/0001: 30 Nov: Present → Day off");
+    expect(body()).toContain("No mark differs from payslip MN/PS/0003");
   });
 
   it("offers only Confirm without salary.pay", async () => {

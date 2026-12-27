@@ -255,11 +255,11 @@ export function PayslipForm({ personId, name, onClose, onSaved }: { personId: st
                 <div key={c.payslipId} className="space-y-2 rounded-xl border border-line p-3">
                   <div className={field}>
                     <Line label={label} value={m(c.amount)} />
-                    {c.why.length > 0 && (
-                      <p className={`text-[13px] text-ink-muted ${wrap}`}>
-                        {c.why.map((w) => `${dayText(w.day).replace(/ \d{4}$/, "")}: ${w.was ? MARK_TEXT[w.was] : "Not marked"} → ${w.now ? MARK_TEXT[w.now] : "Not marked"}`).join(", ")}
-                      </p>
-                    )}
+                    <p className={`text-[13px] text-ink-muted ${wrap}`}>
+                      {c.why.length === 0
+                        ? `No mark differs from payslip ${c.number}`
+                        : `Changed since payslip ${c.number}: ${c.why.map((w) => `${dayText(w.day).replace(/ \d{4}$/, "")}: ${w.was ? MARK_TEXT[w.was] : "Not marked"} → ${w.now ? MARK_TEXT[w.now] : "Not marked"}`).join(", ")}`}
+                    </p>
                   </div>
                   <label htmlFor={`take-${c.payslipId}`} className="sr-only">
                     {label}

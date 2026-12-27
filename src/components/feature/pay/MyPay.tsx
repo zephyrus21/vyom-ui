@@ -100,8 +100,8 @@ export function MyPay() {
           {p && (
             <>
               <div className="flex flex-wrap gap-x-5 gap-y-2">
-                {figure("Still to pay", p.due)}
-                {figure("Advance to get back", p.advance)}
+                {figure("Still to be paid to you", p.due)}
+                {figure("Advance to pay back", p.advance)}
                 {p.earnedSoFar !== undefined && figure("Earned, not confirmed yet", p.earnedSoFar)}
               </div>
             </>

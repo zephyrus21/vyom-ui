@@ -19,8 +19,7 @@ import { PayslipView } from "./PayslipView.tsx";
 import { monthText, plural, wrap } from "./words.tsx";
 
 type Month = z.infer<typeof payMonthResponse>;
-// ponytail: optional until sync brings the two fields from the API.
-type Row = Month["people"][number] & { branchName?: string; phone?: string };
+type Row = Month["people"][number];
 type Doing = { kind: "form"; row: Row } | { kind: "slip"; id: string } | { kind: "person"; id: string };
 
 const columns = "lg:grid lg:grid-cols-[minmax(0,2fr)_repeat(4,minmax(0,1fr))] lg:items-center lg:gap-x-4";
@@ -55,13 +54,15 @@ export function PayMonth({ tabs }: { tabs?: ReactNode }) {
   const waiting = (p: Row) => p.next !== null && (p.next.kind === "monthly" ? p.next.month <= month : p.next.from <= `${month}-31`);
   const looks = (p: Row) =>
     [
+      p.left && "Left",
+      p.left && Number(p.advance) > 0 && `Advance ${m(p.advance)} to get back`,
       p.unmarked > 0 && `${plural(p.unmarked, "day")} not marked`,
-      Number(p.difference) !== 0 && `Correction ${m(p.difference)}`,
+      p.differences > 0 && (Number(p.difference) !== 0 ? `Correction ${m(p.difference)}` : `Corrections that add up to ${m(p.difference)}`),
       waiting(p) && `${p.next!.kind === "monthly" && p.next!.month < month ? `${monthText(p.next!.month)} not` : "Not"} confirmed yet`,
     ].filter(Boolean);
   // The payslip to make, else the month's latest, else the person.
   const rowOpens = (p: Row): Doing => {
-    if (hasPermission(me.user, "salary.edit") && (Number(p.difference) !== 0 || waiting(p))) return { kind: "form", row: p };
+    if (hasPermission(me.user, "salary.edit") && (p.differences > 0 || waiting(p))) return { kind: "form", row: p };
     const last = p.payslips.at(-1);
     return last ? { kind: "slip", id: last.id } : { kind: "person", id: p.id };
   };
@@ -126,7 +127,7 @@ export function PayMonth({ tabs }: { tabs?: ReactNode }) {
                     <>
                       <span className={`block min-w-0 ${wrap}`}>
                         <span className="block font-semibold text-ink">{p.name}</span>
-                        {twin && <span className="block text-[13px] text-ink-muted">{[(p as Row).branchName, (p as Row).phone].filter(Boolean).join(" · ")}</span>}
+                        {twin && <span className="block text-[13px] text-ink-muted">{[p.branchName, p.phone].filter(Boolean).join(" · ")}</span>}
                         <span className="block text-[13px] font-medium text-ink">{looks(p).join(" · ")}</span>
                       </span>
                       <span className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1.5 lg:contents">

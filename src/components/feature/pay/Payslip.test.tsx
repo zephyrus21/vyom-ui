@@ -71,7 +71,7 @@ describe.each([["A4", "a4"], ["80 mm", "80"]])("the payslip on %s", (label, stor
       "Bakers", "12 MG Road", "080 1234", "MN/PS/0002", "Ravi Kumar", "December 2026",
       "Present 25", "Half days 1", "Days off 5", "Holidays 0", "Paid days off: 4", "3 days not marked: paid",
       "Salary₹12,000", "1½ days off beyond 4−₹580.65", "Festival bonus₹1,000",
-      "Correction for November 2026 · MN/PS/0001", "−₹400", "30 Nov: Present → Day off",
+      "Correction for November 2026 · MN/PS/0001", "−₹400", "Changed since payslip MN/PS/0001:", "30 Nov: Present → Day off",
       "Rounding−₹0.35", "Total₹12,019", "Advance taken back−₹2,000", "Advance left after it₹3,000", "To pay₹10,019",
       "Ten Thousand Nineteen Rupees Only",
     ]) expect(paper(), part).toContain(part);
@@ -82,9 +82,16 @@ describe.each([["A4", "a4"], ["80 mm", "80"]])("the payslip on %s", (label, stor
   });
 
   it("leaves out what doesn't apply, and a payslip of corrections has no days", async () => {
-    await show(<PayslipPrint slip={slip({ kind: "correction", from: null, to: null, rounding: "0.00", takenBack: "0.00", lines: [{ kind: "correction", forPayslipId: id(71), number: "MN/PS/0001", reason: "", amount: "400.00" }] })} />);
+    await show(<PayslipPrint slip={slip({ kind: "correction", from: null, to: null, rounding: "0.00", takenBack: "0.00", advanceLeft: "0.00", lines: [{ kind: "correction", forPayslipId: id(71), number: "MN/PS/0001", reason: "", amount: "400.00" }] })} />);
     for (const gone of ["Rounding", "Advance", "Present 25", "not marked", "Salary", "Total"]) expect(paper(), gone).not.toContain(gone);
     expect(paper()).toContain("Corrections");
+  });
+
+  it("mentions an open advance also when nothing is taken back", async () => {
+    await show(<PayslipPrint slip={slip({ takenBack: "0.00" })} />);
+    expect(paper()).toContain("Advance left after it₹3,000");
+    expect(paper()).not.toContain("Advance taken back");
+    expect(payslipText(slip({ takenBack: "0.00" }) as never, staffMe().shop)).toContain("Advance left after it: ₹3,000");
   });
 
   it("says plainly that an undone payslip was undone, with nothing about paying", async () => {
@@ -152,7 +159,7 @@ describe("My attendance and pay", () => {
   it("shows the month, what is open, and opens a payslip to print without sending or acting", async () => {
     await show(<MyPay />, { "GET /me/pay": json(200, mine()), [`GET /me/payslips/${id(70)}`]: json(200, slip()) }, staffMe());
     const body = () => document.body.textContent!;
-    for (const part of ["Still to pay₹6,019", "Advance to get back₹3,000", "Present 1 · Half days 1 · Days off 1 · Holidays 0", "Paid days off: 1½ used of 4, 2½ left", "MN/PS/0002", "Payment", "₹4,000", "Advance given", "Undone"]) {
+    for (const part of ["Still to be paid to you₹6,019", "Advance to pay back₹3,000", "Present 1 · Half days 1 · Days off 1 · Holidays 0", "Paid days off: 1½ used of 4, 2½ left", "MN/PS/0002", "Payment", "₹4,000", "Advance given", "Undone"]) {
       expect(body(), part).toContain(part);
     }
     expect(body()).not.toContain("not confirmed yet");

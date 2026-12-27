@@ -48,15 +48,15 @@ export function payslipRows(s: Slip, currency: string): SlipRow[] {
     const of = s.corrections.find((c) => c.payslipId === line.forPayslipId);
     const changed = (of?.why ?? []).map((w) => `${short(w.day)}: ${w.was ? MARK_TEXT[w.was] : "Not marked"} → ${w.now ? MARK_TEXT[w.now] : "Not marked"}`);
     add([`Correction for ${of ? periodText(of.from, of.to) : "an earlier payslip"}`, line.number, line.reason].filter(Boolean).join(" · "), line.amount, {
-      notes: changed,
+      notes: of ? (changed.length > 0 ? [`Changed since payslip ${of.number}:`, ...changed] : [`No mark differs from payslip ${of.number}`]) : [],
     });
   }
   if (some(s.rounding)) add("Rounding", s.rounding);
   if (some(s.takenBack)) {
     add("Total", s.total);
     add("Advance taken back", `-${s.takenBack}`);
-    add("Advance left after it", s.advanceLeft);
   }
+  if (some(s.takenBack) || some(s.advanceLeft)) add("Advance left after it", s.advanceLeft);
   add("To pay", s.toPay, { strong: true });
   return rows;
 }
