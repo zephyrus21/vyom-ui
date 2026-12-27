@@ -42,7 +42,8 @@ describe("TopMenu", () => {
   it("lists every entry to the Owner on a very wide screen", async () => {
     windowOf(1440);
     const { container } = await show();
-    expect(names(container)).toEqual(["Billing", "Bills", "Stock", "Purchases", "Customers", "Cash book", "Expenses", "Settings"]);
+    // Nine entries, room for eight: the last two are under More.
+    expect(names(container)).toEqual(["Billing", "Bills", "Stock", "Purchases", "Customers", "Cash book", "Expenses"]);
     for (const link of links(container)) expect(link.className).toContain("min-h-11");
   });
 
@@ -55,7 +56,7 @@ describe("TopMenu", () => {
   it("marks the current page", async () => {
     windowOf(1440);
     const { container } = await show();
-    expect([...container.querySelectorAll("[aria-current]")].map((a) => [a.textContent, a.getAttribute("aria-current")])).toEqual([["Settings", "page"]]);
+    expect([...container.querySelectorAll("[aria-current]")].map((a) => [a.textContent, a.getAttribute("aria-current")])).toEqual([["More", "true"]]);
   });
 
   it("shows the expenses waiting on their entry", async () => {
@@ -73,7 +74,7 @@ describe("TopMenu", () => {
     expect(more.getAttribute("aria-current")).toBe("true");
     act(() => more.click());
     const inMore = [...document.querySelectorAll('[role="dialog"] a')];
-    expect(inMore.map((a) => a.textContent)).toEqual(["Customers", "Cash book", "Expenses3", "Settings"]);
+    expect(inMore.map((a) => a.textContent)).toEqual(["Customers", "Cash book", "Expenses3", "Staff", "Settings"]);
     // Out of the top bar, whose layer would leave it under an open detail.
     expect(container.querySelector('[role="dialog"]')).toBeNull();
   });
@@ -84,7 +85,7 @@ describe("the phone's menu", () => {
     const { container } = await show(<BottomNav />);
     act(() => button(container, "More").click());
     const all = [...document.querySelectorAll('nav[aria-label="Main"] a, [role="dialog"] a')];
-    expect(all).toHaveLength(8);
+    expect(all).toHaveLength(9);
     for (const link of all) expect(link.querySelector("svg")).not.toBeNull();
     for (const link of all) expect(link.className).toContain("min-h-11");
   });

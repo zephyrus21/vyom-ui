@@ -9,6 +9,7 @@ import { BranchesCard } from "./BranchesCard.tsx";
 import { ListsCard } from "./ListsCard.tsx";
 import { LoyaltyCard } from "./LoyaltyCard.tsx";
 import { MyAccount } from "./MyAccount.tsx";
+import { OwnPayCard } from "./OwnPayCard.tsx";
 import { ReturnsCard } from "./ReturnsCard.tsx";
 import { ShopProfileCard } from "./ShopProfileCard.tsx";
 import { StaffList } from "./StaffList.tsx";
@@ -17,10 +18,10 @@ import { ThemeCard } from "./ThemeCard.tsx";
 
 type TabKey = "shop" | "branches" | "products" | "staff" | "account";
 
-// Shop and Branches need store.settings (the Shop tab also shows with loyalty.settings, for that card alone), Products needs store.lists or store.settings (each card needs its own), Staff needs
+// Shop and Branches need store.settings (the Shop tab also shows with loyalty.settings, for that card alone), Products needs store.lists or store.settings (each card needs its own), Logins and roles needs
 // staff.manage, and all of them need a branch to act on (the Owner always has one to add). My account is for everyone.
-// Staff with no branch see only My account, so there is no tab bar.
-export function Settings() {
+// Staff with no branch see only My account, so there is no tab bar. `tab` is the one named in the address.
+export function Settings({ tab }: { tab?: string } = {}) {
   const { me } = useSession();
   const hasBranch = me.branches.length > 0 || me.user.role === "Owner";
   const storeTabs = hasBranch && hasPermission(me.user, "store.settings");
@@ -33,10 +34,10 @@ export function Settings() {
     ...(storeTabs || loyaltyAllowed ? [{ key: "shop" as const, label: "Shop" }] : []),
     ...(storeTabs ? [{ key: "branches" as const, label: "Branches" }] : []),
     ...(productsTab ? [{ key: "products" as const, label: "Products" }] : []),
-    ...(staffTab ? [{ key: "staff" as const, label: "Staff" }] : []),
+    ...(staffTab ? [{ key: "staff" as const, label: "Logins and roles" }] : []),
     { key: "account", label: "My account" },
   ];
-  const [picked, setPicked] = useState<TabKey>(tabs[0].key);
+  const [picked, setPicked] = useState<TabKey>(tabs.find((t) => t.key === tab)?.key ?? tabs[0].key);
   const current = tabs.some((tab) => tab.key === picked) ? picked : tabs[0].key;
 
   return (
@@ -68,6 +69,7 @@ export function Settings() {
                   <ThemeCard />
                   <ReturnsCard />
                   <BankAccountsCard />
+                  <OwnPayCard />
                 </>
               )}
               {loyaltyAllowed && <LoyaltyCard />}

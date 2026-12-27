@@ -341,6 +341,18 @@ describe("lines", () => {
     expect(calls.some((c) => c.path === `/supplier-payments/${paid.supplierPaymentId}`)).toBe(true);
   });
 
+  it("leads from a staff line to the person, only where the line says whose it is", async () => {
+    const paid = { ...line, kind: "staff_pay", amount: "-500.00", billId: null, ref: "MN/PY/1", note: "", staffPaymentId: "77777777-7777-4777-8777-777777777777", personId: null };
+    await render(["cashbook.view"], { "POST /cashbook/lines/search": { ...search, lines: [paid] } });
+    expect(text()).toContain("Staff pay");
+    expect(text()).toContain("MN/PY/1");
+    expect(document.querySelector('a[href^="/staff"]')).toBeNull();
+    mounted!.unmount();
+    const person = "88888888-8888-4888-8888-888888888888";
+    await render(["cashbook.view", "salary.view"], { "POST /cashbook/lines/search": { ...search, lines: [{ ...paid, note: "Ravi", personId: person }] } });
+    expect(document.querySelector('a[href^="/staff"]')!.getAttribute("href")).toBe(`/staff?tab=people&person=${person}`);
+  });
+
   it("opens a bill, and asks the question when an undo is refused for it", async () => {
     let n = 0;
     const calls = await render(["cashbook.view", "cashbook.entry", "bill.history"], {

@@ -90,6 +90,14 @@ function useLineParts(ids: string, onOpen: (opened: Opened) => void, onUndo?: (l
     if (l.billId !== null && l.returnId === null && bills) return button({ bill: l.billId });
     if (l.expenseId !== null && hasPermission(me.user, "expense.view")) return button({ expense: l.expenseId });
     if (l.supplierPaymentId !== null && hasPermission(me.user, "suppliers.financial")) return button({ payment: l.supplierPaymentId });
+    // The server names the person only to someone who may see whose it is.
+    if (l.personId !== null) {
+      return (
+        <Link href={`/staff?tab=people&person=${l.personId}`} className={link}>
+          {text}
+        </Link>
+      );
+    }
     if (l.customerId !== null && hasPermission(me.user, "customers.view")) {
       return (
         <Link href={`/customers?id=${l.customerId}`} className={link}>

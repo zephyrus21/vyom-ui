@@ -32,6 +32,12 @@ describe("hiddenPermissions", () => {
   });
 });
 
+describe("hiddenPermissions and rights no longer offered", () => {
+  it("does not count them as coming later", () => {
+    expect(hiddenPermissions(["advance.request", "advance.delete", "bill.delete"])).toEqual(["bill.delete"]);
+  });
+});
+
 describe("togglePermission", () => {
   it("adds a visible permission and keeps every hidden one", () => {
     const next = togglePermission(ROLE_PRESETS.Cashier, "store.status");

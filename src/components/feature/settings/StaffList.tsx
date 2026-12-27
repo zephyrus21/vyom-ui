@@ -286,7 +286,7 @@ function Heading({ onAdd, headingRef }: { onAdd: (() => void) | undefined; headi
   return (
     <div className="flex items-center justify-between gap-3">
       <h2 id="staff" ref={headingRef} tabIndex={-1} className="rounded text-lg font-semibold text-ink outline-none">
-        Staff
+        Logins and roles
       </h2>
       {onAdd && (
         <button type="button" onClick={onAdd} className={`${primaryButton} px-3.5`}>

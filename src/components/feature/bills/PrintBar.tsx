@@ -17,8 +17,8 @@ type Props = { foot?: boolean; children?: ReactNode } & (
   | { bill: BillDetail; duplicate?: boolean; payment?: never; note?: never; slip?: never }
   | ({ payment: PaymentEntry; bill?: never; note?: never; slip?: never } & Marks)
   | { note: ReturnDetail; bill?: never; payment?: never; slip?: never }
-  // Any other paper, drawn for the chosen size. It goes to no customer, so it has no WhatsApp.
-  | { slip: (paper: Paper) => ReactNode; bill?: never; payment?: never; note?: never }
+  // Any other paper, drawn for the chosen size. It goes to no customer; `send` gives it a WhatsApp of its own.
+  | { slip: (paper: Paper) => ReactNode; send?: { phone: string; text: string }; bill?: never; payment?: never; note?: never }
 );
 // Over the panel's own padding, on the panel's own ground.
 const FOOT = "sticky -bottom-5 z-10 -mx-5 -mb-5 space-y-2 bg-panel px-5 pt-2 pb-5 in-data-beside:bg-surface";
@@ -30,7 +30,7 @@ const SIZES: [Paper, string][] = [
 ];
 const BUTTON = "flex min-h-12 flex-1 items-center justify-center gap-2 rounded-full px-5 text-base font-medium";
 
-// Size, Print and WhatsApp for a bill, a return slip or a payment receipt, or Size and Print for a `slip`. Nothing
+// Size, Print and WhatsApp for a bill, a return slip or a payment receipt, or a `slip` (WhatsApp with `send`). Nothing
 // without bill.print, except for a `slip`, which is no bill.
 export function PrintBar(props: Props) {
   const { me } = useSession();
@@ -52,7 +52,7 @@ export function PrintBar(props: Props) {
 
   const { timezone } = me.shop;
   const whatsApp = () => {
-    if (props.slip) return null;
+    if (props.slip) return props.send ? whatsAppUrl(props.send.phone, props.send.text) : null;
     const phone = (props.bill ? props.bill.customer : props.note ? props.note.customer : props.payment.customer)?.phone ?? "";
     const text = props.bill ? billText(props.bill, timezone, props.duplicate) : props.note ? returnText(props.note, timezone) : paymentText(props.payment, timezone, props);
     return whatsAppUrl(phone, text);

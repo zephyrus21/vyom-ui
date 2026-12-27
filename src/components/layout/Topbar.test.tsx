@@ -70,3 +70,23 @@ describe("Topbar status modal", () => {
     expect(document.querySelector('[aria-haspopup="dialog"]')?.textContent?.trim()).toBe("Closed");
   });
 });
+
+describe("Topbar account menu", () => {
+  const link = () => document.querySelector('a[href="/my-pay"]');
+
+  it("offers My attendance and pay only with ownPay, also on a phone", () => {
+    vi.stubGlobal("fetch", vi.fn());
+    mounted = mount(<SessionProvider me={makeMe({ role: "Staff" })}><Topbar /></SessionProvider>);
+    expect(document.querySelector('[aria-label^="Your account"]')).toBeNull();
+    mounted.unmount();
+    mounted = mount(<SessionProvider me={makeMe({ role: "Staff", ownPay: true, name: "Asha Rao" })}><Topbar /></SessionProvider>);
+    const account = document.querySelector('button[aria-label^="Your account"]') as HTMLButtonElement;
+    expect(account.className).not.toMatch(/(^| )hidden( |$)/);
+    act(() => account.click());
+    expect(link()!.textContent).toBe("My attendance and pay");
+    // Phones sign out from here: the bar has no room for both.
+    expect(button(document.querySelector('[role="dialog"]')!, "Sign out")).toBeTruthy();
+    act(() => (link() as HTMLAnchorElement).click());
+    expect(link()).toBeNull();
+  });
+});

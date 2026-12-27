@@ -2,9 +2,19 @@ import { hasPermission, type Access } from "@/shared/permissions.ts";
 
 export type NavItem = { key: string; href: string; label: string };
 
+export type StaffTab = "attendance" | "pay" | "people";
+export function staffTabs(who: Access): StaffTab[] {
+  const tabs: [StaffTab, boolean][] = [
+    ["attendance", hasPermission(who, "attendance.view")],
+    ["pay", hasPermission(who, "salary.view")],
+    ["people", (["staff.manage", "salary.view", "advance.view"] as const).some((key) => hasPermission(who, key))],
+  ];
+  return tabs.filter(([, may]) => may).map(([tab]) => tab);
+}
+
 // Settings is open to everyone signed in. Billing needs bill.create and comes first, so it is where people who sell land;
 // then Bills (bill.history), Stock (stock.view),
-// Purchases (suppliers.view) and Customers (to see them, or to receive udhaar).
+// Purchases (suppliers.view) and Customers (to see them, or to receive udhaar). Staff shows when one of its tabs does.
 export function navItems(who: Access): NavItem[] {
   const items: NavItem[] = [];
   if (hasPermission(who, "bill.create")) items.push({ key: "billing", href: "/billing", label: "Billing" });
@@ -20,6 +30,7 @@ export function navItems(who: Access): NavItem[] {
   if ((["expense.view", "expense.create", "expense.pay", "expense.cancel"] as const).some((key) => hasPermission(who, key))) {
     items.push({ key: "expenses", href: "/expenses", label: "Expenses" });
   }
+  if (staffTabs(who).length > 0) items.push({ key: "staff", href: "/staff", label: "Staff" });
   items.push({ key: "settings", href: "/settings", label: "Settings" });
   return items;
 }

@@ -11,9 +11,15 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }), use
 const tabs = () => [...document.querySelectorAll('nav[aria-label="Settings sections"] button')].map((tab) => tab.textContent);
 
 describe("Settings tabs", () => {
-  it("shows Shop, Branches, Staff and My account to the Owner, and marks the open one", () => {
+  it("opens the tab named in the address", () => {
+    const { unmount } = mount(<SessionProvider me={makeMe()}><Settings tab="staff" /></SessionProvider>);
+    expect(document.querySelector('nav[aria-label="Settings sections"] [aria-current="true"]')?.textContent).toBe("Logins and roles");
+    unmount();
+  });
+
+  it("shows Shop, Branches, Logins and roles and My account to the Owner, and marks the open one", () => {
     const { unmount } = mount(<SessionProvider me={makeMe()}><Settings /></SessionProvider>);
-    expect(tabs()).toEqual(["Shop", "Branches", "Products", "Staff", "My account"]);
+    expect(tabs()).toEqual(["Shop", "Branches", "Products", "Logins and roles", "My account"]);
     expect(document.querySelector('nav[aria-label="Settings sections"] [aria-current="true"]')?.textContent).toBe("Shop");
     unmount();
   });
@@ -28,14 +34,14 @@ describe("Settings tabs", () => {
     unmount();
   });
 
-  it("shows Staff without Shop or Branches to a staff manager who may not change the store", () => {
+  it("shows Logins and roles without Shop or Branches to a staff manager who may not change the store", () => {
     const manager = makeMe({ role: "Staff", permissions: ["staff.manage"] });
     const { unmount } = mount(<SessionProvider me={manager}><Settings /></SessionProvider>);
-    expect(tabs()).toEqual(["Staff", "My account"]);
+    expect(tabs()).toEqual(["Logins and roles", "My account"]);
     unmount();
   });
 
-  it("hides Staff from someone with store.settings but not staff.manage", () => {
+  it("hides Logins and roles from someone with store.settings but not staff.manage", () => {
     const shopOnly = makeMe({ role: "Staff", permissions: ["store.settings"] });
     const { unmount } = mount(<SessionProvider me={shopOnly}><Settings /></SessionProvider>);
     expect(tabs()).toEqual(["Shop", "Branches", "Products", "My account"]);

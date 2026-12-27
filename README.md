@@ -71,6 +71,10 @@ Part 3b adds the **Purchases** and **Suppliers** screens. Back up the database f
 
 That section also lists what the Owner does afterwards: staff rights, and the GST in the cost of goods.
 
+## Updating to part 4
+
+Part 4 adds the **Staff** screens (attendance, pay, people) and **My attendance and pay** in the account menu. Back up the database first and update the API, following "Updating to part 4" in `vyom-api/README.md`, then build and start this app (`pnpm build`, `pnpm start`).
+
 ## Installable app
 
 Each shop's login page and signed-in pages link `/manifest/<shop-code>`, so the installed app takes the shop's name, colours and logo. Pages without a shop (the shop-code page, the platform admin area) link `/manifest/_`, which always gives the Vyom defaults. A malformed or unknown code, or an API that is down, also gives the defaults, with status 200. The manifest is cached for 60 seconds.

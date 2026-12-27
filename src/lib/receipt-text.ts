@@ -262,10 +262,10 @@ export function paymentBalance(entry: PaymentEntry): string {
 
 // WhatsApp has no escape character. A zero-width space on both sides stops a pair of its marks in a name from
 // formatting the text; a single mark formats nothing and is left alone.
-const plain = (text: string) =>
+export const plain = (text: string) =>
   ["*", "_", "~", "`"].reduce((t, mark) => (t.indexOf(mark) === t.lastIndexOf(mark) ? t : t.replaceAll(mark, `\u200B${mark}\u200B`)), text);
 
-const joined = (parts: (string | false | null | undefined)[]) => parts.filter((p) => typeof p === "string").join("\n");
+export const joined = (parts: (string | false | null | undefined)[]) => parts.filter((p) => typeof p === "string").join("\n");
 
 // WhatsApp may refuse a longer link. The rest of the 4,000 is for the address before the text.
 const LINK_TEXT_LIMIT = 3_950;

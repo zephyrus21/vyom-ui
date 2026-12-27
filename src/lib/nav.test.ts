@@ -8,7 +8,7 @@ const cashier: Access = { role: "Staff", permissions: ROLE_PRESETS.Cashier };
 
 describe("navItems", () => {
   it("shows every entry to the Owner", () => {
-    expect(navItems(owner).map((item) => item.key)).toEqual(["billing", "bills", "stock", "purchases", "customers", "cashbook", "expenses", "settings"]);
+    expect(navItems(owner).map((item) => item.key)).toEqual(["billing", "bills", "stock", "purchases", "customers", "cashbook", "expenses", "staff", "settings"]);
   });
 
   it("shows Stock first, then Settings, to a Storekeeper", () => {
@@ -44,6 +44,16 @@ describe("the expenses entry", () => {
   });
 });
 
+describe("the staff entry", () => {
+  it.each(["attendance.view", "salary.view", "advance.view", "staff.manage"] as const)("shows with %s alone", (key) => {
+    expect(navItems({ role: "Staff", permissions: [key] }).map((item) => item.label)).toEqual(["Staff", "Settings"]);
+  });
+
+  it("is not there for rights that open none of its tabs", () => {
+    expect(navItems({ role: "Staff", permissions: ["attendance.edit", "salary.pay", "advance.approve"] }).map((item) => item.key)).toEqual(["settings"]);
+  });
+});
+
 describe("fitMenu", () => {
   const items = (n: number) => Array.from({ length: n }, (_, i) => ({ key: `k${i}`, href: `/k${i}`, label: `L${i}` }));
   const sizes = (n: number, room: number) => {
@@ -58,7 +68,7 @@ describe("fitMenu", () => {
 
   it("keeps the order", () => {
     const menu = fitMenu(navItems(owner), 5);
-    expect([menu.shown.map((item) => item.key), menu.more.map((item) => item.key)]).toEqual([["billing", "bills", "stock", "purchases"], ["customers", "cashbook", "expenses", "settings"]]);
+    expect([menu.shown.map((item) => item.key), menu.more.map((item) => item.key)]).toEqual([["billing", "bills", "stock", "purchases"], ["customers", "cashbook", "expenses", "staff", "settings"]]);
   });
 });
 

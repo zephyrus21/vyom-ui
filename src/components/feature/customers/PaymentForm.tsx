@@ -52,7 +52,7 @@ export function typedAmount(text: string): { paise: bigint; problem?: never } | 
 }
 
 // Refusals the API gives only after it has looked for the request's key, so an earlier try was not saved.
-const AFTER_KEY_CHECK = ["VALIDATION", "NOT_FOUND", "RETURN_CHANGED", "RETURN_NOT_ALLOWED", "CASH_QUESTION"];
+const AFTER_KEY_CHECK = ["VALIDATION", "NOT_FOUND", "RETURN_CHANGED", "RETURN_NOT_ALLOWED", "CASH_QUESTION", "MORE_THAN_DUE", "BIG_ADVANCE", "PAY_CHANGED", "MONTH_NOT_OVER"];
 const UNSURE = (label: string) => `The connection dropped, so this may or may not have been saved. Press ${label} again to make sure.`;
 const lostClose = (check: string) => `Your last try may have gone through. Close and check ${check} before you enter it again.`;
 
@@ -91,8 +91,8 @@ export function ActionDialog<T>({
   onSaved: (answer: T) => void;
   // The API said no: what is on screen may be out of date.
   onRefused?: (error: ApiError) => void;
-  // Other words for a refusal, where the API's don't fit what is on screen.
-  say?: (error: ApiError) => string | undefined;
+  // Other words for a refusal, where the API's don't fit what is on screen. `afterLost`: an earlier answer was lost.
+  say?: (error: ApiError, afterLost: boolean) => string | undefined;
   // A delete: after a lost answer, NOT_FOUND on the repeat means an earlier try went through, so it counts as saved.
   gone?: boolean;
   // What to look at when it is not known whether this was saved.
@@ -174,7 +174,7 @@ export function ActionDialog<T>({
         } else {
           // The server's words for a closed branch speak of stock.
           const closed = failure instanceof ApiError && failure.code === "BRANCH_CLOSED" ? "This branch is closed. Open it first." : undefined;
-          setError(closed || (failure instanceof ApiError && say?.(failure)) || messageOf(failure));
+          setError(closed || (failure instanceof ApiError && say?.(failure, lostBefore.current)) || messageOf(failure));
           if (failure instanceof ApiError) {
             if (maybeSaved.current && !AFTER_KEY_CHECK.includes(failure.code)) setDoubt(true);
             onRefused?.(failure);

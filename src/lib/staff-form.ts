@@ -8,9 +8,12 @@ export function presetChoices(actor: Access): { role: PresetRole; allowed: boole
   return PRESET_ROLES.map((role) => ({ role, allowed: ROLE_PRESETS[role].every((key) => grantable.has(key)) }));
 }
 
+// The advance request step is gone: a role that still holds these keeps them, and nothing is said of them.
+const RETIRED: PermissionKey[] = ["advance.request", "advance.delete"];
+
 // Held permissions the grid does not show yet, because their feature arrives in a later stage.
 export function hiddenPermissions(perms: PermissionKey[]): PermissionKey[] {
-  return perms.filter((key) => !AVAILABLE_PERMISSIONS.includes(key));
+  return perms.filter((key) => !AVAILABLE_PERMISSIONS.includes(key) && !RETIRED.includes(key));
 }
 
 // Flips one permission. Hidden ones are not touched, so a toggle on a visible permission never drops them.
