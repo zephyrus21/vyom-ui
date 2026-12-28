@@ -8,27 +8,40 @@ import { Settings } from "./Settings.tsx";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }), usePathname: () => "/settings" }));
 
-const tabs = () => [...document.querySelectorAll('nav[aria-label="Settings sections"] button')].map((tab) => tab.textContent);
+const tabs = () => [...document.querySelectorAll('[aria-label="Settings sections"] button')].map((tab) => tab.textContent);
 
 describe("Settings tabs", () => {
   it("opens the tab named in the address", () => {
     const { unmount } = mount(<SessionProvider me={makeMe()}><Settings tab="staff" /></SessionProvider>);
-    expect(document.querySelector('nav[aria-label="Settings sections"] [aria-current="true"]')?.textContent).toBe("Logins and roles");
+    expect(document.querySelector('[aria-label="Settings sections"] [aria-pressed="true"]')?.textContent).toBe("Logins and roles");
     unmount();
   });
 
   it("shows Shop, Branches, Logins and roles and My account to the Owner, and marks the open one", () => {
     const { unmount } = mount(<SessionProvider me={makeMe()}><Settings /></SessionProvider>);
-    expect(tabs()).toEqual(["Shop", "Branches", "Products", "Logins and roles", "My account"]);
-    expect(document.querySelector('nav[aria-label="Settings sections"] [aria-current="true"]')?.textContent).toBe("Shop");
+    expect(tabs()).toEqual(["Shop", "Branches", "Products", "Logins and roles", "My account", "Activity"]);
+    expect(document.querySelector('[aria-label="Settings sections"] [aria-pressed="true"]')?.textContent).toBe("Shop");
     unmount();
   });
 
-  it("reaches the sections from a list: at the left on wide screens, as buttons in rows on phones, with no cards", () => {
+  it("shows Activity last, only with activity.view, also to someone with that right alone", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => json(200, { items: [], next: null, people: [] })));
+    const viewer = makeMe({ role: "Staff", permissions: ["activity.view"] });
+    const { unmount, container } = mount(<SessionProvider me={viewer}><Settings /></SessionProvider>);
+    expect(tabs()).toEqual(["My account", "Activity"]);
+    await act(async () => button(container, "Activity").click());
+    expect(container.querySelector("#activity-kind")).not.toBeNull();
+    unmount();
+    const other = mount(<SessionProvider me={makeMe({ role: "Staff", permissions: ["staff.manage"] })}><Settings /></SessionProvider>);
+    expect(tabs()).not.toContain("Activity");
+    other.unmount();
+    vi.unstubAllGlobals();
+  });
+
+  it("reaches the sections from a row of tabs above them, with no cards", () => {
     const { unmount, container } = mount(<SessionProvider me={makeMe()}><Settings /></SessionProvider>);
-    const nav = container.querySelector('nav[aria-label="Settings sections"]')!;
-    expect(nav.classList).toContain("flex-wrap");
-    expect(nav.parentElement!.className).toContain("lg:grid-cols-[200px_minmax(0,1fr)]");
+    const nav = container.querySelector('[aria-label="Settings sections"]')!;
+    expect(nav.classList).toContain("overflow-x-auto"); // on a phone the row scrolls, not the page
     expect(nav.nextElementSibling!.querySelector("h2")).not.toBeNull();
     expect(container.querySelector("section.shadow-card")).toBeNull();
     unmount();

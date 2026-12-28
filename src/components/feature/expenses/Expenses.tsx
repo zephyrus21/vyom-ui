@@ -29,18 +29,18 @@ const SEARCH_WAIT_MS = 250;
 const COLUMNS = "@2xl:grid @2xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_110px_130px]";
 
 // The expenses of the active branch. Another branch starts the screen afresh.
-export function Expenses() {
+export function Expenses({ state = "" }: { state?: "" | "waiting" }) {
   const branchId = useBranch((state) => state.activeBranchId);
-  return <BranchExpenses key={branchId} />;
+  return <BranchExpenses key={branchId} state={state} />;
 }
 
-function BranchExpenses() {
+function BranchExpenses({ state }: { state: string }) {
   const { me } = useSession();
   const { currency } = me.shop;
   const waiting = useWaiting();
   const [typed, setTyped] = useState("");
   const [text, setText] = useState({ search: "", payee: "" });
-  const [filters, setFilters] = useState<Chosen>(NO_FILTERS);
+  const [filters, setFilters] = useState<Chosen>({ ...NO_FILTERS, state });
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<{ key: string; found: ExpenseSearchResponse } | null>(null);
   const [failure, setFailure] = useState<{ key: string; message: string } | null>(null);

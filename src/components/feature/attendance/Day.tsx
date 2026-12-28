@@ -1,41 +1,37 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { flushSync } from "react-dom";
 import type { z } from "zod";
-import { inputClass, secondaryButton } from "@/components/feature/settings/Field.tsx";
+import { secondaryButton } from "@/components/feature/settings/Field.tsx";
 import { RetryNotice } from "@/components/feature/stock/RetryNotice.tsx";
 import { useSession } from "@/components/system/SessionProvider.tsx";
 import { api, messageOf } from "@/lib/api.ts";
-import { dropSave, retryMark, saveKey, saveMark, settleSaves, shiftDay, stampNow, useMarks, watched, weekday, type DayPerson } from "@/lib/attendance.ts";
+import { dropSave, retryMark, saveKey, saveMark, settleSaves, stampNow, useMarks, watched, type DayPerson } from "@/lib/attendance.ts";
 import { useBranch } from "@/lib/branch-store.ts";
 import { dayText } from "@/lib/receipt-text.ts";
 import { toast } from "@/lib/ui-store.ts";
 import type { attendanceDayResponse, attendanceFillResponse } from "@/shared/attendance-schemas.ts";
 import { hasPermission } from "@/shared/permissions.ts";
-import { todayIn } from "@/shared/stock-rules.ts";
 import { MarkRow } from "./MarkRow.tsx";
-import { step } from "./MonthStepper.tsx";
 import { Others, type Other } from "./Others.tsx";
 
 type Read = { key: string; branchId: string; date: string; people: DayPerson[] };
 type Fill = "present" | "holiday";
-const button = `${secondaryButton} aria-disabled:opacity-60`;
+const button = "min-h-11 rounded-full px-4 text-[14px] font-medium text-ink ring-1 ring-inset ring-line hover:bg-ink/5 aria-disabled:opacity-60";
 
-export function Day({ hidden = false }: { hidden?: boolean }) {
+export function Day({ date, onDate, hidden = false }: { date: string; onDate: (date: string) => void; hidden?: boolean }) {
   const { me } = useSession();
   const branchId = useBranch((s) => s.activeBranchId) ?? "";
   const owner = `${me.shop.id}|${me.user.id}`;
   const may = hasPermission(me.user, "attendance.edit");
-  const today = todayIn(me.shop.timezone);
-  const [date, setDate] = useState(today);
   const key = `${branchId}|${date}`;
   const [read, setRead] = useState<Read | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<{ key: string; text: string } | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [added, setAdded] = useState<{ key: string; person: DayPerson }[]>([]);
-  const [adding, setAdding] = useState(false);
+  const [addingTo, setAddingTo] = useState(""); // the day (key) someone is being added to
   const [fill, setFill] = useState<{ key: string; mark: Fill; busy: boolean; text: string; failed: boolean } | null>(null);
   const saves = useMarks((s) => s.saves);
 
@@ -53,9 +49,9 @@ export function Day({ hidden = false }: { hidden?: boolean }) {
         if (!newest) return;
         settleSaves(owner, branchId, date, started, answer.people);
         setRead({ key, branchId, date, people: answer.people });
-        setError(null);
+        setFailure(null);
       },
-      (failed: unknown) => newest && setError(messageOf(failed)),
+      (failed: unknown) => newest && setFailure({ key, text: messageOf(failed) }),
     );
     return () => {
       newest = false;
@@ -63,11 +59,8 @@ export function Day({ hidden = false }: { hidden?: boolean }) {
   }, [key, owner, branchId, date, attempt]);
 
   const reload = () => setAttempt((n) => n + 1);
-  const go = (to: string) => {
-    setDate(to);
-    setError(null);
-    setAdding(false);
-  };
+  const error = failure?.key === key ? failure.text : null;
+  const adding = addingTo === key;
 
   // The rows on screen belong to the day that was read, also while the next one loads.
   const current = read?.key === key;
@@ -108,27 +101,45 @@ export function Day({ hidden = false }: { hidden?: boolean }) {
     const person: DayPerson = { ...other, kind: null, mark: null, note: "", by: null, markedIn: null, changed: false, mayChange: true };
     flushSync(() => {
       setAdded((all) => [...all, { key: read.key, person }]);
-      setAdding(false);
+      setAddingTo("");
     });
     document.querySelector<HTMLElement>(`[data-person="${other.id}"] button`)?.focus();
   };
 
   return (
-    <section aria-label="Day" className="min-w-0 space-y-3">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <div className="flex w-full items-center gap-2 sm:w-auto">
-          <button type="button" aria-label="Previous day" onClick={() => go(shiftDay(date, -1))} className={step}>
-            <ChevronLeft size={18} aria-hidden />
-          </button>
-          <input type="date" aria-label="Day" value={date} max={today} onChange={(e) => e.target.value && e.target.value <= today && go(e.target.value)} className={`${inputClass} min-w-0 flex-1 sm:!w-44`} />
-          <button type="button" aria-label="Next day" aria-disabled={date >= today} onClick={() => date < today && go(shiftDay(date, 1))} className={step}>
-            <ChevronRight size={18} aria-hidden />
-          </button>
-        </div>
-        <p role="status" className="text-[14px] font-semibold text-ink">
-          {current ? [weekday(date), date === today && "today", people.length > 0 && (notMarked === 0 ? "Everyone is marked" : `${notMarked} not marked`)].filter(Boolean).join(" · ") : error === null ? "Loading…" : ""}
+    <section aria-label="Day" className="min-w-0 max-w-[820px] space-y-3">
+      <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-5 gap-y-2">
+        <p role="status" className="font-semibold text-ink">
+          {current ? people.length > 0 && (notMarked === 0 ? "Everyone is marked" : `${people.length - notMarked} of ${people.length} marked`) : error === null ? "Loading…" : ""}
         </p>
+        {may && (
+          <div className="flex flex-wrap items-center gap-2">
+            <span aria-hidden className="text-[14px] text-ink-muted">
+              Mark the rest:
+            </span>
+            {(["present", "holiday"] as const).map((mark) => {
+              const label = mark === "present" ? "Present" : "Shop holiday";
+              return (
+                <button key={mark} type="button" aria-label={`Mark the rest: ${label}`} aria-disabled={!current || !!fill?.busy} onClick={() => current && fillAll(mark)} className={button}>
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
+      {may && filled && !filled.busy && (
+        <div className="flex flex-wrap items-center gap-3">
+          <p role={filled.failed ? "alert" : "status"} className="text-[14px] font-semibold text-ink">
+            {filled.failed ? `This may not have been saved. ${filled.text}` : filled.text}
+          </p>
+          {filled.failed && (
+            <button type="button" onClick={() => fillAll(filled.mark)} className={secondaryButton}>
+              Try again
+            </button>
+          )}
+        </div>
+      )}
 
       {error !== null && <RetryNotice message={error} onRetry={reload} />}
 
@@ -138,7 +149,7 @@ export function Day({ hidden = false }: { hidden?: boolean }) {
             <li key={id} className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <span role="alert" className="min-w-0 font-semibold [overflow-wrap:anywhere]">{`Not saved: ${s.person.name}, ${dayText(s.date)}`}</span>
               {s.branchId === branchId ? (
-                <button type="button" onClick={() => go(s.date)} className={secondaryButton}>
+                <button type="button" onClick={() => onDate(s.date)} className={secondaryButton}>
                   Show that day
                 </button>
               ) : (
@@ -152,34 +163,10 @@ export function Day({ hidden = false }: { hidden?: boolean }) {
         </ul>
       )}
 
-      {may && (
-        <div className="space-y-2">
-          <div className="flex flex-wrap gap-2">
-            {(["present", "holiday"] as const).map((mark) => (
-              <button key={mark} type="button" aria-disabled={!current || !!fill?.busy} onClick={() => current && fillAll(mark)} className={`${button} flex-1 sm:flex-none`}>
-                {mark === "present" ? "Everyone present" : "Shop holiday"}
-              </button>
-            ))}
-          </div>
-          {filled && !filled.busy && (
-            <div className="flex flex-wrap items-center gap-3">
-              <p role={filled.failed ? "alert" : "status"} className="text-[14px] font-semibold text-ink">
-                {filled.failed ? `This may not have been saved. ${filled.text}` : filled.text}
-              </p>
-              {filled.failed && (
-                <button type="button" onClick={() => fillAll(filled.mark)} className={secondaryButton}>
-                  Try again
-                </button>
-              )}
-            </div>
-          )}
-        </div>
-      )}
-
       {read && (
         <div inert={!current} aria-busy={!current} className={current ? "" : "opacity-60"}>
           {people.length === 0 && <p className="text-[14px] text-ink-muted">No one was on the staff on this day.</p>}
-          <ul className="divide-y divide-line-soft">
+          <ul className={people.length > 0 ? "divide-y divide-line-soft rounded-[18px] ring-1 ring-line" : ""}>
             {people.map(({ person, save, value }) => (
               <MarkRow
                 key={`${read.key}|${person.id}`}
@@ -202,9 +189,9 @@ export function Day({ hidden = false }: { hidden?: boolean }) {
 
       {may && current && (
         <div className="space-y-3">
-          <button type="button" aria-expanded={adding} onClick={(e) => (e.currentTarget.focus(), setAdding((a) => !a))} className={`${secondaryButton} w-full sm:w-auto`}>
+          <button type="button" aria-expanded={adding} onClick={(e) => (e.currentTarget.focus(), setAddingTo(adding ? "" : key))} className={`${secondaryButton} w-full sm:w-auto`}>
             <Plus size={18} aria-hidden />
-            Someone from another branch
+            Add someone from another branch
           </button>
           {adding && <Others date={date} shown={rows} onPick={add} />}
         </div>

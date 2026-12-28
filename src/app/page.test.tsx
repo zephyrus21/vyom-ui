@@ -25,9 +25,9 @@ const destination = async (): Promise<string> => {
 };
 
 describe("landing page", () => {
-  it("sends the Owner to Billing", async () => {
+  it("sends the Owner to the Dashboard", async () => {
     vi.mocked(getMe).mockResolvedValue(makeMe({ role: "Owner" }));
-    expect(await destination()).toBe("/billing");
+    expect(await destination()).toBe("/dashboard");
   });
 
   it("sends a Storekeeper to Stock", async () => {

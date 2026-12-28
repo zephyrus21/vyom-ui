@@ -9,6 +9,7 @@ import { ReturnView } from "@/components/feature/returns/ReturnView.tsx";
 import { useTypeToBox } from "@/components/feature/billing/ScanBox.tsx";
 import { Filters } from "@/components/ui/Filters.tsx";
 import { Beside, Page } from "@/components/ui/Page.tsx";
+import { Switch } from "@/components/ui/Tabs.tsx";
 import { api, messageOf } from "@/lib/api.ts";
 import { isBillCode } from "@/lib/bill-code.ts";
 import { useBranch } from "@/lib/branch-store.ts";
@@ -285,19 +286,7 @@ function BranchBills() {
       <DayTotals date={date} today={today} version={version} />
 
       <section aria-label={`All ${what}`} className="space-y-3">
-        <div role="group" aria-label="Which list" className="flex gap-2">
-          {(["bills", "returns"] as const).map((value) => (
-            <button
-              key={value}
-              type="button"
-              aria-pressed={what === value}
-              onClick={() => setWhat(value)}
-              className={`${secondaryButton} flex-1 sm:flex-none ${what === value ? "!bg-ink !text-panel" : ""}`}
-            >
-              {value === "bills" ? "Bills" : "Returns"}
-            </button>
-          ))}
-        </div>
+        <Switch label="Which list" options={[["bills", "Bills"], ["returns", "Returns"]]} value={what} onPick={setWhat} className="w-full sm:w-60" />
 
         <Filters
           id="bills"

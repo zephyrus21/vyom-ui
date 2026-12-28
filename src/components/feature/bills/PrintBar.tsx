@@ -8,6 +8,7 @@ import { billText, paymentText, returnText, whatsAppUrl, type Marks, type Paymen
 import type { BillDetail } from "@/shared/billing-schemas.ts";
 import type { ReturnDetail } from "@/shared/return-schemas.ts";
 import { hasPermission } from "@/shared/permissions.ts";
+import { Switch } from "@/components/ui/Tabs.tsx";
 import { A4Invoice } from "./A4Invoice.tsx";
 import { loadPaperFont, printPaper, readPaper, savePaper, type Paper } from "./print.ts";
 import { PaymentReceipt, Receipt } from "./Receipt.tsx";
@@ -76,22 +77,16 @@ export function PrintBar(props: Props) {
     </>
   );
   const sizes = (
-      <div role="group" aria-label="Paper size" className="flex w-full justify-center gap-1 rounded-full bg-ink/5 p-1">
-        {SIZES.map(([size, label]) => (
-          <button
-            key={label}
-            type="button"
-            aria-pressed={paper === size}
-            onClick={() => {
-              setPaper(size);
-              savePaper(size);
-            }}
-            className={`min-h-11 flex-1 rounded-full px-3 text-sm font-medium ${paper === size ? "bg-ink text-panel" : "text-ink-muted"}`}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+    <Switch
+      label="Paper size"
+      options={SIZES}
+      value={paper}
+      onPick={(size) => {
+        setPaper(size);
+        savePaper(size);
+      }}
+      className="w-full"
+    />
   );
   const copy = (
     <>

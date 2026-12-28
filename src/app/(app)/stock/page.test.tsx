@@ -7,7 +7,7 @@ import { ERROR_MESSAGES } from "@/shared/errors.ts";
 import { makeMe, mount } from "@/test/dom.tsx";
 import StockPage from "./page.tsx";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }), usePathname: () => "/stock" }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }), usePathname: () => "/stock", useSearchParams: () => new URLSearchParams() }));
 
 let mounted: ReturnType<typeof mount> | undefined;
 afterEach(() => {

@@ -2,7 +2,7 @@
 import { whenFor, type When } from "@/lib/cashbook.ts";
 import { DAYS_BACK } from "@/shared/cashbook.ts";
 import { formatMoney, parseMoney } from "@/shared/decimal.ts";
-import { expenseBody, type ExpenseBody, type ExpensePaymentBody, type ExpenseWay } from "@/shared/expense-schemas.ts";
+import { expenseBody, MONTHS_PROBLEM, spreadMonths, type ExpenseBody, type ExpensePaymentBody, type ExpenseWay } from "@/shared/expense-schemas.ts";
 import { money, positiveMoney } from "@/shared/product-schemas.ts";
 
 export const WAY_TEXT: Record<ExpenseWay, string> = { cash: "Cash", upi: "UPI", card: "Card", transfer: "Bank transfer", cheque: "Cheque" };
@@ -19,13 +19,14 @@ export type ExpenseValues = PayValues & {
   payee: string;
   payeeBillNo: string;
   note: string;
+  months: string; // empty: not spread
 };
-export type ExpenseErrors = Partial<Record<"categoryId" | "amount" | "costDate" | "paidDate" | "parts" | "cash" | "gst" | "payee" | "payeeBillNo" | "note", string>>;
+export type ExpenseErrors = Partial<Record<"categoryId" | "amount" | "costDate" | "paidDate" | "parts" | "cash" | "gst" | "payee" | "payeeBillNo" | "note" | "months", string>>;
 // `when`: the answer to "When did the cash move?"; null: still to be chosen; left out: by the date.
 export type PayContext = { today: string; accounts: number; lastCountAt: string | null; timezone: string; when?: When | null };
 
 export const blankPay: PayValues = { way: "cash", accountId: null, split: null, date: null };
-export const blankForm = (today: string): ExpenseValues => ({ ...blankPay, categoryId: "", amount: "", costDate: today, taken: false, gst: "", payee: "", payeeBillNo: "", note: "" });
+export const blankForm = (today: string): ExpenseValues => ({ ...blankPay, categoryId: "", amount: "", costDate: today, taken: false, gst: "", payee: "", payeeBillNo: "", note: "", months: "" });
 
 export const firstDay = (today: string): string => new Date(Date.parse(today) - DAYS_BACK * 86_400_000).toISOString().slice(0, 10);
 const dayProblem = (date: string, today: string): string | undefined => (date < firstDay(today) || date > today || date === "" ? `Choose today or a day up to ${DAYS_BACK} days back.` : undefined);
@@ -71,12 +72,20 @@ const gstProblem = (gst: string, amount: string): string | undefined => {
   return total !== null && parseMoney(parsed.data) >= total ? "The GST must be less than the amount." : undefined;
 };
 
+/** The typed months: null when left empty, undefined when they can't be. */
+export function monthsOf(text: string): number | null | undefined {
+  const typed = text.trim();
+  if (typed === "") return null;
+  return /^\d+$/.test(typed) ? spreadMonths.safeParse(Number(typed)).data : undefined;
+}
+
 const clean = (errors: ExpenseErrors): ExpenseErrors => Object.fromEntries(Object.entries(errors).filter(([, v]) => v !== undefined));
 
 export function createBody(values: ExpenseValues, ctx: PayContext & { canPay: boolean }): { body?: Omit<ExpenseBody, "requestKey">; errors: ExpenseErrors } {
   const amount = positiveMoney.safeParse(values.amount);
   const paying: PayValues | null = ctx.canPay ? values : values.taken ? { ...blankPay, date: values.date } : null;
   const date = values.date ?? values.costDate;
+  const months = monthsOf(values.months);
   const made = paying && amount.success ? paymentOf(paying, amount.data, date, ctx) : {};
   const errors = clean({
     ...textErrors(values),
@@ -87,6 +96,7 @@ export function createBody(values: ExpenseValues, ctx: PayContext & { canPay: bo
     parts: made.problem,
     cash: made.cashProblem,
     gst: gstProblem(values.gst, values.amount),
+    months: months === undefined ? MONTHS_PROBLEM : undefined,
   });
   if (Object.keys(errors).length > 0) return { errors };
   return {
@@ -99,6 +109,7 @@ export function createBody(values: ExpenseValues, ctx: PayContext & { canPay: bo
       payee: values.payee.trim(),
       payeeBillNo: values.payeeBillNo.trim(),
       note: values.note.trim(),
+      months: months!,
       pay: made.pay ?? null,
     },
   };

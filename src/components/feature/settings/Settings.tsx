@@ -2,8 +2,10 @@
 
 import { useState } from "react";
 import { Page } from "@/components/ui/Page.tsx";
+import { Tabs } from "@/components/ui/Tabs.tsx";
 import { useSession } from "@/components/system/SessionProvider.tsx";
 import { hasPermission } from "@/shared/permissions.ts";
+import { ActivityLog } from "./ActivityLog.tsx";
 import { BankAccountsCard } from "./BankAccountsCard.tsx";
 import { BranchesCard } from "./BranchesCard.tsx";
 import { ListsCard } from "./ListsCard.tsx";
@@ -16,11 +18,12 @@ import { StaffList } from "./StaffList.tsx";
 import { StockSettingsCard } from "./StockSettingsCard.tsx";
 import { ThemeCard } from "./ThemeCard.tsx";
 
-type TabKey = "shop" | "branches" | "products" | "staff" | "account";
+type TabKey = "shop" | "branches" | "products" | "staff" | "account" | "activity";
 
 // Shop and Branches need store.settings (the Shop tab also shows with loyalty.settings, for that card alone), Products needs store.lists or store.settings (each card needs its own), Logins and roles needs
 // staff.manage, and all of them need a branch to act on (the Owner always has one to add). My account is for everyone.
-// Staff with no branch see only My account, so there is no tab bar. `tab` is the one named in the address.
+// Activity needs activity.view and no branch: it also holds what concerns the whole shop.
+// Staff with no branch and without it see only My account, so there is no tab bar. `tab` is the one named in the address.
 export function Settings({ tab }: { tab?: string } = {}) {
   const { me } = useSession();
   const hasBranch = me.branches.length > 0 || me.user.role === "Owner";
@@ -36,29 +39,15 @@ export function Settings({ tab }: { tab?: string } = {}) {
     ...(productsTab ? [{ key: "products" as const, label: "Products" }] : []),
     ...(staffTab ? [{ key: "staff" as const, label: "Logins and roles" }] : []),
     { key: "account", label: "My account" },
+    ...(hasPermission(me.user, "activity.view") ? [{ key: "activity" as const, label: "Activity" }] : []),
   ];
   const [picked, setPicked] = useState<TabKey>(tabs.find((t) => t.key === tab)?.key ?? tabs[0].key);
   const current = tabs.some((tab) => tab.key === picked) ? picked : tabs[0].key;
 
   return (
     <Page title="Settings">
-      {/* The sections: a list at the left from 1024 px, a few buttons in a row above the chosen one below that. */}
-      <div className={tabs.length > 1 ? "grid items-start gap-6 lg:grid-cols-[200px_minmax(0,1fr)] lg:gap-10" : undefined}>
-        {tabs.length > 1 && (
-          <nav aria-label="Settings sections" className="flex min-w-0 flex-wrap gap-1 lg:sticky lg:top-20 lg:flex-col">
-            {tabs.map((tab) => (
-              <button
-                key={tab.key}
-                type="button"
-                aria-current={current === tab.key ? "true" : undefined}
-                onClick={() => setPicked(tab.key)}
-                className={`min-h-11 rounded-full px-4 text-left text-base text-ink ${current === tab.key ? "bg-ink/5 font-semibold" : "font-medium hover:bg-ink/5"}`}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </nav>
-        )}
+      <div className="min-w-0 space-y-6">
+        {tabs.length > 1 && <Tabs label="Settings sections" options={tabs.map((t) => [t.key, t.label] as const)} value={current} onPick={setPicked} />}
 
         <div className="min-w-0">
           {current === "shop" && (
@@ -84,6 +73,7 @@ export function Settings({ tab }: { tab?: string } = {}) {
           )}
           {current === "staff" && <StaffList />}
           {current === "account" && <MyAccount />}
+          {current === "activity" && <ActivityLog />}
         </div>
       </div>
     </Page>

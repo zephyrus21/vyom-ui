@@ -32,7 +32,8 @@ export function loadPaperFont(): void {
 
 let cleanUp: (() => void) | null = null;
 
-export function printPaper(node: HTMLElement, paper: Paper): void {
+/** `landscape` is for A4 only: a wide table lies sideways. */
+export function printPaper(node: HTMLElement, paper: Paper, landscape = false): void {
   cleanUp?.();
 
   const root = document.createElement("div");
@@ -46,7 +47,7 @@ export function printPaper(node: HTMLElement, paper: Paper): void {
 
   const style = document.createElement("style");
   style.dataset.print = "";
-  let page = `size: A4; margin: 10mm; @bottom-right { content: "Page " counter(page) " of " counter(pages); font-size: 8pt; }`;
+  let page = `size: A4${landscape ? " landscape" : ""}; margin: 10mm; @bottom-right { content: "Page " counter(page) " of " counter(pages); font-size: 8pt; }`;
   if (paper !== "a4") {
     // A roll has no page height, and CSS has no "as long as needed", so the page is as long as this slip. It is never
     // shorter than it is wide, or the browser would turn it sideways.

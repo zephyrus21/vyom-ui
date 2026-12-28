@@ -29,12 +29,12 @@ const SEARCH_WAIT_MS = 250;
 const COLUMNS = "@2xl:grid @2xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_150px_130px]";
 
 // The purchases of the active branch. Another branch starts the screen afresh.
-export function Purchases({ tabs }: { tabs?: ReactNode }) {
+export function Purchases({ tabs, state }: { tabs?: ReactNode; state?: "prices_missing" }) {
   const branchId = useBranch((state) => state.activeBranchId);
-  return <BranchPurchases key={branchId} tabs={tabs} />;
+  return <BranchPurchases key={branchId} tabs={tabs} state={state} />;
 }
 
-function BranchPurchases({ tabs }: { tabs?: ReactNode }) {
+function BranchPurchases({ tabs, state = "" }: { tabs?: ReactNode; state?: string }) {
   const { me } = useSession();
   const { currency } = me.shop;
   const cost = hasPermission(me.user, "items.cost");
@@ -42,7 +42,7 @@ function BranchPurchases({ tabs }: { tabs?: ReactNode }) {
   const mayRecord = mayRecordPurchases(me.user);
   const [typed, setTyped] = useState("");
   const [search, setSearch] = useState("");
-  const [filters, setFilters] = useState<Chosen>(NO_FILTERS);
+  const [filters, setFilters] = useState<Chosen>({ ...NO_FILTERS, state });
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<{ key: string; found: Found } | null>(null);
   const [failure, setFailure] = useState<{ key: string; message: string } | null>(null);

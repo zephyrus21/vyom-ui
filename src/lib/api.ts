@@ -34,6 +34,19 @@ export function messageOf(error: unknown): string {
 
 const isErrorCode = (value: unknown): value is ErrorCode => typeof value === "string" && value in ERROR_STATUS;
 
+// The error of a refused call. It also tells the page when the branch or the session is no longer good.
+export function refusal(status: number, data: unknown): ApiError {
+  const error = (data as { error?: { code?: unknown; message?: unknown; details?: Record<string, unknown> } } | null)?.error;
+  const code = isErrorCode(error?.code) ? error.code : "INTERNAL";
+  const message = typeof error?.message === "string" ? error.message : ERROR_MESSAGES[code];
+  if (code === "BRANCH_NOT_ALLOWED") window.dispatchEvent(new Event(BRANCH_REFUSED));
+  if (SESSION_ENDING_CODES.has(code)) {
+    sessionEnded = true;
+    window.dispatchEvent(new CustomEvent(SESSION_ENDED, { detail: message }));
+  }
+  return new ApiError(code, status, message, error?.details);
+}
+
 // Every call goes to /api on this origin; the Next.js proxy forwards it to the API.
 // A Blob is sent as its own bytes, with its own type (the logo upload); anything else is sent as JSON.
 export async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
@@ -55,17 +68,7 @@ export async function api<T>(method: string, path: string, body?: unknown): Prom
   }
 
   const data: unknown = await res.json().catch(() => null);
-  if (!res.ok) {
-    const error = (data as { error?: { code?: unknown; message?: unknown; details?: Record<string, unknown> } } | null)?.error;
-    const code = isErrorCode(error?.code) ? error.code : "INTERNAL";
-    const message = typeof error?.message === "string" ? error.message : ERROR_MESSAGES[code];
-    if (code === "BRANCH_NOT_ALLOWED") window.dispatchEvent(new Event(BRANCH_REFUSED));
-    if (SESSION_ENDING_CODES.has(code)) {
-      sessionEnded = true;
-      window.dispatchEvent(new CustomEvent(SESSION_ENDED, { detail: message }));
-    }
-    throw new ApiError(code, res.status, message, error?.details);
-  }
+  if (!res.ok) throw refusal(res.status, data);
   clearReloadMark();
   return data as T;
 }

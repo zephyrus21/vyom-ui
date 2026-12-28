@@ -6,12 +6,13 @@ import type { z } from "zod";
 import { TextField, primaryButton, secondaryButton } from "@/components/feature/settings/Field.tsx";
 import { useFocusAfterDialog } from "@/components/feature/settings/focus.ts";
 import { useSession } from "@/components/system/SessionProvider.tsx";
+import { Switch } from "@/components/ui/Tabs.tsx";
 import { api, messageOf } from "@/lib/api.ts";
 import { phoneOf } from "@/lib/payment.ts";
 import { money, reminderText, whatsAppUrl } from "@/lib/receipt-text.ts";
 import type { customerLookupResponse, owingResponse } from "@/shared/customer-schemas.ts";
 import { RetryNotice } from "@/components/feature/stock/RetryNotice.tsx";
-import { PagedList, pill } from "./PagedList.tsx";
+import { PagedList } from "./PagedList.tsx";
 import { PaymentForm, nameOf, owesText, paiseOf, type Person } from "./PaymentForm.tsx";
 
 type Found = z.infer<typeof customerLookupResponse>["customer"];
@@ -141,13 +142,7 @@ export function Owing({ stamp, openId = null, onOpen }: { stamp: number; openId?
   const link = `${secondaryButton} min-w-0 flex-1 sm:flex-none`;
   return (
     <div className="min-w-0 space-y-3">
-      <div role="group" aria-label="Sort by" className="flex flex-wrap gap-2">
-        {(["amount", "age"] as const).map((value) => (
-          <button key={value} type="button" aria-pressed={sort === value} onClick={() => setSort(value)} className={pill}>
-            {value === "amount" ? "Largest first" : "Oldest first"}
-          </button>
-        ))}
-      </div>
+      <Switch label="Sort by" options={[["amount", "Largest first"], ["age", "Oldest first"]]} value={sort} onPick={setSort} className="w-full sm:w-72" />
       <PagedList<Page["items"][number], Page>
         query={sort}
         stamp={stamp}

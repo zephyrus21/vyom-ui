@@ -92,7 +92,7 @@ function foundText(row: ProductListRow, code: string): string {
 
 // The stock screen: search and filters, and the products of the active branch, 50 at a time.
 // Each load carries the key it answers; only the newest load's answer is kept, and a branch change clears the rows.
-export function Stock() {
+export function Stock({ initialStatus = null }: { initialStatus?: "low" | "expiring" | null }) {
   const { me } = useSession();
   const branchId = useBranch((state) => state.activeBranchId);
   const branch = me.branches.find((item) => item.id === branchId);
@@ -101,7 +101,7 @@ export function Stock() {
   const canMenu = can("items.edit") || can("stock.view") || can("items.delete") || (!closed && (can("stock.in") || can("stock.out")));
 
   const [typed, setTyped] = useState("");
-  const [query, setQuery] = useState<Query>({ search: "", categoryId: "", status: null, sort: "added" });
+  const [query, setQuery] = useState<Query>({ search: "", categoryId: "", status: initialStatus, sort: "added" });
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<Loaded | null>(null);
   const [failure, setFailure] = useState<{ key: string; message: string } | null>(null);

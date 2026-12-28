@@ -13,12 +13,13 @@ import { useWide } from "@/components/ui/Page.tsx";
 import { api, messageOf } from "@/lib/api.ts";
 import { useBranch } from "@/lib/branch-store.ts";
 import { useHere, useWhen } from "@/lib/cashbook.ts";
-import { blankPay, firstDay, paymentOf, WAY_TEXT, type PayValues } from "@/lib/expense-form.ts";
+import { blankPay, firstDay, monthsOf, paymentOf, WAY_TEXT, type PayValues } from "@/lib/expense-form.ts";
+import { monthText } from "@/lib/attendance.ts";
 import { dayText, money, timeText } from "@/lib/receipt-text.ts";
-import { MAX_EXPENSE_PHOTOS, type ExpenseDetail } from "@/shared/expense-schemas.ts";
+import { MAX_EXPENSE_PHOTOS, MONTHS_PROBLEM, type ExpenseDetail } from "@/shared/expense-schemas.ts";
 import { hasPermission } from "@/shared/permissions.ts";
 import { todayIn } from "@/shared/stock-rules.ts";
-import { BELOW_ZERO, ExpenseForm, type Unsent } from "./ExpenseForm.tsx";
+import { BELOW_ZERO, ExpenseForm, MonthsBox, type Unsent } from "./ExpenseForm.tsx";
 import { DayField, PayFields, WhenQuestion } from "./PayFields.tsx";
 import { PhotoPicker } from "./PhotoPicker.tsx";
 import { expensesChanged } from "./waiting.ts";
@@ -28,7 +29,7 @@ export function stateText(e: { state: ExpenseDetail["state"]; taken: boolean }):
   return e.state === "paid" ? "Paid" : e.state === "refused" ? "Refused" : "Cancelled";
 }
 
-type Doing = "edit" | "pay" | "refuse" | "cancel";
+type Doing = "edit" | "months" | "pay" | "refuse" | "cancel";
 
 // One expense: what it is, its photos, and what may still be done with it.
 // `place="beside"` is for the Expenses page: there, on a wide screen, it lies beside the list and stays while something
@@ -88,6 +89,8 @@ export function ExpenseView({ expenseId, notice = null, unsent = [], onClose, on
   const asked =
     expense === null || doing === null ? null : doing === "edit" ? (
       <ExpenseForm edit={expense} onClose={() => setDoing(null)} onDone={done} onStale={stale} />
+    ) : doing === "months" ? (
+      <MonthsDialog expense={expense} onClose={() => setDoing(null)} onDone={done} onStale={stale} />
     ) : doing === "pay" ? (
       <PayDialog expense={expense} onClose={() => setDoing(null)} onDone={done} onStale={stale} />
     ) : (
@@ -102,6 +105,7 @@ export function ExpenseView({ expenseId, notice = null, unsent = [], onClose, on
   const waiting = e?.state === "waiting";
   const mayEdit = e !== null && ((waiting && (e.mine || canPay)) || (e.state === "paid" && canPay));
   const mayPay = waiting && canPay;
+  const maySpread = canPay && (waiting || e?.state === "paid");
   const mayRefuse = e !== null && waiting && (e.mine || canPay);
   const mayCancel = e?.state === "paid" && hasPermission(me.user, "expense.cancel");
 
@@ -154,6 +158,7 @@ export function ExpenseView({ expenseId, notice = null, unsent = [], onClose, on
               {line("For", e.categoryName)}
               {line("State", stateText(e))}
               {line("Day", dayText(e.costDate))}
+              {e.months !== null && line("Cost spread", `over ${e.months} months`)}
               {e.paidDate !== null && e.paidDate !== e.costDate && line("Paid on", dayText(e.paidDate))}
               {e.parts.map((p, i) => (
                 <div key={i} className="flex flex-wrap justify-between gap-x-3">
@@ -230,7 +235,7 @@ export function ExpenseView({ expenseId, notice = null, unsent = [], onClose, on
               </div>
             )}
 
-            {!here && !gone && (mayEdit || mayPay || mayCancel) && <p className="text-[14px] text-ink [overflow-wrap:anywhere]">{`This expense is from ${e.branchName}. Switch to that branch to change it.`}</p>}
+            {!here && !gone && (mayEdit || mayPay || maySpread || mayCancel) && <p className="text-[14px] text-ink [overflow-wrap:anywhere]">{`This expense is from ${e.branchName}. Switch to that branch to change it.`}</p>}
             {(here || (gone && mayCancel)) && (
               <div className="flex flex-wrap gap-2.5">
                 {here && mayPay && (
@@ -241,6 +246,11 @@ export function ExpenseView({ expenseId, notice = null, unsent = [], onClose, on
                 {here && mayEdit && (
                   <button type="button" onClick={(event) => ask(event.currentTarget, "edit")} className={`${secondaryButton} flex-1`}>
                     Edit
+                  </button>
+                )}
+                {here && maySpread && (
+                  <button type="button" onClick={(event) => ask(event.currentTarget, "months")} className={`${secondaryButton} flex-1`}>
+                    {e.months === null ? "Spread over months" : "Change months"}
                   </button>
                 )}
                 {here && mayRefuse && (
@@ -330,6 +340,45 @@ function PayDialog({ expense, onClose, onDone, onStale }: ActionProps) {
           )}
         </>
       )}
+    </ActionDialog>
+  );
+}
+
+// Over how many months the cost counts, also once paid. No money moves.
+function MonthsDialog({ expense, onClose, onDone, onStale }: ActionProps) {
+  const { me, refresh } = useSession();
+  const was = expense.months === null ? "" : String(expense.months);
+  const [text, setText] = useState(was);
+  const [error, setError] = useState<string>();
+  const month = monthText(expense.costDate.slice(0, 7));
+  return (
+    <ActionDialog<ExpenseDetail>
+      title={`Months of ${expense.number}`}
+      method="PATCH"
+      path={`/expenses/${expense.id}/months`}
+      check="the expense"
+      submit={expense.state === "waiting" || expense.state === "paid" ? "Save" : null}
+      dirty={text !== was}
+      draft={() => {
+        const months = monthsOf(text);
+        setError(months === undefined ? MONTHS_PROBLEM : undefined);
+        return months === undefined ? null : { version: expense.version, months };
+      }}
+      say={(failure) => (failure.code === "EXPENSE_CHANGED" ? "This expense has changed since you opened it. Close it and look: your change may already be saved." : undefined)}
+      onClose={onClose}
+      onSaved={(next) => {
+        if (!next?.number) throw new Error("no expense");
+        onDone(next);
+      }}
+      onRefused={(failure) => {
+        onStale();
+        onRefused(failure, refresh);
+      }}
+    >
+      {summary(expense, me.shop.currency)}
+      <MonthsBox value={text} onChange={(next) => (setText(next), setError(undefined))} error={error} />
+      <p className="text-[14px] text-ink-muted">{`The cost is shared evenly over these months, from ${month}. Left empty, it all counts in ${month}.`}</p>
+      {expense.state === "paid" && <p className="text-[14px] text-ink-muted">{"The cash book isn't changed."}</p>}
     </ActionDialog>
   );
 }

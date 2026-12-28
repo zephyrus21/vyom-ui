@@ -8,7 +8,7 @@ const cashier: Access = { role: "Staff", permissions: ROLE_PRESETS.Cashier };
 
 describe("navItems", () => {
   it("shows every entry to the Owner", () => {
-    expect(navItems(owner).map((item) => item.key)).toEqual(["billing", "bills", "stock", "purchases", "customers", "cashbook", "expenses", "staff", "settings"]);
+    expect(navItems(owner).map((item) => item.key)).toEqual(["dashboard", "billing", "bills", "stock", "purchases", "customers", "cashbook", "expenses", "reports", "staff", "settings"]);
   });
 
   it("shows Stock first, then Settings, to a Storekeeper", () => {
@@ -29,6 +29,19 @@ describe("navItems", () => {
 
   it.each(["customers.view", "credit.receive"] as const)("shows Customers with %s alone", (key) => {
     expect(navItems({ role: "Staff", permissions: [key] }).map((item) => item.href)).toEqual(["/customers", "/settings"]);
+  });
+});
+
+describe("the dashboard and reports entries", () => {
+  it("puts Dashboard first for dashboard.view, but only the Owner lands there", () => {
+    const manager: Access = { role: "Staff", permissions: ["bill.create", "dashboard.view"] };
+    expect(navItems(manager).map((item) => item.href)).toEqual(["/dashboard", "/billing", "/settings"]);
+    expect(landingPath(manager)).toBe("/billing");
+  });
+
+  it.each(["reports.view", "cashbook.reports", "suppliers.reports"] as const)("shows Reports with %s alone, and lands no one there", (key) => {
+    expect(navItems({ role: "Staff", permissions: [key] }).map((item) => item.href)).toEqual(["/reports", "/settings"]);
+    expect(landingPath({ role: "Staff", permissions: [key] })).toBe("/settings");
   });
 });
 
@@ -66,15 +79,20 @@ describe("fitMenu", () => {
     expect([4, 8, 9].map((n) => sizes(n, 8))).toEqual([[4, 0], [8, 0], [7, 2]]);
   });
 
+  it("leaves what was in the bar before the dashboard there, as far as there is room, and Reports under More", () => {
+    expect(fitMenu(navItems(owner), 8).shown.map((item) => item.key)).toEqual(["dashboard", "billing", "bills", "stock", "purchases", "customers", "cashbook"]);
+    expect(fitMenu(navItems(owner), 8).more.map((item) => item.key)).toContain("reports");
+  });
+
   it("keeps the order", () => {
     const menu = fitMenu(navItems(owner), 5);
-    expect([menu.shown.map((item) => item.key), menu.more.map((item) => item.key)]).toEqual([["billing", "bills", "stock", "purchases"], ["customers", "cashbook", "expenses", "staff", "settings"]]);
+    expect([menu.shown.map((item) => item.key), menu.more.map((item) => item.key)]).toEqual([["dashboard", "billing", "bills", "stock"], ["purchases", "customers", "cashbook", "expenses", "reports", "staff", "settings"]]);
   });
 });
 
 describe("landingPath", () => {
-  it("lands the Owner on Billing and a Storekeeper on Stock", () => {
-    expect(landingPath(owner)).toBe("/billing");
+  it("lands the Owner on the Dashboard and a Storekeeper on Stock", () => {
+    expect(landingPath(owner)).toBe("/dashboard");
     expect(landingPath(storekeeper)).toBe("/stock");
   });
 

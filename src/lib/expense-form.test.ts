@@ -9,7 +9,7 @@ const ctx = { today, canPay: true, accounts: 1, lastCountAt: null, timezone: "As
 describe("createBody", () => {
   it("is cash, today, for the common case", () => {
     expect(createBody(form(), ctx).body).toEqual({
-      categoryId: CAT, costDate: today, amount: "50.00", gst: null, payee: "", payeeBillNo: "", note: "",
+      categoryId: CAT, costDate: today, amount: "50.00", gst: null, payee: "", payeeBillNo: "", note: "", months: null,
       pay: { date: today, parts: [{ way: "cash", accountId: null, amount: "50.00" }], lastCountAt: null },
     });
   });
@@ -38,6 +38,13 @@ describe("createBody", () => {
       categoryId: "Choose what it was for.", amount: expect.any(String), costDate: expect.any(String), gst: expect.any(String),
     });
     expect(createBody(form({ gst: "50" }), ctx).errors.gst).toBe("The GST must be less than the amount.");
+  });
+});
+
+describe("months it covers", () => {
+  it("is a whole number from 2 to 120, or left empty", () => {
+    expect(createBody(form({ months: " 12 " }), ctx).body!.months).toBe(12);
+    for (const months of ["1", "0", "121", "2.5", "1e1", "a"]) expect(createBody(form({ months }), ctx).errors.months, months).toBe("Enter a number of months from 2 to 120.");
   });
 });
 

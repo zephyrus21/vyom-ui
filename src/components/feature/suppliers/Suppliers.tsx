@@ -19,14 +19,14 @@ import { SupplierView } from "./SupplierView.tsx";
 type Found = z.infer<typeof supplierListResponse>;
 const SEARCH_WAIT_MS = 250;
 
-// The shop's suppliers. `tabs` are the page's pills; keep them on top.
-export function Suppliers({ tabs }: { tabs?: ReactNode }) {
+// The shop's suppliers. `tabs` are the page's; keep them on top.
+export function Suppliers({ tabs, sort: startSort = "name" }: { tabs?: ReactNode; sort?: "name" | "overdue" }) {
   const { me } = useSession();
   const { currency } = me.shop;
   const financial = hasPermission(me.user, "suppliers.financial");
   const [typed, setTyped] = useState("");
   const [search, setSearch] = useState("");
-  const [sort, setSort] = useState("name");
+  const [sort, setSort] = useState<string>(startSort);
   const [archived, setArchived] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<{ key: string; found: Found } | null>(null);

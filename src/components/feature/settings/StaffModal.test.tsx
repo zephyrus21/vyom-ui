@@ -145,13 +145,13 @@ describe("StaffModal create", () => {
     expect(dialog().textContent).toContain(`Also includes ${later} permissions for features that are coming later.`);
   });
 
-  it("shows the cash book and expense rights, with no reopening and no reports", async () => {
+  it("shows the cash book and expense rights, with their reports and no reopening", async () => {
     await open();
     for (const key of ["cashbook.view", "cashbook.entry", "cashbook.close", "cashbook.bank", "expense.view", "expense.create", "expense.pay", "expense.cancel"]) {
       expect(box(key), key).not.toBeNull();
     }
     expect(box("cashbook.reopen")).toBeNull();
-    expect(box("cashbook.reports")).toBeNull();
+    expect(box("cashbook.reports")).not.toBeNull();
     expect(dialog().textContent).toContain("Count the cash and see whether any is missing or extra");
   });
 

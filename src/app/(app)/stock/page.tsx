@@ -1,5 +1,6 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
 import { useSession } from "@/components/system/SessionProvider.tsx";
 import { Stock } from "@/components/feature/stock/Stock.tsx";
 import { ERROR_MESSAGES } from "@/shared/errors.ts";
@@ -9,6 +10,8 @@ import { Sheet } from "@/components/ui/Page.tsx";
 // The menu hides this page without stock.view; this covers a typed address.
 export default function StockPage() {
   const { me } = useSession();
+  // `?status=` is the dashboard's way here.
+  const status = useSearchParams().get("status");
   if (!hasPermission(me.user, "stock.view")) {
     return (
       <Sheet>
@@ -18,5 +21,5 @@ export default function StockPage() {
       </Sheet>
     );
   }
-  return <Stock />;
+  return <Stock initialStatus={status === "low" || status === "expiring" ? status : null} />;
 }

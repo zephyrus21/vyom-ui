@@ -1,18 +1,21 @@
 "use client";
 
 import { useState } from "react";
-import { pill } from "@/components/feature/customers/PagedList.tsx";
+import { useSearchParams } from "next/navigation";
 import { Purchases } from "@/components/feature/purchases/Purchases.tsx";
 import { Suppliers } from "@/components/feature/suppliers/Suppliers.tsx";
 import { useSession } from "@/components/system/SessionProvider.tsx";
 import { Sheet } from "@/components/ui/Page.tsx";
+import { Tabs } from "@/components/ui/Tabs.tsx";
 import { ERROR_MESSAGES } from "@/shared/errors.ts";
 import { hasPermission } from "@/shared/permissions.ts";
 
 // The menu hides this page without suppliers.view; this covers a typed address.
 export default function PurchasesPage() {
   const { me } = useSession();
-  const [tab, setTab] = useState<"purchases" | "suppliers">("purchases");
+  // `?state=` and `?tab=suppliers&sort=overdue` are the dashboard's way here.
+  const params = useSearchParams();
+  const [tab, setTab] = useState<"purchases" | "suppliers">(params.get("tab") === "suppliers" ? "suppliers" : "purchases");
   if (!hasPermission(me.user, "suppliers.view")) {
     return (
       <Sheet>
@@ -22,14 +25,11 @@ export default function PurchasesPage() {
       </Sheet>
     );
   }
-  const tabs = (
-    <div className="flex flex-wrap gap-2">
-      {(["purchases", "suppliers"] as const).map((value) => (
-        <button key={value} type="button" aria-pressed={tab === value} onClick={() => setTab(value)} className={`${pill} flex-1 sm:flex-none`}>
-          {value === "purchases" ? "Purchases" : "Suppliers"}
-        </button>
-      ))}
-    </div>
+  const tabs = <Tabs label="Purchases" options={[["purchases", "Purchases"], ["suppliers", "Suppliers"]]} value={tab} onPick={setTab} />;
+  return tab === "purchases" ? (
+    <Purchases tabs={tabs} state={params.get("state") === "prices_missing" ? "prices_missing" : undefined} />
+  ) : (
+    // Sorting by what is overdue needs the right to see it: the API refuses it, for ever, otherwise.
+    <Suppliers tabs={tabs} sort={params.get("sort") === "overdue" && hasPermission(me.user, "suppliers.financial") ? "overdue" : "name"} />
   );
-  return tab === "purchases" ? <Purchases tabs={tabs} /> : <Suppliers tabs={tabs} />;
 }

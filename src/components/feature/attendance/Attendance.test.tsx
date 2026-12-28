@@ -81,8 +81,10 @@ describe("the day", () => {
     const first = held();
     let calls = 0;
     await show({ "PUT /attendance/day": (init) => (calls++ === 0 ? first.answer : saved(init)) });
-    expect(body()).toContain("2 not marked");
-    expect(li("Ravi").textContent).toContain("Days off 3 of 4");
+    expect(body()).toContain("1 of 3 marked");
+    expect(li("Ravi").textContent).toContain("Days off: 3 of 4 used");
+    expect(li("Ravi").textContent).toContain("Not marked yet");
+    expect(li("Sunita").textContent).not.toContain("Not marked yet");
     expect(li("Imran").textContent).toContain("daily");
     await press("Present", li("Ravi"));
     expect(pressed("Ravi")).toEqual(["Present"]);
@@ -128,7 +130,7 @@ describe("the day", () => {
     await press("Present", li("Ravi"));
     expect(li("Ravi").textContent).toContain("Not saved");
     expect(pressed("Ravi")).toEqual(["Present"]);
-    expect(body()).toContain("2 not marked");
+    expect(body()).toContain("1 of 3 marked");
     const leave = new Event("beforeunload", { cancelable: true });
     window.dispatchEvent(leave);
     expect(leave.defaultPrevented).toBe(true);
@@ -153,11 +155,11 @@ describe("the day", () => {
     expect(puts()).toHaveLength(1);
   });
 
-  it("says how many Everyone present and Shop holiday marked", async () => {
+  it("says how many people Mark the rest marked", async () => {
     await show();
-    await press("Everyone present");
+    await press("Mark the rest: Present");
     expect(body()).toContain("2 people marked present.");
-    await press("Shop holiday");
+    await press("Mark the rest: Shop holiday");
     expect(body()).toContain("2 people marked as on holiday.");
     expect(sent.filter((s) => s.method === "POST").map((s) => s.body)).toEqual([{ date: today, mark: "present" }, { date: today, mark: "holiday" }]);
   });
@@ -175,7 +177,7 @@ describe("the day", () => {
   it("adds someone from another branch, asking for the day chosen", async () => {
     await show();
     await press("Previous day");
-    await press("Someone from another branch");
+    await press("Add someone from another branch");
     expect(sent.at(-1)!.path).toContain(`date=${earlier(1)}`);
     await press("Meena, Annex");
     expect(li("Meena").textContent).toContain("of Annex");
@@ -196,7 +198,7 @@ describe("the day", () => {
 
   it("is read only without attendance.edit, and for a mark this branch may not change", async () => {
     await show({}, staff("attendance.view"));
-    for (const name of ["Everyone present", "Shop holiday", "Someone from another branch"]) expect(body()).not.toContain(name);
+    for (const name of ["Mark the rest", "Shop holiday", "Add someone from another branch"]) expect(body()).not.toContain(name);
     expect(li("Sunita").querySelector("button")).toBeNull();
     expect(li("Sunita").textContent).toContain("Day off");
     view!.unmount();
@@ -207,7 +209,7 @@ describe("the day", () => {
 });
 
 describe("the month", () => {
-  it("is a second view on a phone: a table with totals that scrolls inside itself, and one person's calendar", async () => {
+  it("is a second view: a table with totals that scrolls inside itself, and one person's calendar", async () => {
     await show();
     expect(document.querySelector("table")).toBeNull();
     await press("Month");
@@ -217,9 +219,30 @@ describe("the month", () => {
     expect(table.textContent).toContain("Half day, changed");
     const cells = [...table.querySelectorAll("tbody td")].map((c) => c.textContent);
     expect(cells.slice(-4)).toEqual(["20", "1", "2", "1"]);
-    expect(body()).toContain("Days off 2.5 of 4");
+    expect(body()).toContain("Days off: 2.5 of 4 used");
+    expect([...table.querySelectorAll("thead th")].slice(-4).map((h) => h.textContent)).toEqual(["Present", "Half day", "Day off", "Holiday"]);
+    expect(document.querySelector('section[aria-label="Day"]')!.closest("[hidden]")).not.toBeNull();
     await press("Ravi");
     expect(document.querySelector('[role="dialog"]')!.textContent).toContain("Left early");
+  });
+
+  it("says when someone joined or left in the month, and opens a day from its number", async () => {
+    const before = new Date(Date.parse(`${month}-01`) - 86_400_000).toISOString().slice(0, 7);
+    const stretches = [{ from: `${before}-05`, to: `${before}-20` }];
+    await show({
+      "GET /attendance/month": (_, url) => json(200, { month: url.searchParams.get("month"), people: [monthPerson({ stretches, days: [] }), monthPerson({ id: SUNITA, name: "Sunita", stretches: [{ from: "2020-01-01", to: null }], days: [] })] }),
+    });
+    await press("Month");
+    await press("Earlier month");
+    const [ravi, sunita] = [...document.querySelectorAll("tbody tr")].map((r) => r.querySelector("th")!.textContent!);
+    expect(ravi).toMatch(/Joined 5 .*Left 20 /);
+    expect(sunita).not.toMatch(/Joined|Left/);
+    await click(document.querySelector<HTMLElement>(`button[data-day="${before}-07"]`)!);
+    expect(document.querySelector("table")).toBeNull();
+    expect(sent.at(-1)!.path).toContain(`/attendance/day?date=${before}-07`);
+    expect(document.activeElement).toBe(button(document.body, "Day"));
+    await press("Month"); // the month of the day that was open
+    expect(sent.at(-1)!.path).toContain(`month=${before}`);
   });
 
   it("draws one person's month as a calendar with who marked and what was changed", async () => {

@@ -23,7 +23,7 @@ describe("presetChoices", () => {
 describe("hiddenPermissions", () => {
   it("returns what a preset holds for features that have no checkbox yet", () => {
     expect(hiddenPermissions(ROLE_PRESETS.Manager)).toEqual(ROLE_PRESETS.Manager.filter((key) => !AVAILABLE_PERMISSIONS.includes(key)));
-    expect(hiddenPermissions(ROLE_PRESETS.Manager)).toContain("cashbook.reports");
+    expect(hiddenPermissions(ROLE_PRESETS.Manager)).toContain("assets.view");
     expect(hiddenPermissions(ROLE_PRESETS.Cashier)).toEqual([]);
   });
 

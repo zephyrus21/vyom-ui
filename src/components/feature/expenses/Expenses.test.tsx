@@ -17,7 +17,7 @@ const today = todayIn("Asia/Kolkata");
 const here = (o: object = {}) => ({ now: `${today}T10:00:00Z`, today, lastCountAt: null, accounts: [{ id: id(8), name: "HDFC", archived: false }], upiAccountId: id(8), cardAccountId: id(8), ...o });
 const detail = (o: Partial<ExpenseDetail> = {}): ExpenseDetail => ({
   id: id(50), number: "MN/E2627/0001", branchId: B1, branchName: "Main", categoryId: TEA, categoryName: "Staff food", costDate: today, paidDate: today,
-  amount: "50.00", payee: "", payeeBillNo: "", note: "", state: "paid", taken: false, recordedBy: "Asha", mine: true, gst: null, reason: "", decidedBy: "Asha",
+  amount: "50.00", payee: "", payeeBillNo: "", note: "", state: "paid", taken: false, recordedBy: "Asha", mine: true, gst: null, months: null, reason: "", decidedBy: "Asha",
   at: `${today}T10:00:00Z`, version: 1, parts: [{ way: "cash", accountId: null, accountName: null, amount: "50.00" }], photos: [], ...o,
 });
 
@@ -267,6 +267,37 @@ describe("one expense", () => {
     expect(dialog().textContent).toContain("can't be changed");
     expect(() => field(dialog(), "Amount")).toThrow();
     expect(() => field(dialog(), "Note (optional)")).not.toThrow();
+  });
+
+  it("takes how many months a new one covers", async () => {
+    await show();
+    await open();
+    fill();
+    await click(button(dialog(), "More"));
+    type("Covers months (optional)", "12");
+    await click(submit());
+    expect(posts()[0]!.body).toMatchObject({ months: 12 });
+  });
+
+  it("says over how many months, and changes it on a paid one, the cash book untouched", async () => {
+    const path = `/expenses/${id(50)}/months`;
+    await show({ "GET /expenses/:id": json(200, detail({ months: 12 })), [`PATCH ${path}`]: json(200, detail({ months: null, version: 2 })) });
+    await row();
+    expect(dialog().textContent).toContain("over 12 months");
+    await click(button(dialog(), "Change months"));
+    expect(dialog().textContent).toContain("The cash book isn't changed.");
+    type("Covers months (optional)", "");
+    await click(submit());
+    expect(sent.find((s) => s.method === "PATCH" && s.path === path)!.body).toEqual({ version: 1, months: null });
+    expect(dialog().textContent).not.toContain("over 12 months");
+    expect(() => button(dialog(), "Spread over months")).not.toThrow();
+  });
+
+  it("offers no change of months without the pay right", async () => {
+    await show({ "GET /expenses/:id": json(200, detail({ months: 12, state: "waiting", paidDate: null, parts: [] })) }, clerk());
+    await row();
+    expect(dialog().textContent).toContain("over 12 months");
+    expect(() => button(dialog(), "Change months")).toThrow();
   });
 
   it("approves and pays a waiting one", async () => {

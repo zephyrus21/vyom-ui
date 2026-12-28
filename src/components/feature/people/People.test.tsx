@@ -78,7 +78,7 @@ afterEach(() => {
 describe("the Staff page", () => {
   it("has a tab for each right only, and opens the one in the address", async () => {
     await show({}, owner(), <StaffPage />);
-    const tabs = () => [...document.querySelectorAll("button[aria-pressed]")].map((b) => b.textContent);
+    const tabs = () => [...document.querySelectorAll("button[id^=\"staff-tab\"]")].map((b) => b.textContent);
     expect(tabs()).toEqual(["Attendance", "Pay", "People"]);
     await press("People");
     expect(body()).toContain("9876500000");

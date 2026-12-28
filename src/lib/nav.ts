@@ -12,11 +12,13 @@ export function staffTabs(who: Access): StaffTab[] {
   return tabs.filter(([, may]) => may).map(([tab]) => tab);
 }
 
-// Settings is open to everyone signed in. Billing needs bill.create and comes first, so it is where people who sell land;
+// Dashboard leads the menu. Settings is open to everyone signed in. Billing needs bill.create and comes next;
 // then Bills (bill.history), Stock (stock.view),
 // Purchases (suppliers.view) and Customers (to see them, or to receive udhaar). Staff shows when one of its tabs does.
+// Reports stands after the daily work, so that on a computer it is under "More" and not one of those.
 export function navItems(who: Access): NavItem[] {
   const items: NavItem[] = [];
+  if (hasPermission(who, "dashboard.view")) items.push({ key: "dashboard", href: "/dashboard", label: "Dashboard" });
   if (hasPermission(who, "bill.create")) items.push({ key: "billing", href: "/billing", label: "Billing" });
   if (hasPermission(who, "bill.history")) items.push({ key: "bills", href: "/bills", label: "Bills" });
   if (hasPermission(who, "stock.view")) items.push({ key: "stock", href: "/stock", label: "Stock" });
@@ -30,6 +32,9 @@ export function navItems(who: Access): NavItem[] {
   if ((["expense.view", "expense.create", "expense.pay", "expense.cancel"] as const).some((key) => hasPermission(who, key))) {
     items.push({ key: "expenses", href: "/expenses", label: "Expenses" });
   }
+  if ((["reports.view", "cashbook.reports", "suppliers.reports"] as const).some((key) => hasPermission(who, key))) {
+    items.push({ key: "reports", href: "/reports", label: "Reports" });
+  }
   if (staffTabs(who).length > 0) items.push({ key: "staff", href: "/staff", label: "Staff" });
   items.push({ key: "settings", href: "/settings", label: "Settings" });
   return items;
@@ -40,7 +45,9 @@ export function fitMenu(items: NavItem[], room: number): { shown: NavItem[]; mor
   return items.length <= room ? { shown: items, more: [] } : { shown: items.slice(0, room - 1), more: items.slice(room - 1) };
 }
 
-// The first menu entry, so the landing page is always one the person can open.
+// The Owner lands on the Dashboard. Everyone else on their first entry of the work itself, so the landing page is always
+// one the person can open.
 export function landingPath(who: Access): string {
-  return navItems(who)[0].href;
+  const items = navItems(who);
+  return (who.role === "Owner" ? items : items.filter((item) => item.key !== "dashboard" && item.key !== "reports"))[0].href;
 }

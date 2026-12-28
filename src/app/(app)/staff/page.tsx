@@ -4,11 +4,11 @@ import { useState } from "react";
 import { flushSync } from "react-dom";
 import { useSearchParams } from "next/navigation";
 import { Attendance } from "@/components/feature/attendance/Attendance.tsx";
-import { pill } from "@/components/feature/customers/PagedList.tsx";
 import { PayMonth } from "@/components/feature/pay/PayMonth.tsx";
 import { People } from "@/components/feature/people/People.tsx";
 import { useSession } from "@/components/system/SessionProvider.tsx";
 import { Sheet } from "@/components/ui/Page.tsx";
+import { Tabs } from "@/components/ui/Tabs.tsx";
 import { staffTabs, type StaffTab } from "@/lib/nav.ts";
 import { ERROR_MESSAGES } from "@/shared/errors.ts";
 
@@ -37,15 +37,7 @@ export default function StaffPage() {
     document.getElementById(`staff-tab-${tab}`)?.focus();
     window.history.replaceState(null, "", `/staff?tab=${tab}`);
   };
-  const tabs = may.length > 1 && (
-    <div className="flex flex-wrap gap-2">
-      {may.map((tab) => (
-        <button key={tab} id={`staff-tab-${tab}`} type="button" aria-pressed={current === tab} onClick={(e) => (e.currentTarget.focus(), pick(tab))} className={`${pill} flex-1 sm:flex-none`}>
-          {LABEL[tab]}
-        </button>
-      ))}
-    </div>
-  );
+  const tabs = may.length > 1 && <Tabs label="Staff" id="staff-tab" options={may.map((tab) => [tab, LABEL[tab]] as const)} value={current} onPick={pick} />;
   const View = VIEW[current];
   // `?person=` opens that one on the People tab: the cash book's way here.
   return <View tabs={tabs} open={params.get("person") ?? undefined} />;

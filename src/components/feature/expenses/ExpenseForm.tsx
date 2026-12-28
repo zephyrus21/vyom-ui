@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { HereLoading } from "@/components/feature/cashbook/MoneyDialog.tsx";
 import { ActionDialog, alertBox } from "@/components/feature/customers/PaymentForm.tsx";
-import { labelClass, secondaryButton, FieldNotes, fieldAria, selectClass } from "@/components/feature/settings/Field.tsx";
+import { inputClass, labelClass, secondaryButton, FieldNotes, fieldAria, selectClass } from "@/components/feature/settings/Field.tsx";
 import { onRefused, withoutKeys } from "@/components/feature/settings/form.ts";
 import { RetryNotice } from "@/components/feature/stock/RetryNotice.tsx";
 import { TextBox } from "@/components/feature/stock/TextBox.tsx";
@@ -57,7 +57,7 @@ const valuesOf = (e: ExpenseDetail): ExpenseValues => ({
   note: e.note,
 });
 
-const MORE: (keyof ExpenseErrors)[] = ["paidDate", "gst", "payee", "payeeBillNo", "note"];
+const MORE: (keyof ExpenseErrors)[] = ["paidDate", "gst", "payee", "payeeBillNo", "note", "months"];
 const FIELD_ID: Record<keyof ExpenseErrors, string> = {
   amount: "expense-amount",
   categoryId: "expense-category",
@@ -69,7 +69,20 @@ const FIELD_ID: Record<keyof ExpenseErrors, string> = {
   payee: "expense-payee",
   payeeBillNo: "expense-bill-no",
   note: "expense-note",
+  months: "expense-months",
 };
+
+/** "Covers __ months": over how many the cost is spread. */
+export function MonthsBox({ value, onChange, error }: { value: string; onChange: (value: string) => void; error?: string }) {
+  return (
+    <div className="min-w-0">
+      <label htmlFor="expense-months" className={labelClass}>
+        Covers <input id="expense-months" inputMode="numeric" autoComplete="off" maxLength={3} value={value} onChange={(e) => onChange(e.target.value)} className={`${inputClass} mx-2 inline-block !w-24`} {...fieldAria("expense-months", { error })} />months (optional)
+      </label>
+      <FieldNotes id="expense-months" error={error} />
+    </div>
+  );
+}
 
 // A new expense, or (with `edit`) the fields of a saved one that can still be changed.
 export function ExpenseForm({
@@ -312,6 +325,7 @@ export function ExpenseForm({
         <TextBox id="expense-bill-no" label="Their bill number (optional)" autoComplete="off" maxLength={40} value={values.payeeBillNo} frozen={false} onChange={(payeeBillNo) => set({ payeeBillNo })} error={errors.payeeBillNo} />
         <TextBox id="expense-gst" label="GST in the amount (optional)" inputMode="decimal" autoComplete="off" value={values.gst} frozen={false} onChange={(gst) => set({ gst })} error={errors.gst} />
         <TextBox id="expense-note" label="Note (optional)" autoComplete="off" maxLength={200} value={values.note} frozen={false} onChange={(note) => set({ note })} error={errors.note} />
+        {!edit && <MonthsBox value={values.months} onChange={(months) => set({ months })} error={errors.months} />}
         {!edit && (
           <div className="space-y-2">
             <div className="flex flex-wrap gap-2">

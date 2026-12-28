@@ -8,6 +8,7 @@ import { inputClass, primaryButton, secondaryButton, selectClass } from "@/compo
 import { useSession } from "@/components/system/SessionProvider.tsx";
 import { Filters } from "@/components/ui/Filters.tsx";
 import { Page, useWide } from "@/components/ui/Page.tsx";
+import { Tabs } from "@/components/ui/Tabs.tsx";
 import { api } from "@/lib/api.ts";
 import { MONTHS, greetingText, pointsText, useLoyalty } from "@/lib/loyalty.ts";
 import { dayText, money, whatsAppUrl } from "@/lib/receipt-text.ts";
@@ -18,7 +19,7 @@ import { hasPermission } from "@/shared/permissions.ts";
 import { CustomerForm } from "./AccountForms.tsx";
 import { CustomerPage } from "./CustomerPage.tsx";
 import { Owing, QuickReceive } from "./Owing.tsx";
-import { PagedList, pill } from "./PagedList.tsx";
+import { PagedList } from "./PagedList.tsx";
 import { nameOf, owesText, paiseOf } from "./PaymentForm.tsx";
 
 type Found = z.infer<typeof customerSearchResponse>;
@@ -71,11 +72,6 @@ export function Customers() {
     );
   }
 
-  const tabButton = (value: typeof tab, label: string) => (
-    <button type="button" aria-pressed={tab === value} onClick={() => setTab(value)} className={`${pill} flex-1 sm:flex-none`}>
-      {label}
-    </button>
-  );
   // On a phone an open customer has the page alone.
   const behind = openId !== null ? "max-lg:hidden" : "";
   return (
@@ -100,10 +96,7 @@ export function Customers() {
     >
       {/* Kept while a customer is open, so the search and the place in the list are still there on the way back. */}
       <div data-list className={`min-w-0 space-y-3 ${behind}`}>
-        <div className="flex gap-2">
-          {tabButton("customers", "Customers")}
-          {tabButton("udhaar", "Udhaar")}
-        </div>
+        <Tabs label="Customers" options={[["customers", "Customers"], ["udhaar", "Udhaar"]]} value={tab} onPick={setTab} />
         {tab === "customers" ? (
           <Directory stamp={stamp} openId={openId} onOpen={open} />
         ) : (

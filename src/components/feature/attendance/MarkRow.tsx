@@ -3,10 +3,13 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { flushSync } from "react-dom";
 import { primaryButton, secondaryButton, inputClass } from "@/components/feature/settings/Field.tsx";
-import { MARK_TONE, MARKS, markedText, type DayPerson, type Save, type Value } from "@/lib/attendance.ts";
+import { MARK_TONE, MARKS, markedText, type Mark, type DayPerson, type Save, type Value } from "@/lib/attendance.ts";
 import { MARK_TEXT } from "@/lib/staff.ts";
 
 const small = "min-h-11 rounded-full bg-ink/5 px-4 text-[14px] font-medium text-ink";
+const quiet = "min-h-11 px-2 text-[14px] font-medium text-ink-muted underline decoration-line underline-offset-4 hover:text-ink";
+// The mark chosen is filled, so a glance down the list tells the day.
+const CHOSEN: Record<Mark, string> = { present: "bg-success text-panel", half: "bg-warn-bg text-warn", off: "bg-danger text-panel", holiday: "bg-ink-muted text-panel" };
 const wrap = "[overflow-wrap:anywhere]";
 
 // One person on one day. A tap on a mark saves at once; the arrow keys only move.
@@ -65,20 +68,26 @@ export function MarkRow({
 
   const about = unsaved ? "" : markedText(person);
   return (
-    <li data-person={person.id} className="grid gap-x-5 gap-y-2 py-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,27rem)] lg:items-start">
+    <li data-person={person.id} className="grid gap-x-5 gap-y-2 px-4 py-3 sm:px-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,27rem)] lg:items-start">
       <div className={`min-w-0 ${wrap}`}>
         <p className="font-semibold text-ink">
           {person.name}
           {person.kind === "daily" && <span className="ml-2 text-sm font-normal text-ink-muted">daily</span>}
         </p>
         <p className="num text-sm text-ink-muted">
-          {[person.home.branchId !== branchId && `of ${person.home.name}`, person.daysOff && `Days off ${person.daysOff.used} of ${person.daysOff.paid}`, about].filter(Boolean).join(" · ")}
+          {[person.home.branchId !== branchId && `of ${person.home.name}`, person.daysOff && `Days off: ${person.daysOff.used} of ${person.daysOff.paid} used`, about].filter(Boolean).join(" · ")}
         </p>
+        {editable && value.mark === null && (
+          <p className="flex items-center gap-1.5 text-sm font-semibold text-ink">
+            <span aria-hidden className="h-2 w-2 rounded-full bg-danger" />
+            Not marked yet
+          </p>
+        )}
         {value.note !== "" && <p className="text-sm text-ink">{value.note}</p>}
       </div>
       <div className="min-w-0 space-y-2">
         {editable ? (
-          <div ref={marks} role="group" aria-label={`Attendance of ${person.name}`} onKeyDown={arrows} className="grid grid-cols-4 gap-1.5">
+          <div ref={marks} role="group" aria-label={`Attendance of ${person.name}`} onKeyDown={arrows} className="grid grid-cols-4 rounded-full bg-ink/5 p-1">
             {MARKS.map((mark, i) => (
               <button
                 key={mark}
@@ -90,7 +99,7 @@ export function MarkRow({
                   setAt(i);
                   if (value.mark !== mark) onSave({ mark, note: value.note });
                 }}
-                className={`min-h-11 min-w-0 rounded-full px-1 text-[14px] ${value.mark === mark ? `${MARK_TONE[mark]} font-bold ring-2 ring-inset ring-current` : "bg-ink/5 font-medium text-ink"}`}
+                className={`min-h-11 min-w-0 rounded-full px-1 text-[14px] ${value.mark === mark ? `${CHOSEN[mark]} font-bold` : "font-medium text-ink hover:bg-ink/5"}`}
               >
                 {MARK_TEXT[mark]}
               </button>
@@ -124,10 +133,10 @@ export function MarkRow({
         )}
         {editable && value.mark !== null && note === null && (
           <div className="flex flex-wrap justify-end gap-2">
-            <button ref={noteButton} type="button" onClick={() => setNote(value.note)} className={small}>
+            <button ref={noteButton} type="button" onClick={() => setNote(value.note)} className={quiet}>
               {value.note === "" ? "Add note" : "Change note"}
             </button>
-            <button type="button" onClick={() => (onSave({ mark: null, note: "" }), toMarks())} className={small}>
+            <button type="button" onClick={() => (onSave({ mark: null, note: "" }), toMarks())} className={quiet}>
               Clear
             </button>
           </div>
