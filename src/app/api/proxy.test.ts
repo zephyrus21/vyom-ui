@@ -361,4 +361,20 @@ describe("proxy time limits", () => {
       timeout.mockRestore();
     }
   });
+
+  it("gives an answer of Vyom AI 5 minutes, and passes each piece on as it comes", async () => {
+    const timeout = vi.spyOn(AbortSignal, "timeout");
+    try {
+      let push!: (text: string) => void;
+      const body = new ReadableStream<Uint8Array>({ start: (c) => void (push = (text) => c.enqueue(new TextEncoder().encode(text))) });
+      upstream({ body, headers: { "content-type": "application/x-ndjson" } });
+      const res = await POST(new Request("http://ui.test/api/ai/ask", { method: "POST", body: "{}" }));
+      push("first\n");
+      const { value } = await res.body!.getReader().read(); // the body is still open
+      expect(new TextDecoder().decode(value)).toBe("first\n");
+      expect(timeout.mock.calls).toEqual([[300_000]]);
+    } finally {
+      timeout.mockRestore();
+    }
+  });
 });

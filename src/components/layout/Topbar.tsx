@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
-import { Loader2 } from "lucide-react";
+import { usePathname } from "next/navigation";
+import { Loader2, Sparkles } from "lucide-react";
 import { BranchSwitcher } from "./BranchSwitcher.tsx";
 import { ShopMark } from "@/components/system/ShopMark.tsx";
 import { SignOutButton } from "@/components/system/SignOutButton.tsx";
@@ -38,6 +39,7 @@ export function Topbar({ menu }: { menu?: ReactNode }) {
   if (confirming && confirming.id !== activeId) setConfirming(null);
   const [saving, setSaving] = useState(false);
   const [account, setAccount] = useState(false);
+  const onAi = usePathname() === "/ai";
 
   const setOpen = async (target: Confirming) => {
     setSaving(true);
@@ -73,6 +75,18 @@ export function Topbar({ menu }: { menu?: ReactNode }) {
         </div>
         {menu}
         <div className="ml-auto flex shrink-0 items-center gap-1.5 xl:gap-3">
+          {hasPermission(me.user, "ai.use") && (
+            <Link
+              href="/ai"
+              aria-label="Vyom AI"
+              title="Vyom AI"
+              aria-current={onAi ? "page" : undefined}
+              className={`on-frame flex h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-full text-[15px] font-medium xl:px-3.5 ${onAi ? "bg-panel text-ink shadow-card" : "bg-on-primary/15 hover:bg-on-primary/25"}`}
+            >
+              <Sparkles size={18} strokeWidth={1.9} aria-hidden />
+              <span className="hidden min-[1440px]:inline">Vyom AI</span>
+            </Link>
+          )}
           {me.branches.length >= 2 && <BranchSwitcher />}
           {branch &&
             (hasPermission(me.user, "store.status") ? (

@@ -87,6 +87,10 @@ Part 5b adds the **Consumables** and **Assets** screens. Back up the database fi
 
 That section also says which staff rights start to count, what to ask the accountant, and how to put a wrong count right.
 
+## Updating to Vyom AI
+
+Back up the database first and update the API, following "Updating to Vyom AI" in `vyom-api/README.md`, then build and start this app. The key is set in the API; this app needs no new setting. An answer comes in pieces, so a proxy in front of this app must not hold back (buffer) `/api/ai/ask`, and must allow it 5 minutes.
+
 ## Installable app
 
 Each shop's login page and signed-in pages link `/manifest/<shop-code>`, so the installed app takes the shop's name, colours and logo. Pages without a shop (the shop-code page, the platform admin area) link `/manifest/_`, which always gives the Vyom defaults. A malformed or unknown code, or an API that is down, also gives the defaults, with status 200. The manifest is cached for 60 seconds.

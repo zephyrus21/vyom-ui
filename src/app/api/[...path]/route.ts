@@ -10,6 +10,8 @@ const BODY_LIMIT = 1024 * 1024;
 const BODY_TIMEOUT_MS = 30_000;
 // A product import can take 40 seconds in a new database, so only that call gets longer: the body and the API's answer.
 const IMPORT_TIMEOUT_MS = 100_000;
+// Vyom AI's answer is passed on as it is written, and the limit covers all of it.
+const AI_TIMEOUT_MS = 300_000;
 
 class Refused extends Error {
   constructor(
@@ -79,7 +81,8 @@ async function proxy(req: Request): Promise<Response> {
   if (writes && fetchSite !== null && fetchSite !== "same-origin") return errorReply(403, "FORBIDDEN", ERROR_MESSAGES.FORBIDDEN);
 
   const slow = req.method === "POST" && path === "/products/import";
-  const timeoutMs = slow ? IMPORT_TIMEOUT_MS : BODY_TIMEOUT_MS;
+  const bodyTimeoutMs = slow ? IMPORT_TIMEOUT_MS : BODY_TIMEOUT_MS;
+  const timeoutMs = req.method === "POST" && path === "/ai/ask" ? AI_TIMEOUT_MS : bodyTimeoutMs;
   try {
     const upstream = await callApi({
       method: req.method,
@@ -87,7 +90,7 @@ async function proxy(req: Request): Promise<Response> {
       search: url.search,
       incoming: req.headers,
       forward: PROXY_HEADERS,
-      body: writes ? await readBody(req, timeoutMs) : null,
+      body: writes ? await readBody(req, bodyTimeoutMs) : null,
       timeoutMs,
     });
     const headers = new Headers();

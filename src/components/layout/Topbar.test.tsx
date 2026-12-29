@@ -6,7 +6,7 @@ import { useBranch } from "@/lib/branch-store.ts";
 import { B1, B2, branchRow, button, json, makeMe, mount } from "@/test/dom.tsx";
 import { Topbar } from "./Topbar.tsx";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }), usePathname: () => "/dashboard" }));
 
 let mounted: ReturnType<typeof mount> | undefined;
 beforeEach(() => {
@@ -100,5 +100,17 @@ describe("Topbar account menu", () => {
     expect(account()).toBeNull();
     const out = document.querySelector<HTMLButtonElement>('header button[aria-label="Sign out"], header button[title="Sign out"]')!;
     expect(out.className).not.toContain("max-lg:hidden");
+  });
+});
+
+describe("Topbar and Vyom AI", () => {
+  it("shows its button only to who may use it", () => {
+    vi.stubGlobal("fetch", vi.fn());
+    for (const [permissions, there] of [[["ai.use"], true], [["reports.view"], false]] as const) {
+      mounted = mount(<SessionProvider me={makeMe({ role: "Staff", permissions: [...permissions] })}><Topbar /></SessionProvider>);
+      expect(mounted.container.querySelector('a[href="/ai"]') !== null).toBe(there);
+      mounted.unmount();
+    }
+    mounted = undefined;
   });
 });
