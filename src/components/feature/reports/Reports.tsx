@@ -21,6 +21,7 @@ import { todayIn } from "@/shared/stock-rules.ts";
 import { cellText, datesText, madeText } from "./cells.ts";
 import { DownloadButton, useDownload } from "./Download.tsx";
 import { Paper, UPRIGHT_COLUMNS } from "./Paper.tsx";
+import { ReportChart } from "./ReportChart.tsx";
 import { Table } from "./Table.tsx";
 
 type Listed = z.infer<typeof reportListResponse>["reports"][number];
@@ -275,6 +276,7 @@ function Chosen({ list }: { list: Listed[] }) {
               answer.tables.map((t) => (
                 <div key={t.name} className="min-w-0 space-y-2">
                   {answer.tables.length > 1 && <h3 className="text-base font-semibold text-ink">{t.name}</h3>}
+                  <ReportChart answer={answer} table={t} currency={me.shop.currency} />
                   <Table table={t} currency={me.shop.currency} />
                 </div>
               ))

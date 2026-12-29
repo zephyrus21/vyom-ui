@@ -14,6 +14,9 @@ export const shortDay = (day: string) => format(day, { day: "numeric", month: "s
 export const fullDay = (day: string) => `${format(day, { weekday: "long" })} ${format(day, { day: "numeric", month: "long" })}`;
 export const shortMonth = (day: string) => format(day, { month: "short", year: "numeric" });
 
+/** The day `n` days before. */
+export const dayBefore = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) - n * 86_400_000).toISOString().slice(0, 10);
+
 export function periodWords(period: Period, today: string): string {
   if (period.kind === "today" && period.from === today) return "today";
   if (period.kind === "month") return monthText(period.from);
@@ -23,7 +26,7 @@ export function periodWords(period: Period, today: string): string {
 /** When the figures compared with were sold, after "nothing was sold" or "Compared with". */
 export function beforeWords(period: Period, today: string): { when: string; what: string } {
   if (period.kind === "month") {
-    const last = new Date(Date.parse(`${period.from}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+    const last = dayBefore(period.from, 1);
     const month = format(last, { month: "long" });
     return { when: `on the same days of ${month}`, what: `the same days of ${month}` };
   }

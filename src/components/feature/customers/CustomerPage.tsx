@@ -7,7 +7,9 @@ import { BillView } from "@/components/feature/bills/BillView.tsx";
 import { primaryButton, secondaryButton } from "@/components/feature/settings/Field.tsx";
 import { RetryNotice } from "@/components/feature/stock/RetryNotice.tsx";
 import { useSession } from "@/components/system/SessionProvider.tsx";
+import { Columns } from "@/components/ui/charts.tsx";
 import { api, messageOf } from "@/lib/api.ts";
+import { monthText } from "@/lib/attendance.ts";
 import { useBranch } from "@/lib/branch-store.ts";
 import { monthDayText, pointsText } from "@/lib/loyalty.ts";
 import { METHOD, NO_CASH, dayOf, dayText, money } from "@/lib/receipt-text.ts";
@@ -262,6 +264,17 @@ export function CustomerPage({ id, onBack, onOpen, onChanged }: { id: string; on
             </div>
           ))}
       </dl>
+      {c.months.some((m) => /[1-9]/.test(m.spent)) && (
+        <section className="space-y-2 border-t border-line pt-4">
+          <h3 className="font-semibold text-ink">Spent in the last 12 months</h3>
+          <Columns
+            label="Spent in the last 12 months"
+            currency={currency}
+            series={["Spent"]}
+            items={c.months.map((m) => ({ key: m.month, short: monthText(m.month).slice(0, 3), name: monthText(m.month), values: [m.spent] }))}
+          />
+        </section>
+      )}
 
       <section aria-labelledby="account-title" className="space-y-2">
         <h2 id="account-title" className="text-xl font-semibold text-ink">

@@ -17,7 +17,7 @@ export const row = (o: Record<string, unknown> = {}) => ({
   id: C1, name: "Nimmi Traders", phone: "9876543210", balance: "1500.00", spend: "125000.00", visits: 7, lastVisit: "2026-12-20", ...o,
 });
 export const customer = (o: Record<string, unknown> = {}) => ({
-  ...row(), gstin: "", stateCode: "", address: "12 Market Road", note: "", creditLimit: null as string | null, version: 3, ...o,
+  ...row(), gstin: "", stateCode: "", address: "12 Market Road", note: "", creditLimit: null as string | null, version: 3, months: [{ month: "2026-11", spent: "0.00" }, { month: "2026-12", spent: "5000.00" }], ...o,
 });
 export const entry = (n: number, o: Record<string, unknown> = {}) => ({
   id: E(n), type: "bill", amount: "2000.00", balance: "2000.00", on: "2026-12-20", at: "2026-12-20T05:00:00.000000Z", branchName: "Main",

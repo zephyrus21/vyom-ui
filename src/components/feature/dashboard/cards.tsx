@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
 import { Figure } from "@/components/feature/cashbook/Figure.tsx";
 import { useSession } from "@/components/system/SessionProvider.tsx";
-import { Bars } from "@/components/ui/Bars.tsx";
+import { canSplit, PartList, Ring, Steps, Trend, type Part } from "@/components/ui/charts.tsx";
 import { useBranch } from "@/lib/branch-store.ts";
 import { dayText, money } from "@/lib/receipt-text.ts";
 import { AWAY_LONG_DAYS } from "@/shared/asset-rules.ts";
@@ -14,8 +14,9 @@ import type { Card, DashboardResponse } from "@/shared/dashboard-schemas.ts";
 import { hasPermission, type PermissionKey } from "@/shared/permissions.ts";
 import { todayIn } from "@/shared/stock-rules.ts";
 import { Frame } from "./Card.tsx";
+import { Ranked } from "./Ranked.tsx";
 import { useCard, type Asked } from "./useCard.ts";
-import { allBranches, beforeWords, countCompared, countText, fullDay, isZero, moneyCompared, monthText, negated, paiseOf, periodWords, shortDay, shortMonth } from "./words.ts";
+import { allBranches, beforeWords, countCompared, countText, dayBefore, fullDay, isZero, moneyCompared, monthText, negated, paiseOf, periodWords, shortDay, shortMonth } from "./words.ts";
 import { usesWithoutCost } from "@/lib/stock-form.ts";
 
 type Props = { asked: Asked };
@@ -133,6 +134,22 @@ function Earned({ asked }: Props) {
         ].filter(Boolean);
         return (
           <div className="space-y-2">
+            {[data.losses, data.used, data.expenses, data.charges, data.staff, data.otherIncome].some((amount) => !isZero(amount)) && (
+              <Steps
+                label={title}
+                currency={currency}
+                first={["Profit on goods", data.profit]}
+                steps={[
+                  ["Losses", negated(data.losses)],
+                  ["Used in the shop", negated(data.used)],
+                  ["Expenses", negated(data.expenses)],
+                  ["Charges", negated(data.charges)],
+                  ["Staff pay", negated(data.staff)],
+                  ["Other income", data.otherIncome],
+                ]}
+                last={["Really earned", data.earned]}
+              />
+            )}
             <dl>
               <Figure label="Profit on goods" value={money(data.profit, currency)} />
               <Figure label="Losses" value={money(negated(data.losses), currency)} />
@@ -241,62 +258,32 @@ function Attention({ asked }: Props) {
 const BY = { day: "day", week: "week", month: "month" } as const;
 
 function Days({ asked }: Props) {
-  const { currency } = useShop();
-  const answer = useCard("days", asked);
+  const { me, currency } = useShop();
+  // One day is a point and no line: the week up to it is shown instead.
+  const { from, to } = asked.period;
+  const answer = useCard("days", from === to ? { ...asked, period: { kind: "other", from: dayBefore(to, 6), to } } : asked);
   const unit = answer.data?.unit ?? "day";
+  const { period } = answer.asked;
+  const title = from === to ? `Sales, 7 days to ${shortDay(period.to)}` : `Sales by ${BY[unit]}`;
+  const { what } = beforeWords(period, todayIn(me.shop.timezone));
   return (
-    <Frame name="days" title={`Sales by ${BY[unit]}`} answer={answer}>
-      {({ items }) =>
-        items.length === 1 ? (
-          <p className={`num ${empty}`}>{`${fullDay(items[0]!.from)}: ${money(items[0]!.sales, currency)}. Choose more days to see them side by side.`}</p>
-        ) : (
-          <Bars
-            label={`Sales by ${BY[unit]}`}
-            currency={currency}
-            items={items.map((i) => ({
-              key: i.from,
-              short: unit === "month" ? shortMonth(i.from) : shortDay(i.from),
-              name: unit === "day" ? fullDay(i.from) : unit === "month" ? monthText(i.from) : `${shortDay(i.from)} to ${shortDay(i.to)}`,
-              value: i.sales,
-            }))}
-          />
-        )
-      }
+    <Frame name="days" title={title} answer={answer}>
+      {({ items }) => (
+        <Trend
+          label={title}
+          currency={currency}
+          what="Sales"
+          before={what.charAt(0).toUpperCase() + what.slice(1)}
+          points={items.map((i) => ({
+            key: i.from,
+            short: unit === "month" ? shortMonth(i.from) : shortDay(i.from),
+            name: unit === "day" ? fullDay(i.from) : unit === "month" ? monthText(i.from) : `${shortDay(i.from)} to ${shortDay(i.to)}`,
+            value: i.sales,
+            before: i.before,
+          }))}
+        />
+      )}
     </Frame>
-  );
-}
-
-type Sold = { key: string; label: string; qty?: string; sales: string; profit?: string | null; unknownSales?: string };
-
-/** Names with what they sold, the profit beside it for those who may see it, and a line as long as the sales. */
-function Ranked({ rows, currency }: { rows: Sold[]; currency: string }) {
-  if (rows.length === 0) return <p className={empty}>Nothing was sold in this period.</p>;
-  const size = (amount: string) => (amount.startsWith("-") ? 0n : paiseOf(amount));
-  const most = rows.reduce((m, r) => (size(r.sales) > m ? size(r.sales) : m), 0n);
-  return (
-    <ul className="space-y-3">
-      {rows.map((r) => (
-        <li key={r.key}>
-          <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-            <span className={`flex-1 basis-40 text-[15px] font-medium text-ink ${name}`}>
-              {r.label}
-              {r.qty && <span className="num text-sm font-normal text-ink-muted">{` × ${r.qty}`}</span>}
-            </span>
-            <span className="num ml-auto text-base font-bold text-ink">{money(r.sales, currency)}</span>
-          </div>
-          <span aria-hidden className="mt-1 block h-1.5">
-            <span className="block h-full rounded-r-[4px] bg-primary-ink" style={{ width: `${most === 0n ? 0 : Number((size(r.sales) * 100n) / most)}%` }} />
-          </span>
-          {r.profit !== undefined && (
-            <p className={`mt-1 ${note}`}>
-              {r.profit === null
-                ? "Profit not known"
-                : `Profit ${money(r.profit, currency)}${r.unknownSales && !isZero(r.unknownSales) ? `, leaving out ${money(r.unknownSales, currency)} with no known cost` : ""}`}
-            </p>
-          )}
-        </li>
-      ))}
-    </ul>
   );
 }
 
@@ -315,7 +302,20 @@ function Categories({ asked }: Props) {
   const { currency } = useShop();
   return (
     <Frame name="categories" title="Sales by category" answer={useCard("categories", asked)}>
-      {({ items }) => <Ranked currency={currency} rows={items.map((i) => ({ ...i, key: i.categoryId ?? i.name, label: i.name }))} />}
+      {({ items }) => {
+        const rows = items.map((i) => ({ ...i, key: i.categoryId ?? i.name, label: i.name }));
+        // What bills were rounded by is no category. It comes last, so the others keep their colours.
+        const parts = rows.filter((r) => r.label !== "Round-off").map((r) => ({ key: r.key, name: r.name, size: Number(r.sales), text: money(r.sales, currency) }));
+        const split = canSplit(parts);
+        return (
+          <div className="flex flex-wrap items-center gap-6">
+            {split && <Ring label="Share of each category" parts={parts} />}
+            <div className="min-w-0 flex-1 basis-72">
+              <Ranked currency={currency} rows={rows} dots={split ? parts.length : 0} />
+            </div>
+          </div>
+        );
+      }}
     </Frame>
   );
 }
@@ -411,6 +411,18 @@ function Dues({ asked }: Props) {
 
 const MARKS = [["present", "Present"], ["half", "Half day"], ["off", "Off"], ["holiday", "Holiday"], ["notMarked", "Not marked"]] as const;
 
+function Attended({ parts }: { parts: Part[] }) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+      <Ring label="Attendance today" parts={parts}>
+        <span className="num text-[28px] font-bold leading-8 text-ink">{countText(parts[0]!.size)}</span>
+        <span className="text-[13px] text-ink-muted">present</span>
+      </Ring>
+      <PartList parts={parts} />
+    </div>
+  );
+}
+
 function AttendanceToday({ asked }: Props) {
   return (
     <Frame name="attendance" title="Attendance today" link={{ href: "/staff?tab=attendance", label: "Attendance" }} answer={useCard("attendance", asked)}>
@@ -418,11 +430,7 @@ function AttendanceToday({ asked }: Props) {
         MARKS.every(([key]) => data[key] === 0) ? (
           <p className={empty}>There is no one to mark today.</p>
         ) : (
-          <dl>
-            {MARKS.map(([key, label]) => (
-              <Figure key={key} label={label} value={countText(data[key])} />
-            ))}
-          </dl>
+          <Attended parts={MARKS.map(([key, label]) => ({ key, name: label, size: data[key], text: countText(data[key]) }))} />
         )
       }
     </Frame>

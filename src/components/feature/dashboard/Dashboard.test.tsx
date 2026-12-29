@@ -32,7 +32,7 @@ const answers: { [C in Card]: DashboardResponse<C> } = {
       { kind: "drawer", count: 1, branchId: B1, branchName: "Main" },
     ],
   },
-  days: { unit: "day", items: [{ from: "2026-12-27", to: "2026-12-27", sales: "100.00" }, { from: "2026-12-28", to: "2026-12-28", sales: "200.00" }] },
+  days: { unit: "day", items: [{ from: "2026-12-27", to: "2026-12-27", sales: "100.00", before: "50.00" }, { from: "2026-12-28", to: "2026-12-28", sales: "200.00", before: "0.00" }] },
   best: { items: [{ productId: "p1", name: "Sourdough", unit: "pcs", qty: "12", sales: "1200.00", profit: null, unknownSales: "1200.00" }] },
   categories: { items: [{ categoryId: null, name: "No category", sales: "900.00", profit: "300.00", unknownSales: "100.00" }] },
   bills: { items: [] },
@@ -104,12 +104,33 @@ describe("Dashboard", () => {
 
   it("asks every card again for another period and branch, with compare=month only for the month", async () => {
     await show();
-    for (const name of CARDS) expect(asked(name)).toEqual(["from=2026-12-28&to=2026-12-28"]);
+    for (const name of CARDS) expect(asked(name)).toEqual([name === "days" ? "from=2026-12-22&to=2026-12-28" : "from=2026-12-28&to=2026-12-28"]); // one day would be no line
     await press("Month");
     for (const name of CARDS) expect(asked(name).at(-1)).toBe("from=2026-12-01&to=2026-12-28&compare=month");
     await choose("Branch", B2);
     for (const name of CARDS) expect(asked(name).at(-1)).toBe(`from=2026-12-01&to=2026-12-28&compare=month&branch=${B2}`);
     expect(card("figures").textContent).toContain("Annex, December 2026");
+  });
+
+  it("draws the sales against those before, the steps to what was earned, and the shares, with the figures beside", async () => {
+    await show({ "GET /dashboard/categories": json(200, { items: [{ categoryId: "c1", name: "Bread", sales: "900.00" }, { categoryId: "c2", name: "Cakes", sales: "100.00" }, { categoryId: null, name: "Round-off", sales: "-0.40" }] }) });
+    expect(card("days").textContent).toContain("Sales, 7 days to 28 Dec");
+    expect([...card("days").querySelectorAll("tr")].map((r) => r.textContent)).toEqual(["SalesThe 7 days before", expect.stringMatching(/27 .*₹100₹50$/), expect.stringMatching(/28 .*₹200₹0$/)]);
+    for (const [name, label] of [["earned", "Really earned in December 2026"], ["categories", "Share of each category"], ["attendance", "Attendance today"]] as const)
+      expect(card(name).querySelector(`[role="group"][aria-label="${label}"] svg`), name).not.toBeNull();
+    expect(card("categories").textContent).toContain("Bread₹900");
+    expect(card("categories").querySelectorAll("[data-dot]")).toHaveLength(2); // none for the round-off
+    await press("Month");
+    expect(card("days").textContent).toContain("Sales by day");
+  });
+
+  it("draws no ring where a category is below zero or alone, and no line of the days before when nothing was sold on them", async () => {
+    await show({
+      "GET /dashboard/categories": json(200, { items: [{ categoryId: "c1", name: "Bread", sales: "900.00" }, { categoryId: "c2", name: "Cakes", sales: "-100.00" }] }),
+      "GET /dashboard/days": json(200, { unit: "day", items: [{ from: "2026-12-28", to: "2026-12-28", sales: "200.00", before: "0.00" }] }),
+    });
+    expect(card("categories").querySelector("svg.recharts-surface")).toBeNull();
+    expect(card("days").querySelector("li")).toBeNull();
   });
 
   it("keeps the newest answer when an older one arrives after it", async () => {

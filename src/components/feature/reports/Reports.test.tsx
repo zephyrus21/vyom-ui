@@ -12,6 +12,7 @@ import type { Reply } from "@/test/products.tsx";
 
 vi.mock("next/navigation", () => import("@/test/navigation.ts"));
 
+import { ReportChart } from "./ReportChart.tsx";
 const list = {
   reports: [
     { key: "sales-day", group: "Sales", title: "Sales by day", choices: ["period", "branch"] },
@@ -184,6 +185,32 @@ describe("a report", () => {
     expect(asked()).toEqual(["/reports/stock-now"]);
     expect(text()).toContain("As of now");
     expect(c.querySelector('[aria-label="Period"]')).toBeNull();
+  });
+
+  it("draws the days with none left out, shares, and the first ten, over the table they come from", async () => {
+    const table = (key: string, columns: [string, "text" | "money" | "date"][], rows: ReportAnswer["tables"][number]["rows"]): ReportAnswer => ({
+      ...day, key, tables: [{ name: "T", columns: columns.map(([k, kind]) => ({ key: k, label: k, kind })), rows, more: 0 }],
+    });
+    const draw = (answer: ReportAnswer) => {
+      const drawn = renderStock(<ReportChart answer={answer} table={answer.tables[0]!} currency="₹" />);
+      const html = drawn.container.innerHTML;
+      drawn.unmount();
+      return html;
+    };
+    const days = draw({ ...day, from: "2026-12-01", to: "2026-12-04" });
+    for (const name of ["1 Dec", "4 Dec"]) expect(days).toContain(name);
+    expect(draw({ ...day, tables: [{ ...day.tables[0]!, more: 3 }] })).not.toContain("svg"); // some days are not here
+    const ways = draw(table("sales-payment", [["way", "text"], ["amount", "money"]], [["Cash", "750.00"], ["UPI", "250.00"]]));
+    expect(draw(table("sales-category", [["category", "text"], ["sales", "money"]], [["Bread", "750.00"], ["Cakes", "250.00"], ["Round-off", "-0.40"]]))).toMatch(/Bread.*75%.*Cakes.*25%/);
+    expect(draw(table("money-flow", [["month", "text"], ["in", "money"], ["out", "money"]], [["Nov 2026", "10.00", "5.00"], ["Dec 2026", "20.00", "7.00"]]))).toMatch(/Money in.*Money out.*Nov 2026/);
+    const owing = table("customers-udhaar", [["customer", "text"], ["d30", "money"], ["older", "money"], ["owed", "money"]], [["Asha", "10.00", "0.00", "10.00"]]);
+    expect(draw({ ...owing, tables: [{ ...owing.tables[0]!, total: ["Total", "10.00", "0.00", "10.00"] }] })).toMatch(/Udhaar by age.*d30.*older/);
+    expect(ways).toMatch(/Cash.*₹750.*75%.*UPI.*₹250.*25%/);
+    const spent = draw(table("customers-spending", [["customer", "text"], ["spent", "money"]], Array.from({ length: 12 }, (_, i) => [`C${i}`, `${i + 1}.00`])));
+    expect(spent).toContain("The first 10");
+    expect(spent.indexOf("C11")).toBeLessThan(spent.indexOf("C10"));
+    expect(spent).not.toContain("C1<");
+    expect(draw(table("sales-bills", [["way", "text"]], [["x"]]))).not.toContain("svg");
   });
 
   it("offers Try again when it cannot be read", async () => {

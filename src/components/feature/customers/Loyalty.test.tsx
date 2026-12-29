@@ -50,7 +50,7 @@ describe("loyalty off", () => {
     await press(button(document.body, "Add customer"));
     expect(document.body.innerHTML).not.toMatch(WORDS);
     screen!.unmount();
-    await page(OFF, { stored: customer() });
+    await page(OFF, { stored: customer({ months: [] }) }); // a chart's own styles say "pointer"
     expect(document.body.innerHTML).not.toMatch(WORDS);
     expect(sentTo("GET", `/customers/${C1}/points`)).toEqual([]);
     await press(button(document.body, "Edit"));
