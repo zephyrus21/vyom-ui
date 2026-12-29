@@ -59,9 +59,15 @@ export function Beside({ detail, wideDetail = false, className = "", children }:
 export function Page({ title, actions, detail, wideDetail, children }: { title: ReactNode; actions?: ReactNode; detail?: ReactNode; wideDetail?: boolean; children: ReactNode }) {
   return (
     <Sheet width="max-w-[1360px]">
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-x-5 gap-y-3">
-        <h1 className="min-w-0 text-[26px] font-semibold leading-tight text-ink [overflow-wrap:anywhere]">{title}</h1>
-        {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+      {/* On a phone the main button stands beside the heading and the others share the line under both. */}
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-x-5 gap-y-3 max-lg:mb-4 max-lg:justify-start max-lg:min-h-11 max-lg:gap-x-2 max-lg:gap-y-0">
+        <h1 className="min-w-0 text-[26px] font-semibold leading-tight text-ink [overflow-wrap:anywhere] max-lg:flex-1 max-lg:text-2xl">{title}</h1>
+        {actions && (
+          <div className="flex flex-wrap items-center gap-2 max-lg:contents max-lg:[&>*]:order-3 max-lg:[&>*]:mt-2 max-lg:[&>:is(a,button)]:min-h-11 max-lg:[&>:is(a,button)]:px-4 max-lg:[&>:is(a,button)]:py-2 max-lg:[&>:is(a,button)]:text-[15px] max-lg:[&>.bg-primary]:order-1 max-lg:[&>.bg-primary]:mt-0">
+            {actions}
+          </div>
+        )}
+        <span aria-hidden className="order-2 h-0 basis-full lg:hidden" />
       </div>
       <Beside detail={detail} wideDetail={wideDetail}>{children}</Beside>
     </Sheet>

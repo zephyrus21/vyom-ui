@@ -139,7 +139,7 @@ function Loaded({ wide }: { wide: boolean }) {
           ) : (
             <>
               {toDo.map(view)}
-              <div className="flex flex-wrap items-center gap-2">{actions}</div>
+              <div className="flex items-center gap-2 *:flex-1">{actions}</div>
               {controls}
               <div className="space-y-3">{rest.map(view)}</div>
             </>

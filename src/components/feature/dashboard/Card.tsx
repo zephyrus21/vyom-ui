@@ -28,12 +28,12 @@ export function Frame<C extends Card>({ name, title, link, plain = false, quiet 
       tabIndex={-1}
       aria-label={title}
       aria-busy={stale}
-      className={`min-w-0 ${plain ? "" : "rounded-[18px] border border-line p-4 lg:border-0 lg:p-0"}`}
+      className={`min-w-0 ${plain ? "" : "rounded-[18px] border border-line px-4 pt-2 pb-4 lg:border-0 lg:p-0"}`}
     >
       {quiet ? (
         <h2 className="sr-only">{title}</h2>
       ) : (
-      <div className="mb-2 flex min-h-11 flex-wrap items-center justify-between gap-x-3">
+      <div className="mb-2 flex min-h-11 max-lg:mb-1 flex-wrap items-center justify-between gap-x-3">
         <h2 className="min-w-0 text-lg font-semibold text-ink [overflow-wrap:anywhere]">{title}</h2>
         {link && (
           <Link href={link.href} className="-my-1 inline-flex min-h-11 items-center text-[15px] font-semibold text-primary-ink underline underline-offset-4">

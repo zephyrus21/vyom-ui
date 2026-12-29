@@ -5,11 +5,11 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 /** A strip of figures: two columns below lg, or `cols` the caller gives it (Assets has five counts). */
-export const stripOf = (cols = "grid-cols-2") => `grid ${cols} gap-x-4 gap-y-4 lg:flex lg:gap-0`;
+export const stripOf = (cols = "grid-cols-2") => `grid ${cols} gap-x-4 gap-y-3 lg:flex lg:gap-0`;
 export const figureBox = "min-w-0 lg:flex-1 lg:border-l lg:border-line lg:px-6 lg:first:border-l-0 lg:first:pl-0";
 export const figureLabel = "text-sm font-medium text-ink-muted";
 const figureText = "mt-1 font-bold text-ink [overflow-wrap:anywhere]";
-export const figureValue = `num ${figureText} text-[28px] leading-9 xl:text-[36px]`;
+export const figureValue = `num ${figureText} text-2xl sm:text-[28px] sm:leading-9 xl:text-[36px]`;
 // Words (not counted yet) at 20 px, so they do not outweigh the amounts beside them.
 const figureWords = `${figureText} text-xl leading-7`;
 const note = "text-sm text-ink-muted [overflow-wrap:anywhere]";

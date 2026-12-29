@@ -837,6 +837,20 @@ describe("the phone", () => {
     expect([...document.querySelectorAll("a")].some((a) => a.textContent === "New bill")).toBe(false);
   });
 
+  it("shows the first five best sellers and latest bills, and all of them on a wide screen", async () => {
+    const eight = [1, 2, 3, 4, 5, 6, 7, 8];
+    const long = {
+      "GET /dashboard/best": json(200, { items: eight.map((n) => ({ productId: `p${n}`, name: `Loaf ${n}`, unit: "pcs", qty: "1", sales: "10.00", profit: null, unknownSales: "10.00" })) }),
+      "GET /dashboard/bills": json(200, { items: eight.map((n) => ({ id: `b${n}`, number: `MN/${n}`, date: "2026-12-28", branchName: "Main", customerName: "", customerPhone: "", total: "10.00", cancelled: false, paidBy: ["cash"], udhaar: "0.00" })) }),
+    };
+    await show(long);
+    expect(["best", "bills"].map((c) => card(c as Card).querySelectorAll("li").length)).toEqual([5, 5]);
+    view!.unmount();
+    wideScreen();
+    await show(long);
+    expect(["best", "bills"].map((c) => card(c as Card).querySelectorAll("li").length)).toEqual([8, 8]);
+  });
+
   it("draws To do with no box, and the other cards keep theirs", async () => {
     await show();
     expect(card("attention").className).not.toContain("border-line");

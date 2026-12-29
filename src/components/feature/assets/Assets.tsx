@@ -279,21 +279,21 @@ export function Assets() {
                         aria-haspopup="dialog"
                         aria-current={viewing?.id === a.id ? "true" : undefined}
                         onClick={(e) => (e.currentTarget.focus(), setViewing({ id: a.id, notice: null }))}
-                        className={`flex min-h-11 w-full flex-col items-start gap-x-4 gap-y-1 rounded-[14px] px-3 py-3 text-left hover:bg-ink/5 aria-[current]:bg-tint ${COLUMNS}`}
+                        className={`grid min-h-11 w-full grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-1 rounded-[14px] px-3 py-3 text-left max-sm:-mx-3 max-sm:w-[calc(100%+24px)] hover:bg-ink/5 aria-[current]:bg-tint ${COLUMNS}`}
                       >
-                        <span>
+                        <span className="@max-2xl:col-start-2 @max-2xl:row-start-2 @max-2xl:text-right">
                           <span className={tagClass}>{assetNo(a.no)}</span>
                         </span>
-                        <span className={`min-w-0 max-w-full ${wrap}`}>
+                        <span className={`min-w-0 max-w-full @max-2xl:col-start-1 @max-2xl:row-start-1 ${wrap}`}>
                           <span className="block font-semibold text-ink">{a.name}</span>
                           {a.categoryName && <span className={`mt-0.5 inline-block max-w-full rounded-full px-2 text-[13px] font-medium ${toneOf(a.categoryId, categories)}`}>{a.categoryName}</span>}
                         </span>
-                        <span className={`min-w-0 max-w-full text-sm ${wrap}`}>
+                        <span className={`min-w-0 max-w-full text-sm @max-2xl:col-start-1 @max-2xl:row-start-2 ${wrap}`}>
                           <span className="block font-medium text-ink">{whereText(a)}</span>
                           <span className="block text-ink-muted">{[me.branches.length > 1 ? a.branchName : "", a.place].filter(Boolean).join(", ")}</span>
                         </span>
-                        <span className="min-w-0 text-sm text-ink-muted">{dueText(a)}</span>
-                        <span className="num text-[15px] font-semibold whitespace-nowrap text-ink @2xl:text-right">{a.price != null ? money(a.price, currency) : ""}</span>
+                        <span className="min-w-0 text-sm text-ink-muted empty:hidden @max-2xl:col-span-2 @2xl:empty:block">{dueText(a)}</span>
+                        <span className="num text-right text-lg font-bold whitespace-nowrap text-ink @max-2xl:col-start-2 @max-2xl:row-start-1 @2xl:text-[15px] @2xl:font-semibold">{a.price != null ? money(a.price, currency) : ""}</span>
                       </button>
                     </li>
                   ))}

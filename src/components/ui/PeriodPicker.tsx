@@ -40,7 +40,7 @@ export function PeriodPicker({ value, today, onChange }: { value: Period; today:
     onChange({ kind: "other", ...next });
   };
   return (
-    <div className="flex min-w-0 flex-wrap items-end gap-x-4 gap-y-3">
+    <div className="flex min-w-0 flex-wrap items-end gap-x-4 gap-y-3 max-sm:w-full">
       <Switch
         label="Period"
         options={KINDS}

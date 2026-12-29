@@ -83,8 +83,10 @@ export function Topbar() {
     }
   };
 
-  const pillClass = `inline-flex min-h-11 items-center gap-2 rounded-full px-2 text-[15px] font-medium text-on-primary lg:text-ink`;
+  const pillClass = `inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-full px-2 text-[15px] font-medium text-on-primary lg:text-ink`;
   const dot = <span aria-hidden className={`h-2.5 w-2.5 rounded-full ring-[3px] ring-on-primary/30 ${branch?.isOpen ? "bg-open" : "bg-danger"}`} />;
+  // On the narrowest phones Open is only its dot, so the bar keeps one line. Closed is always a word.
+  const status = branch?.isOpen ? <span className="max-[359px]:sr-only">Open</span> : "Closed";
   const person = `${me.user.name}, ${roleLabel(me.user)}`;
 
   return (
@@ -130,12 +132,12 @@ export function Topbar() {
                 className={`${pillClass} on-frame hover:bg-on-primary/15 active:scale-95 motion-safe:transition-transform lg:hover:bg-ink/5`}
               >
                 {dot}
-                {branch.isOpen ? "Open" : "Closed"}
+                {status}
               </button>
             ) : (
               <span className={pillClass}>
                 {dot}
-                {branch.isOpen ? "Open" : "Closed"}
+                {status}
               </span>
             ))}
           {me.linked ? (

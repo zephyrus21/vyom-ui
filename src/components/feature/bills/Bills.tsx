@@ -376,6 +376,7 @@ function BranchBills({ quiet }: { quiet: boolean }) {
               />
             </>
           }
+          tuck
           quick={
             what === "bills" && (
               <div className="min-w-0 max-w-full">
@@ -459,7 +460,7 @@ function BranchBills({ quiet }: { quiet: boolean }) {
                             setPresses((n) => n + 1);
                             leaveAddress();
                           }}
-                          className="block min-h-11 w-full rounded-[14px] px-3 py-3 text-left hover:bg-surface aria-[current=true]:bg-tint"
+                          className="block min-h-11 w-full rounded-[14px] px-3 py-3 text-left max-sm:-mx-3 max-sm:w-[calc(100%+24px)] hover:bg-surface aria-[current=true]:bg-tint"
                         >
                           {"billNumber" in row ? returnText(row) : rowText(row)}
                         </button>

@@ -186,6 +186,7 @@ function BranchExpenses({ state }: { state: string }) {
               <input ref={searchRef} id="expenses-search" type="search" value={typed} onChange={(e) => setTyped(e.target.value)} maxLength={120} placeholder="Search expenses" autoComplete="off" className={`${inputClass} w-full !rounded-full`} />
             </>
           }
+          tuck
           quick={
             <>
               {select("state", "State", [["", "Any state"], ["waiting", "Waiting"], ["paid", "Paid"], ["refused", "Refused"], ["cancelled", "Cancelled"]], true)}
@@ -284,7 +285,7 @@ function BranchExpenses({ state }: { state: string }) {
                             last.current = row.id;
                             setViewing({ id: row.id, notice: null });
                           }}
-                          className={`grid min-h-11 w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 rounded-[14px] px-3 py-3 text-left hover:bg-ink/5 aria-[current]:bg-tint ${COLUMNS}`}
+                          className={`grid min-h-11 w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 rounded-[14px] px-3 py-3 text-left max-sm:-mx-3 max-sm:w-[calc(100%+24px)] hover:bg-ink/5 aria-[current]:bg-tint ${COLUMNS}`}
                         >
                           <span className="min-w-0 [overflow-wrap:anywhere]">
                             <span className="block font-semibold text-ink">{row.categoryName}</span>

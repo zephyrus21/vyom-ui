@@ -5,11 +5,13 @@ import { SlidersHorizontal } from "lucide-react";
 import { secondaryButton } from "@/components/feature/settings/Field.tsx";
 
 /** One line over a list: the search box, `quick` filters, and a button that opens the others. */
-export function Filters({ id, search, quick, more, chosen, onClear }: {
+export function Filters({ id, search, quick, tuck = false, more, chosen, onClear }: {
   id: string;
   search: ReactNode;
   /** The most used filters, always in view. */
   quick?: ReactNode;
+  /** On a phone `quick` waits behind the button too, so the search and the button share one line. */
+  tuck?: boolean;
   /** The other filters, each with its label. */
   more?: ReactNode;
   /** How many filters are in use, the search not counted. */
@@ -21,7 +23,7 @@ export function Filters({ id, search, quick, more, chosen, onClear }: {
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-2">
         <div className="min-w-[160px] flex-1">{search}</div>
-        {quick}
+        {tuck ? <div className={`contents ${open ? "" : "max-sm:hidden"} max-sm:[&>*]:order-1 max-sm:[&>*]:flex-1 max-sm:[&>*]:basis-36`}>{quick}</div> : quick}
         {more && (
           <button type="button" aria-expanded={open} aria-controls={`${id}-filters`} onClick={() => setOpen((o) => !o)} className={secondaryButton}>
             <SlidersHorizontal size={18} aria-hidden />

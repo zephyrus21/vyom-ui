@@ -615,10 +615,10 @@ export function PurchaseForm({ kind, supplierId, editing, onClose, onSaved, onSt
                 </div>
 
                 {cost && !made && (
-                  <div className="grid gap-3 sm:grid-cols-3">
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                     {small("charges", "Other charges")}
                     {small("discount", "Discount")}
-                    <div className="min-w-0">
+                    <div className="min-w-0 max-sm:col-span-2">
                       {small("typedTotal", "Their bill says")}
                       {editing?.amounts?.typedTotal && draft.typedTotal === "" && !retyped && <p className="mt-1.5 text-[13px] text-ink-muted">{"The figures changed: type their bill's total again."}</p>}
                     </div>

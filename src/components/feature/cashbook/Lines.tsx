@@ -149,12 +149,13 @@ export function LineRows({ lines, onUndo, onOpen, ids = "line" }: { lines: Line[
             </span>
             <span className={`num ml-auto text-lg font-bold whitespace-nowrap ${amountTone(l.amount)}`}>{signedMoneyText(l.amount, currency)}</span>
           </p>
-          {l.balance !== undefined && <p className="num text-right text-[13px] whitespace-nowrap text-ink-muted">{`Balance ${l.balance === null ? "—" : balanceText(l.balance, currency)}`}</p>}
-          <p className={`text-[13px] text-ink-muted ${wrap}`}>
+          {l.balance != null && <p className="num text-right text-[13px] whitespace-nowrap text-ink-muted">{`Balance ${balanceText(l.balance, currency)}`}</p>}
+          {l.note !== "" && <p className={`text-[13px] text-ink-muted ${wrap}`}>{l.note}</p>}
+          {/* Where, when and who, with what it belongs to at the right end of the same line where there is room. */}
+          <div className="flex flex-wrap items-center gap-x-4">
+          <p className={`mr-auto text-[13px] text-ink-muted ${wrap}`}>
             {[l.accountName ?? "Drawer", me.branches.length > 1 && l.branchName, `${recorded(l)} by ${l.by}`].filter(Boolean).join(" · ")}
           </p>
-          {l.note !== "" && <p className={`text-[13px] text-ink-muted ${wrap}`}>{l.note}</p>}
-          <div className="flex flex-wrap items-center gap-x-4">
             {source(l)}
             {undo(l)}
           </div>
@@ -360,6 +361,7 @@ export function Lines({
           ...(views ? ([["", "Everywhere"], ["drawer", "Drawer"], ["bank", allBanks]] as [string, string][]) : ([["", allBanks]] as [string, string][])),
           ...accounts.map((a): [string, string] => [a.id, a.name]),
         ])}
+        tuck
         quick={
           <>
             {select("direction", "In or out", [["", "In and out"], ["in", "In"], ["out", "Out"]])}

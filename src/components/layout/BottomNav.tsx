@@ -40,7 +40,7 @@ export function BottomNav() {
             {Icon && <Icon size={23} strokeWidth={1.8} aria-hidden />}
             {/* The dashboard is the day here; its page keeps the name Dashboard. */}
             {item.key === "dashboard" ? "Today" : item.label}
-            <Counts keys={[item.key]} className="absolute right-1 top-0" />
+            <Counts keys={[item.key]} className="absolute left-1/2 top-0 ml-2" />
           </Link>
         );
       })}
@@ -57,7 +57,7 @@ export function BottomNav() {
         >
           <Ellipsis size={23} strokeWidth={1.8} aria-hidden />
           More
-          <span className="absolute right-1 top-0 flex gap-0.5">
+          <span className="absolute left-1/2 top-0 ml-2 flex gap-0.5">
             <Counts keys={more.map((item) => item.key)} />
           </span>
         </button>

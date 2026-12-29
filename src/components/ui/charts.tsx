@@ -168,7 +168,7 @@ export function Columns({ label, items, series, currency, compare, full, labels 
       <Box height={height}>
         <BarChart title={label} data={data} margin={{ top: labels ? 18 : 8, right: 8, bottom: 0, left: 0 }} barGap={2} barCategoryGap={bare ? "8%" : "24%"}>
           {!bare && <CartesianGrid vertical={false} stroke={dark ? "currentColor" : "var(--color-line-soft)"} strokeOpacity={dark ? 0.25 : 1} />}
-          <XAxis dataKey="short" tick={dark ? onDark : tick} tickLine={false} axisLine={false} tickMargin={8} minTickGap={1} interval="preserveStartEnd" />
+          <XAxis dataKey="short" tick={dark ? onDark : tick} tickLine={false} axisLine={false} tickMargin={8} minTickGap={6} interval="preserveStartEnd" />
           {bare ? <YAxis hide /> : <YAxis width={52} tick={dark ? onDark : tick} tickLine={false} axisLine={false} tickCount={4} tickFormatter={(n: number) => axisText(n, currency)} />}
           <Tooltip content={<Says />} cursor={cursor} />
           {series.map((name, n) => (

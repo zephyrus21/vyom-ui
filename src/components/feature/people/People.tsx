@@ -128,15 +128,15 @@ export function People({ tabs, open }: { tabs?: ReactNode; open?: string }) {
                       aria-haspopup="dialog"
                       aria-current={viewing?.id === p.id ? "true" : undefined}
                       onClick={(e) => (e.currentTarget.focus(), setViewing({ id: p.id }))}
-                      className={`flex min-h-11 w-full flex-col gap-x-4 gap-y-0.5 rounded-[14px] px-3 py-3 text-left hover:bg-ink/5 aria-[current]:bg-tint ${columns}`}
+                      className={`grid min-h-11 w-full grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-0.5 rounded-[14px] px-3 py-3 text-left max-sm:-mx-3 max-sm:w-[calc(100%+24px)] hover:bg-ink/5 aria-[current]:bg-tint ${columns}`}
                     >
                       <span className={`min-w-0 ${wrap}`}>
                         <span className="block font-semibold text-ink">{p.name}</span>
                         <span className="num block text-sm text-ink-muted">{p.phone}</span>
                       </span>
-                      <span className={`min-w-0 text-sm text-ink ${wrap}`}>{p.branchName}</span>
+                      <span className={`min-w-0 text-sm text-ink max-lg:text-right ${wrap}`}>{p.branchName}</span>
                       <span className={`min-w-0 text-sm text-ink-muted ${wrap}`}>{p.login ? `Login ${p.login.userId}` : "No login"}</span>
-                      <span className="text-sm text-ink-muted lg:text-right">{p.lastDay ? `Left ${dayText(p.lastDay)}` : `Since ${dayText(p.firstDay)}`}</span>
+                      <span className="text-right text-sm text-ink-muted">{p.lastDay ? `Left ${dayText(p.lastDay)}` : `Since ${dayText(p.firstDay)}`}</span>
                     </button>
                   </li>
                 ))}

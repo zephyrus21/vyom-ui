@@ -222,7 +222,7 @@ function Directory({ stamp, openId, onOpen }: { stamp: number; openId: string | 
               id={`c-${c.id}`}
               aria-current={openId === c.id ? "true" : undefined}
               onClick={() => onOpen(c.id)}
-              className={`grid min-h-11 w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 rounded-[14px] px-3 py-3 text-left hover:bg-ink/5 aria-[current]:bg-tint ${COLUMNS}`}
+              className={`grid min-h-11 w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 rounded-[14px] px-3 py-3 text-left max-sm:-mx-3 max-sm:w-[calc(100%+24px)] hover:bg-ink/5 aria-[current]:bg-tint ${COLUMNS}`}
             >
               <span className={`min-w-0 font-semibold text-ink ${wrap}`}>{nameOf(c)}</span>
               <span className="min-w-0 text-right @xl:col-start-3 @xl:row-start-1">
@@ -238,7 +238,7 @@ function Directory({ stamp, openId, onOpen }: { stamp: number; openId: string | 
           return (
             <>
               {line}
-              <div className="flex flex-wrap items-center justify-between gap-2 px-3 pb-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 sm:px-3">
                 <p className={`font-medium text-ink ${wrap}`}>{`${next.occasion === "birthday" ? "Birthday" : "Anniversary"} ${next.today ? "today" : `on ${next.day}`} · ${pointsText(c.loyalty.points)}`}</p>
                 <a href={whatsAppUrl(c.phone, greeting)} target="_blank" rel="noopener noreferrer" className={secondaryButton}>
                   <MessageCircle size={18} aria-hidden />

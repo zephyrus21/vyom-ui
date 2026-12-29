@@ -461,13 +461,16 @@ function Days({ asked }: Props) {
   );
 }
 
+// A phone shows the first few, so that the cards under them are not far away.
+const ON_PHONE = 5;
+
 function Best({ asked }: Props) {
   const { currency } = useShop();
   const wide = useWide();
   return (
     <Frame name="best" title="Best sellers" answer={useCard("best", asked)}>
       {({ items }) => (
-        <Ranked currency={currency} plain={wide} rows={items.map((i) => ({ ...i, key: i.productId, label: i.name, qty: `${countText(i.qty)} ${i.unit}` }))} />
+        <Ranked currency={currency} plain={wide} rows={(wide ? items : items.slice(0, ON_PHONE)).map((i) => ({ ...i, key: i.productId, label: i.name, qty: `${countText(i.qty)} ${i.unit}` }))} />
       )}
     </Frame>
   );
@@ -547,7 +550,7 @@ function Bills({ asked }: Props) {
           <p className={empty}>No bills yet.</p>
         ) : (
           <ul className="divide-y divide-line-soft">
-            {items.map((b) => wide ? (
+            {(wide ? items : items.slice(0, ON_PHONE)).map((b) => wide ? (
               <li key={b.id} className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 py-2">
                 <span className="font-semibold text-ink">{`Bill ${b.number}`}</span>
                 <span className="min-w-0 text-ink-muted [overflow-wrap:anywhere]">{b.customerName || b.customerPhone || "No customer"}</span>

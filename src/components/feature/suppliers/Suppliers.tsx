@@ -105,6 +105,7 @@ export function Suppliers({ tabs, sort: startSort = "name" }: { tabs?: ReactNode
                 <input ref={searchRef} id="suppliers-search" type="search" value={typed} onChange={(e) => setTyped(e.target.value)} maxLength={120} placeholder="Search suppliers" autoComplete="off" className={`${inputClass} w-full !rounded-full`} />
               </>
             }
+            tuck
             quick={
               financial && (
                 <div className="flex-1 basis-36 sm:w-48 sm:flex-none">
@@ -160,7 +161,7 @@ export function Suppliers({ tabs, sort: startSort = "name" }: { tabs?: ReactNode
                         e.currentTarget.focus();
                         setViewing(row.id);
                       }}
-                      className="flex min-h-11 w-full flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-[14px] px-3 py-3 text-left hover:bg-ink/5 aria-[current]:bg-tint"
+                      className="flex min-h-11 w-full flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-[14px] px-3 py-3 text-left max-sm:-mx-3 max-sm:w-[calc(100%+24px)] hover:bg-ink/5 aria-[current]:bg-tint"
                     >
                       <span className="min-w-0 flex-1 basis-40">
                         <span className="block font-semibold text-ink [overflow-wrap:anywhere]">{row.name}</span>
