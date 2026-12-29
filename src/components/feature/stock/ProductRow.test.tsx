@@ -32,6 +32,7 @@ const shoe = (variants: Row["variants"], o: Partial<Row> = {}): Row => ({
   tracksExpiry: false,
   countsStock: true,
   asksPrice: false,
+  ownUse: false,
   photoVersion: null,
   optionNames: ["Size", "Colour"],
   lowCount: 1,

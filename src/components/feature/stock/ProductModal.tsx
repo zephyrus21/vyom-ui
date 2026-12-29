@@ -10,16 +10,17 @@ import { ApiError, api, messageOf } from "@/lib/api.ts";
 import { useBranch } from "@/lib/branch-store.ts";
 import { blankDraft, canonical, draftFrom, savedAs, toBody, type Detail, type Draft } from "@/lib/product-form.ts";
 import { hasProblems, problemsOf, stillThere, CHECK, type Problems } from "@/lib/product-problems.ts";
+import { rightFor } from "@/lib/stock-form.ts";
 import { addBack, commitTyped, sentRows, unfinished, willDelete, FINISH_OPTIONS } from "@/lib/product-model.ts";
 import { toast } from "@/lib/ui-store.ts";
 import { hasPermission } from "@/shared/permissions.ts";
-import { productListResponse, settingsResponse } from "@/shared/product-schemas.ts";
+import { settingsResponse } from "@/shared/product-schemas.ts";
 import type { z } from "zod";
 import { ProductFields, type Lists, type Settings } from "./ProductFields.tsx";
+import { findProducts, purchaseUse } from "./ProductPicker.tsx";
 import { ProductNotice, WillBeDeleted, type Notice, type Question } from "./ProductNotice.tsx";
 import type { PhotoChange } from "./PhotoField.tsx";
 
-type ListPage = z.infer<typeof productListResponse>;
 type Loaded = { lists: Lists; settings: Settings; labels: string[] };
 // Where focus goes after the screen changes: the first field with a problem, the notice, or the question.
 type Focus = "problem" | "notice" | "question" | null;
@@ -50,7 +51,7 @@ const typedBeyondName = (v: Draft, blank: Draft) => canonical({ ...v, name: "" }
 // After a lost answer the form is frozen: only the same request again, or closing, goes on.
 // `onSaved` hears which product was saved, for a form that puts it on a line.
 // `noOpening`: from a purchase, which brings the stock itself: typed here too it would count twice.
-export function ProductModal({ productId, onClose, onDone, onSaved, noOpening = false }: { productId?: string; onClose: () => void; onDone: () => void; onSaved?: (id: string) => void; noOpening?: boolean }) {
+export function ProductModal({ productId, onClose, onDone, onSaved, noOpening = false, ownUse = false }: { productId?: string; onClose: () => void; onDone: () => void; onSaved?: (id: string) => void; noOpening?: boolean; ownUse?: boolean }) {
   const { me, refresh } = useSession();
   const activeBranchId = useBranch((state) => state.activeBranchId);
   const can = (key: Parameters<typeof hasPermission>[1]) => hasPermission(me.user, key);
@@ -60,18 +61,22 @@ export function ProductModal({ productId, onClose, onDone, onSaved, noOpening = 
   const branch = me.branches.find((b) => b.id === activeBranchId);
   const closedHere = branch !== undefined && !branch.isOpen && me.user.role !== "Owner";
   const canCost = can("items.cost");
-  const canEdit = can("items.edit");
-  const canOpening = !noOpening && !isEdit && can("stock.in") && !closedHere;
   const openingClosed = closedHere
     ? `Opening stock can't be added in ${branch.name}, because it is closed. Clear it, or switch to an open branch.`
     : "Opening stock can't be added here. Clear it, or ask someone who can add stock.";
+  // The rights go by what the product is: the typed switch for a new one, the stored mark for a saved one.
+  const [values, setValues] = useState<Draft | null>(null);
+  const [base, setBase] = useState<Base | null>(null);
+  const own = values?.ownUse ?? ownUse;
+  const canEdit = can(rightFor(base?.detail?.ownUse ?? own, "edit"));
+  const canOpening = !noOpening && !isEdit && can(rightFor(own, "in")) && !closedHere;
+  // Changing the mark needs the right for both kinds.
+  const canSwitchUse = can(rightFor(false, isEdit ? "edit" : "create")) && can(rightFor(true, isEdit ? "edit" : "create"));
   // What makes a draft differ from the saved one.
   const opts = { cost: canCost, opening: !isEdit };
 
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [base, setBase] = useState<Base | null>(null);
-  const [values, setValues] = useState<Draft | null>(null);
   const [typed, setTyped] = useState<Record<string, string>>({});
   const [photo, setPhoto] = useState<PhotoChange>({ kind: "keep" });
   const [failed, setFailed] = useState<Problems | null>(null);
@@ -105,13 +110,13 @@ export function ProductModal({ productId, onClose, onDone, onSaved, noOpening = 
         ([lists, settings, labels, product]) => {
           setLoaded({ lists, settings, labels: labels.items });
           setLoadError(null);
-          const form = product ? draftFrom(product) : blankDraft(lists.units[0]?.id ?? "");
+          const form = product ? draftFrom(product) : blankDraft(lists.units[0]?.id ?? "", ownUse);
           setBase({ detail: product, form });
           setValues(form);
         },
         (failure: unknown) => setLoadError(messageOf(failure)),
       ),
-    [initialId, setBase, setLoadError, setLoaded, setValues],
+    [initialId, ownUse, setBase, setLoadError, setLoaded, setValues],
   );
   useEffect(() => {
     void load();
@@ -263,7 +268,8 @@ export function ProductModal({ productId, onClose, onDone, onSaved, noOpening = 
           return;
         }
       }
-      toast(isEdit ? "Product saved" : "Product added", "success");
+      const noun = draft.ownUse ? "Consumable" : "Product";
+      toast(`${noun} ${isEdit ? "saved" : "added"}`, "success");
       onSaved?.(id);
       onDone();
       finish();
@@ -368,8 +374,9 @@ export function ProductModal({ productId, onClose, onDone, onSaved, noOpening = 
     if (values === null || base === null) return;
     const name = values.name.trim();
     try {
-      const page = await api<ListPage>("GET", `/products?${new URLSearchParams({ search: name, sort: "name", offset: "0" })}`);
-      const match = page.items.find((item) => item.name.trim().toLowerCase() === name.toLowerCase());
+      // The name may be taken by one of the other kind.
+      const items = await findProducts({ search: name, sort: "name", offset: "0" }, purchaseUse(me.user));
+      const match = items.find((item) => item.name.trim().toLowerCase() === name.toLowerCase());
       if (!match) return show("alert", "No product with that name was found. Check the name, or choose another.", true);
       setNotice(null);
       if (!typedBeyondName(values, base.form)) return void openProduct(match.id);
@@ -379,7 +386,8 @@ export function ProductModal({ productId, onClose, onDone, onSaved, noOpening = 
     }
   };
 
-  const title = isEdit ? "Edit product" : "New product";
+  const noun = own ? "consumable" : "product";
+  const title = isEdit ? `Edit ${noun}` : `New ${noun}`;
   const blocked = frozen || conflict || values === null || (isEdit && !dirty && !unfinished(values.model));
   const action =
     lost !== null
@@ -421,7 +429,7 @@ export function ProductModal({ productId, onClose, onDone, onSaved, noOpening = 
           noValidate
           className="space-y-5"
         >
-          {isEdit && me.branches.length > 1 && <p className="text-[14px] text-ink-muted">This changes the product in all branches.</p>}
+          {isEdit && me.branches.length > 1 && <p className="text-[14px] text-ink-muted">{`This changes the ${noun} in all branches.`}</p>}
 
           <div className={lost ? "opacity-70" : undefined}>
             <ProductFields
@@ -445,6 +453,7 @@ export function ProductModal({ productId, onClose, onDone, onSaved, noOpening = 
               stored={base?.detail ? { productId: base.detail.id, photoVersion: base.detail.photoVersion } : null}
               name={values.name}
               frozen={frozen}
+              canSwitchUse={canSwitchUse}
             />
           </div>
 
@@ -454,7 +463,7 @@ export function ProductModal({ productId, onClose, onDone, onSaved, noOpening = 
           <div className="flex gap-2.5 pt-1">
             <button type="submit" aria-disabled={blocked} className={`${primaryButton} flex-1 aria-disabled:opacity-60`}>
               {busy && <Loader2 size={16} className="animate-spin" aria-hidden />}
-              {isEdit ? "Save changes" : "Add product"}
+              {isEdit ? "Save changes" : `Add ${noun}`}
             </button>
             <button ref={cancelRef} type="button" onClick={requestClose} disabled={busy} className={`${secondaryButton} flex-1`}>
               Cancel

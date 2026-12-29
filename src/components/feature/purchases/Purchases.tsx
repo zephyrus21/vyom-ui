@@ -263,6 +263,7 @@ function BranchPurchases({ tabs, state = "" }: { tabs?: ReactNode; state?: strin
                             <span className={`num text-right text-lg font-bold whitespace-nowrap text-ink @2xl:col-start-4 @2xl:row-start-1 ${row.cancelled ? "line-through" : ""}`}>{row.total === undefined ? "" : money(row.total, currency)}</span>
                             <span className="col-span-2 min-w-0 text-sm text-ink-muted [overflow-wrap:anywhere] @2xl:col-span-1 @2xl:col-start-2 @2xl:row-start-1">{`${billText(row)} · ${row.number}`}</span>
                             <span className="col-span-2 flex flex-wrap gap-1.5 @2xl:col-span-1 @2xl:col-start-3 @2xl:row-start-1">
+                              {row.kind === "assets" && <span className="rounded-full bg-tint px-2.5 py-0.5 text-sm font-medium text-ink">Assets</span>}
                               {chips(row).map((c) => (
                                 <span key={c} className={`rounded-full px-2.5 py-0.5 text-sm font-medium ${c === "Cancelled" ? "bg-danger-bg text-danger" : "bg-warn-bg text-warn"}`}>
                                   {c}

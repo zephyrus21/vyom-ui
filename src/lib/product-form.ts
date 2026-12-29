@@ -17,6 +17,8 @@ export type Fields = {
   gstOther: boolean;
   tracksExpiry: boolean;
   countsStock: boolean;
+  // For the shop's own use, not for sale: no selling price.
+  ownUse: boolean;
   // Kept while stock is counted, but only sent when it isn't.
   asksPrice: boolean;
   returnable: boolean;
@@ -32,7 +34,7 @@ export type BodyOptions = { mode: "create"; cost: boolean; opening: boolean; req
 
 const orNull = (text: string) => (text.trim() === "" ? null : text.trim());
 
-export function blankDraft(unitId: string): Draft {
+export function blankDraft(unitId: string, ownUse = false): Draft {
   return {
     name: "",
     categoryId: "",
@@ -42,6 +44,7 @@ export function blankDraft(unitId: string): Draft {
     gstOther: false,
     tracksExpiry: false,
     countsStock: true,
+    ownUse,
     asksPrice: false,
     returnable: true,
     lowStockLevel: "",
@@ -66,6 +69,7 @@ export function draftFrom(detail: Detail): Draft {
     gstOther: !(GST_CHOICES as readonly string[]).includes(gst),
     tracksExpiry: detail.tracksExpiry,
     countsStock: detail.countsStock,
+    ownUse: detail.ownUse,
     asksPrice: detail.asksPrice,
     returnable: detail.returnable,
     lowStockLevel: detail.lowStockLevel ?? "",
@@ -100,6 +104,7 @@ export function toBody(d: Draft, o: BodyOptions) {
     countsStock: d.countsStock,
     asksPrice: !d.countsStock && d.asksPrice,
     returnable: d.returnable,
+    ownUse: d.ownUse,
     lowStockLevel: orNull(d.lowStockLevel),
     // Ticked with no size: sent as typed, so that it is refused at its field and not saved without packs.
     packSize: d.packsOn ? d.packSize.trim() : null,
@@ -110,8 +115,9 @@ export function toBody(d: Draft, o: BodyOptions) {
   const variants = sentRows(d.model).map((row) => {
     const v: Record<string, unknown> = {
       optionValues: sentValues(d.model, row),
-      price: row.price,
-      piecePrice: d.packsOn ? orNull(row.piecePrice) : null,
+      // Own use has no selling price: the API stores none.
+      price: d.ownUse ? "0" : row.price,
+      piecePrice: d.packsOn && !d.ownUse ? orNull(row.piecePrice) : null,
       barcode: row.barcode.trim(),
     };
     if (o.cost) v.costPrice = orNull(row.costPrice);

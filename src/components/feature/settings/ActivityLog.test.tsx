@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SessionProvider } from "@/components/system/SessionProvider.tsx";
 import { B1, apiError, button, field, json, makeMe, mount, typeInto } from "@/test/dom.tsx";
 import { ActivityLog } from "./ActivityLog.tsx";
+import type { PermissionKey } from "@/shared/permissions.ts";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }), usePathname: () => "/settings" }));
 
@@ -17,8 +18,8 @@ let fetchMock: ReturnType<typeof vi.fn<(url: string) => Promise<Response>>>;
 let unmount: () => void;
 const urls = () => fetchMock.mock.calls.map(([url]) => url);
 
-async function open() {
-  const mounted = mount(<SessionProvider me={makeMe()}><ActivityLog /></SessionProvider>);
+async function open(me = makeMe()) {
+  const mounted = mount(<SessionProvider me={me}><ActivityLog /></SessionProvider>);
   unmount = mounted.unmount;
   await act(async () => {});
   return mounted.container;
@@ -87,6 +88,25 @@ describe("Activity log", () => {
     expect([...container.querySelectorAll("li p")].map((p) => p.textContent)).toEqual(["Newer", "Older"]);
     expect([...container.querySelectorAll("#activity-person option")].map((o) => o.textContent)).toEqual(["Everyone", "Asha"]);
     expect(container.textContent).not.toContain("Show more");
+  });
+
+  it("offers the kinds Consumables and Assets", async () => {
+    const container = await open();
+    const options = [...container.querySelectorAll("#activity-kind option")].map((o) => o.textContent);
+    expect(options.slice(1, 4)).toEqual(["Stock and products", "Consumables", "Assets"]);
+    await choose(container, "Kind", "assets");
+    expect(urls().at(-1)).toContain("kind=assets");
+  });
+
+  it.each([
+    [[], []],
+    [["consumables.view"], ["Consumables"]],
+    [["assets.view"], ["Assets"]],
+  ] satisfies [PermissionKey[], string[]][])("offers of Consumables and Assets only what one may see: %j", async (permissions, offered) => {
+    const container = await open(makeMe({ role: "Staff", permissions: ["activity.view", ...permissions] }));
+    const options = [...container.querySelectorAll("#activity-kind option")].map((o) => o.textContent!);
+    expect(options.filter((o) => o === "Consumables" || o === "Assets")).toEqual(offered);
+    expect(options).toContain("Stock and products");
   });
 
   it("never lets a slow older answer replace a newer one", async () => {

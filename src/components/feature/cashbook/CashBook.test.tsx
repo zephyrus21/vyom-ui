@@ -479,3 +479,23 @@ describe("a count made while a form was open", () => {
     expect(useUIStore.getState().message).toBe("Undone. ₹150 out of the drawer of Annex");
   });
 });
+
+describe("an asset sold", () => {
+  const sale = { ...line, kind: "asset_sold", ref: "A-0008", billId: null, personId: null, note: "Old fridge", amount: "5000.00" };
+  const undone = { ...sale, id: "99999999-9999-4999-8999-999999999999", kind: "asset_sold_undone", amount: "-5000.00" };
+  const answers = { "POST /cashbook/lines/search": { lines: [sale, undone], more: false, totalIn: "5000.00", totalOut: "-5000.00" } };
+
+  it("says so, and opens the asset", async () => {
+    await render(["cashbook.view", "assets.view"], answers);
+    expect(text()).toContain("Asset sold");
+    expect(text()).toContain("Asset sale undone");
+    const link = [...document.querySelectorAll("a")].find((a) => a.textContent === "A-0008")!;
+    expect(link.getAttribute("href")).toBe("/assets?search=A-0008");
+  });
+
+  it("gives the number alone without assets.view", async () => {
+    await render(["cashbook.view"], answers);
+    expect(text()).toContain("A-0008");
+    expect([...document.querySelectorAll("a")].some((a) => a.textContent === "A-0008")).toBe(false);
+  });
+});

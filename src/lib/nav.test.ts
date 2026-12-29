@@ -8,11 +8,11 @@ const cashier: Access = { role: "Staff", permissions: ROLE_PRESETS.Cashier };
 
 describe("navItems", () => {
   it("shows every entry to the Owner", () => {
-    expect(navItems(owner).map((item) => item.key)).toEqual(["dashboard", "billing", "bills", "stock", "purchases", "customers", "cashbook", "expenses", "reports", "staff", "settings"]);
+    expect(navItems(owner).map((item) => item.key)).toEqual(["dashboard", "billing", "bills", "stock", "consumables", "assets", "purchases", "customers", "cashbook", "expenses", "reports", "staff", "settings"]);
   });
 
   it("shows Stock first, then Settings, to a Storekeeper", () => {
-    expect(navItems(storekeeper).map((item) => item.key)).toEqual(["stock", "purchases", "settings"]);
+    expect(navItems(storekeeper).map((item) => item.key)).toEqual(["stock", "consumables", "assets", "purchases", "settings"]);
   });
 
   it("shows Billing, Bills and Customers, but no Stock, to a Cashier", () => {
@@ -80,13 +80,13 @@ describe("fitMenu", () => {
   });
 
   it("leaves what was in the bar before the dashboard there, as far as there is room, and Reports under More", () => {
-    expect(fitMenu(navItems(owner), 8).shown.map((item) => item.key)).toEqual(["dashboard", "billing", "bills", "stock", "purchases", "customers", "cashbook"]);
+    expect(fitMenu(navItems(owner), 8).shown.map((item) => item.key)).toEqual(["dashboard", "billing", "bills", "stock", "consumables", "assets", "purchases"]);
     expect(fitMenu(navItems(owner), 8).more.map((item) => item.key)).toContain("reports");
   });
 
   it("keeps the order", () => {
     const menu = fitMenu(navItems(owner), 5);
-    expect([menu.shown.map((item) => item.key), menu.more.map((item) => item.key)]).toEqual([["dashboard", "billing", "bills", "stock"], ["purchases", "customers", "cashbook", "expenses", "reports", "staff", "settings"]]);
+    expect([menu.shown.map((item) => item.key), menu.more.map((item) => item.key)]).toEqual([["dashboard", "billing", "bills", "stock"], ["consumables", "assets", "purchases", "customers", "cashbook", "expenses", "reports", "staff", "settings"]]);
   });
 });
 
@@ -109,5 +109,22 @@ describe("landingPath", () => {
       const who: Access = { role: "Staff", permissions: ROLE_PRESETS[role] };
       expect(navItems(who).map((item) => item.href)).toContain(landingPath(who));
     }
+  });
+});
+
+describe("the consumables entry", () => {
+  it("stands after Stock with consumables.view", () => {
+    expect(navItems(storekeeper).map((item) => item.key)).toEqual(["stock", "consumables", "assets", "purchases", "settings"]);
+    expect(navItems({ role: "Staff", permissions: ["consumables.view"] }).map((item) => item.href)).toEqual(["/consumables", "/settings"]);
+  });
+  it("is not there without it", () => {
+    expect(navItems({ role: "Staff", permissions: ["consumables.issue"] }).map((item) => item.href)).toEqual(["/settings"]);
+  });
+});
+
+describe("the assets entry", () => {
+  it("stands after Consumables with assets.view", () => {
+    expect(navItems({ role: "Staff", permissions: ["consumables.view", "assets.view"] }).map((item) => item.href)).toEqual(["/consumables", "/assets", "/settings"]);
+    expect(navItems({ role: "Staff", permissions: ["assets.assign"] }).map((item) => item.href)).toEqual(["/settings"]);
   });
 });

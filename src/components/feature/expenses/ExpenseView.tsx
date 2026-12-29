@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useCashBack } from "@/components/feature/cashbook/CashQuestion.tsx";
 import { HereLoading } from "@/components/feature/cashbook/MoneyDialog.tsx";
 import { ActionDialog } from "@/components/feature/customers/PaymentForm.tsx";
@@ -16,6 +17,7 @@ import { useHere, useWhen } from "@/lib/cashbook.ts";
 import { blankPay, firstDay, monthsOf, paymentOf, WAY_TEXT, type PayValues } from "@/lib/expense-form.ts";
 import { monthText } from "@/lib/attendance.ts";
 import { dayText, money, timeText } from "@/lib/receipt-text.ts";
+import { assetNo } from "@/shared/asset-rules.ts";
 import { MAX_EXPENSE_PHOTOS, MONTHS_PROBLEM, type ExpenseDetail } from "@/shared/expense-schemas.ts";
 import { hasPermission } from "@/shared/permissions.ts";
 import { todayIn } from "@/shared/stock-rules.ts";
@@ -123,7 +125,7 @@ export function ExpenseView({ expenseId, notice = null, unsent = [], onClose, on
   };
   const freeNo = [1, 2, 3].slice(0, MAX_EXPENSE_PHOTOS).find((no) => !e?.photos.some((p) => p.no === no));
 
-  const line = (label: string, value: string) => (
+  const line = (label: string, value: ReactNode) => (
     <div className="flex flex-wrap justify-between gap-x-3">
       <dt className="text-ink-muted">{label}</dt>
       <dd className="ml-auto min-w-0 text-right font-semibold text-ink [overflow-wrap:anywhere]">{value}</dd>
@@ -156,6 +158,18 @@ export function ExpenseView({ expenseId, notice = null, unsent = [], onClose, on
             </p>
             <dl className="space-y-1.5 border-t border-line pt-3 text-[15px]">
               {line("For", e.categoryName)}
+              {e.asset &&
+                line(
+                  "Asset",
+                  // The name comes only with assets.view, and so does the way there.
+                  e.asset.name === undefined ? (
+                    assetNo(e.asset.no)
+                  ) : (
+                    <Link href={`/assets?search=${assetNo(e.asset.no)}`} className="inline-flex min-h-11 items-center underline">
+                      {`${assetNo(e.asset.no)} ${e.asset.name}`}
+                    </Link>
+                  ),
+                )}
               {line("State", stateText(e))}
               {line("Day", dayText(e.costDate))}
               {e.months !== null && line("Cost spread", `over ${e.months} months`)}

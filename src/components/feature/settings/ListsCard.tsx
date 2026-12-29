@@ -11,7 +11,7 @@ import { fieldErrors, useSavedForm, withoutKeys, type Errors } from "./form.ts";
 import { FieldNotes, fieldAria, inputClass, labelClass, primaryButton, secondaryButton } from "./Field.tsx";
 
 type Lists = z.infer<typeof listsResponse>;
-type Entry = { id: string; name: string; productCount?: number; allowsDecimals?: boolean; isLoss?: boolean };
+type Entry = { id: string; name: string; productCount?: number; assetCount?: number; allowsDecimals?: boolean; isLoss?: boolean; isUse?: boolean };
 type Section = { title: string; word: string; nameLabel: string; deleteNote: string };
 type Dir = "up" | "down";
 type ReadState = "reading" | "ok" | "failed";
@@ -30,13 +30,24 @@ type Dialog = {
 // `fresh` is the list read after the write, or null when that read failed.
 type Outcome = { ok: boolean; failure?: unknown; fresh: Lists | null };
 
-const KINDS: ListKind[] = ["categories", "units", "reasons"];
+const KINDS: ListKind[] = ["categories", "units", "reasons", "asset-categories"];
 const SECTION: Record<ListKind, Section> = {
   categories: { title: "Categories", word: "category", nameLabel: "Category name", deleteNote: "If any product uses it, change that product first." },
   units: { title: "Units", word: "unit", nameLabel: "Unit name", deleteNote: "If any product uses it, change that product first." },
   reasons: { title: "Stock-out reasons", word: "reason", nameLabel: "Reason name", deleteNote: "Past stock records keep this reason." },
+  "asset-categories": { title: "Asset categories", word: "asset category", nameLabel: "Category name", deleteNote: "If any asset uses it, change that asset first." },
 };
-const BODY = { categories: categoryBody, units: unitBody, reasons: reasonBody } as const;
+const BODY = { categories: categoryBody, units: unitBody, reasons: reasonBody, "asset-categories": categoryBody } as const;
+const entriesOf = (lists: Lists, kind: ListKind): Entry[] => (kind === "asset-categories" ? lists.assetCategories : lists[kind]);
+// What holds an entry: products, or for an asset category, assets.
+const heldBy = (entry: Entry | undefined) => entry?.assetCount ?? entry?.productCount ?? 0;
+const holders = (kind: ListKind, n: number) => `${kind === "asset-categories" ? "asset" : "product"}${n === 1 ? "" : "s"}`;
+// What a stock-out reason does: the three kinds.
+const REASON_KINDS = [
+  { label: "Usually a loss", isLoss: true, isUse: false, hint: "Damaged, expired or lost." },
+  { label: "Used in the shop", isLoss: false, isUse: true, hint: "Counts in profit as used in the shop, and can be put back." },
+  { label: "Not counted", isLoss: false, isUse: false, hint: "Such as a correction or a gift." },
+];
 const CHANGED = "Someone else changed this list, so it has been loaded again. Check it and try again.";
 const CHANGED_ENTRY = "Someone else changed this list, so it has been loaded again. What you typed is still here; check it and save again.";
 const SAVED_NOT_LOADED = "Saved, but the list could not be loaded.";
@@ -212,7 +223,7 @@ export function ListsCard() {
     const fresh = await refresh();
     setDialogBusy(false);
     if (!fresh) return;
-    if (d.sent && landed(fresh[d.kind], d.sent)) {
+    if (d.sent && landed(entriesOf(fresh, d.kind), d.sent)) {
       if (d.sent.remove) closeLanded(`${d.snapshot?.name ?? "Entry"} removed`, [headingId(d.kind)]);
       else closeLanded(d.mode === "add" ? "Added" : "Saved", [d.opener, headingId(d.kind)]);
       return;
@@ -222,7 +233,7 @@ export function ListsCard() {
 
   const move = async (kind: ListKind, index: number, step: 1 | -1) => {
     if (lockRef.current || !lists) return;
-    const entries = lists[kind];
+    const entries = entriesOf(lists, kind);
     const target = index + step;
     if (target < 0 || target >= entries.length) return;
     const moved = entries[index];
@@ -270,15 +281,15 @@ export function ListsCard() {
     if (d.read === "failed") {
       focusNext.current = [];
     } else {
-      const gone = d.mode === "edit" && d.read === "ok" && !lists?.[d.kind].some((entry) => entry.id === d.id);
+      const gone = d.mode === "edit" && d.read === "ok" && !(lists && entriesOf(lists, d.kind).some((entry) => entry.id === d.id));
       focusNext.current = gone ? [headingId(d.kind)] : [d.opener, headingId(d.kind)];
     }
     setDialog(null);
   };
 
-  const gone = dialog?.mode === "edit" && dialog.read === "ok" && !lists?.[dialog.kind].some((entry) => entry.id === dialog.id);
-  // How many products hold the entry being deleted, from the list on the screen. The server still refuses if that is out of date.
-  const held = dialog?.mode === "delete" ? (dialog.snapshot?.productCount ?? 0) : 0;
+  const gone = dialog?.mode === "edit" && dialog.read === "ok" && !(lists && entriesOf(lists, dialog.kind).some((entry) => entry.id === dialog.id));
+  // How many products or assets hold the entry being deleted, from the list on the screen. The server still refuses if that is out of date.
+  const held = dialog?.mode === "delete" ? heldBy(dialog.snapshot) : 0;
 
   return (
     <section aria-labelledby="lists-card" aria-busy={locked || undefined} className="min-w-0">
@@ -305,7 +316,7 @@ export function ListsCard() {
           <ListSection
             key={kind}
             kind={kind}
-            entries={lists[kind]}
+            entries={entriesOf(lists, kind)}
             locked={locked}
             onAdd={() => openAdd(kind)}
             onMove={(index, step) => void move(kind, index, step)}
@@ -329,7 +340,7 @@ export function ListsCard() {
           word={SECTION[dialog.kind].word}
           nameLabel={SECTION[dialog.kind].nameLabel}
           id={dialog.id}
-          entry={lists?.[dialog.kind].find((entry) => entry.id === dialog.id) ?? dialog.snapshot}
+          entry={(lists && entriesOf(lists, dialog.kind).find((entry) => entry.id === dialog.id)) ?? dialog.snapshot}
           read={dialog.read}
           gone={gone}
           busy={dialogBusy}
@@ -343,7 +354,7 @@ export function ListsCard() {
         <Modal title={held > 0 ? `${dialog.snapshot?.name ?? ""} is in use` : `Delete ${dialog.snapshot?.name ?? ""}?`} onClose={closeDialog} busy={dialogBusy}>
           <p className="text-[14px] text-ink-muted [overflow-wrap:anywhere]">
             {held > 0
-              ? `${held} ${held === 1 ? "product uses" : "products use"} this ${SECTION[dialog.kind].word}, so it can't be deleted. Change ${held === 1 ? "that product" : "those products"} first.`
+              ? `${held} ${holders(dialog.kind, held)} ${held === 1 ? "uses" : "use"} this ${SECTION[dialog.kind].word}, so it can't be deleted. Change ${held === 1 ? "that" : "those"} ${holders(dialog.kind, held)} first.`
               : SECTION[dialog.kind].deleteNote}
           </p>
           {dialog.read === "failed" && (
@@ -422,11 +433,12 @@ function ListSection({
                 <p className="flex min-w-0 flex-wrap items-center gap-2 text-[15px] font-semibold text-ink [overflow-wrap:anywhere]">
                   <span className="min-w-0 [overflow-wrap:anywhere]">{entry.name}</span>
                   {entry.isLoss && <span className="rounded-lg bg-surface-dark px-2 py-0.5 text-[12px] font-medium text-ink">Usually a loss</span>}
+                  {entry.isUse && <span className="rounded-lg bg-surface px-2 py-0.5 text-[12px] font-medium text-ink-muted">Used in the shop</span>}
                   {entry.allowsDecimals && <span className="rounded-lg bg-surface px-2 py-0.5 text-[12px] font-medium text-ink-muted">Decimals allowed</span>}
                 </p>
-                {entry.productCount !== undefined && entry.productCount > 0 && (
+                {heldBy(entry) > 0 && (
                   <p className="mt-1 text-[13px] text-ink-muted">
-                    {`Used by ${entry.productCount} ${entry.productCount === 1 ? "product" : "products"}`}
+                    {`Used by ${heldBy(entry)} ${holders(kind, heldBy(entry))}`}
                   </p>
                 )}
               </div>
@@ -480,7 +492,7 @@ function ListSection({
   );
 }
 
-type Values = { name: string; allowsDecimals: boolean; isLoss: boolean };
+type Values = { name: string; allowsDecimals: boolean; isLoss: boolean; isUse: boolean };
 
 // Adds an entry, or renames it and changes its flag. Save is off until the list has been read (for an edit) and while the entry is gone.
 function EntryModal({
@@ -512,8 +524,9 @@ function EntryModal({
     name: entry?.name ?? "",
     allowsDecimals: entry?.allowsDecimals ?? false,
     isLoss: entry?.isLoss ?? false,
+    isUse: entry?.isUse ?? false,
   });
-  const { name, allowsDecimals, isLoss } = form.values;
+  const { name, allowsDecimals, isLoss, isUse } = form.values;
   const [errors, setErrors] = useState<Errors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const nameRef = useRef<HTMLInputElement>(null);
@@ -538,7 +551,7 @@ function EntryModal({
     if (gone) return;
     const trimmed = name.trim();
     const parsed = BODY[kind].safeParse(
-      kind === "categories" ? { name: trimmed } : kind === "units" ? { name: trimmed, allowsDecimals } : { name: trimmed, isLoss },
+      kind === "units" ? { name: trimmed, allowsDecimals } : kind === "reasons" ? { name: trimmed, isLoss, isUse } : { name: trimmed },
     );
     if (!parsed.success) {
       setErrors(fieldErrors(parsed.error));
@@ -613,18 +626,30 @@ function EntryModal({
         )}
 
         {kind === "reasons" && (
-          <div className="flex min-h-11 items-center gap-3">
-            <input
-              id="entry-loss"
-              type="checkbox"
-              checked={isLoss}
-              onChange={(event) => change({ isLoss: event.target.checked })}
-              className="h-6 w-6 shrink-0 accent-primary-ink"
-            />
-            <label htmlFor="entry-loss" className="flex min-h-11 flex-1 items-center text-[15px] font-semibold text-ink">
-              Usually a loss
-            </label>
-          </div>
+          <fieldset className="min-w-0 space-y-1">
+            <legend className={labelClass}>What it does</legend>
+            {REASON_KINDS.map((k, i) => (
+              <div key={k.label} className="flex items-start gap-3">
+                <input
+                  id={`entry-kind-${i}`}
+                  type="radio"
+                  name="entry-kind"
+                  checked={isLoss === k.isLoss && isUse === k.isUse}
+                  onChange={() => change({ isLoss: k.isLoss, isUse: k.isUse })}
+                  aria-describedby={`entry-kind-${i}-hint`}
+                  className="mt-3 h-5 w-5 shrink-0 accent-primary-ink"
+                />
+                <div className="min-w-0 flex-1">
+                  <label htmlFor={`entry-kind-${i}`} className="flex min-h-11 items-center text-[15px] font-semibold text-ink">
+                    {k.label}
+                  </label>
+                  <p id={`entry-kind-${i}-hint`} className="-mt-1.5 text-[13px] text-ink-muted">
+                    {k.hint}
+                  </p>
+                </div>
+              </div>
+            ))}
+          </fieldset>
         )}
 
         {formError && !gone && (

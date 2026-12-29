@@ -86,6 +86,14 @@ function useLineParts(ids: string, onOpen: (opened: Opened) => void, onUndo?: (l
         {text}
       </button>
     );
+    // The line of a sale names its asset by number.
+    if ((l.kind === "asset_sold" || l.kind === "asset_sold_undone") && hasPermission(me.user, "assets.view")) {
+      return (
+        <Link href={`/assets?search=${l.ref}`} className={link}>
+          {text}
+        </Link>
+      );
+    }
     if (l.returnId !== null && bills) return button({ return: l.returnId });
     if (l.billId !== null && l.returnId === null && bills) return button({ bill: l.billId });
     if (l.expenseId !== null && hasPermission(me.user, "expense.view")) return button({ expense: l.expenseId });

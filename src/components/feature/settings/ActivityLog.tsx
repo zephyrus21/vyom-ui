@@ -10,6 +10,7 @@ import { Filters } from "@/components/ui/Filters.tsx";
 import { api, messageOf } from "@/lib/api.ts";
 import { dayText, timeText } from "@/lib/receipt-text.ts";
 import type { ActivityKind, activityResponse } from "@/shared/activity-schemas.ts";
+import { hasPermission, type PermissionKey } from "@/shared/permissions.ts";
 import { todayIn } from "@/shared/stock-rules.ts";
 import { labelClass, secondaryButton, selectClass } from "./Field.tsx";
 
@@ -18,6 +19,8 @@ type Entry = Answer["items"][number];
 
 const KINDS: Record<ActivityKind, string> = {
   stock: "Stock and products",
+  consumables: "Consumables",
+  assets: "Assets",
   bills: "Bills",
   customers: "Customers",
   money: "Money",
@@ -25,6 +28,8 @@ const KINDS: Record<ActivityKind, string> = {
   staff: "Staff and pay",
   settings: "Settings",
 };
+// The API leaves their entries out without the view right, so the kind is not offered either.
+const KIND_NEEDS: Partial<Record<ActivityKind, PermissionKey>> = { consumables: "consumables.view", assets: "assets.view" };
 const NO_FILTERS = { person: "", branch: "", kind: "", from: "", to: "" };
 type Chosen = typeof NO_FILTERS;
 
@@ -134,7 +139,12 @@ export function ActivityLog() {
             </label>
             <select id="activity-kind" value={filters.kind} onChange={(event) => set({ kind: event.target.value })} className={`${selectClass} !rounded-full`}>
               <option value="">All kinds</option>
-              {Object.entries(KINDS).map(([value, text]) => (
+              {Object.entries(KINDS)
+                .filter(([value]) => {
+                  const need = KIND_NEEDS[value as ActivityKind];
+                  return !need || hasPermission(me.user, need);
+                })
+                .map(([value, text]) => (
                 <option key={value} value={value}>
                   {text}
                 </option>

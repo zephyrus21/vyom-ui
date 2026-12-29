@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
 import type { z } from "zod";
+import { PutBack, type Used } from "./PutBack.tsx";
 import { secondaryButton } from "@/components/feature/settings/Field.tsx";
 import { api, messageOf } from "@/lib/api.ts";
 import { moneyText } from "@/lib/money.ts";
@@ -22,6 +23,8 @@ const TYPE: Record<Movement["type"], string> = {
   sale_cancel: "Bill cancelled",
   sale_return: "Returned",
   count: "Count corrected",
+  used: "Used",
+  used_back: "Put back",
 };
 
 const dayText = (date: string) => new Date(`${date}T00:00:00Z`).toLocaleDateString("en-IN", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" });
@@ -49,6 +52,8 @@ export function HistoryList({
   currency,
   timezone,
   reloadKey,
+  putBack = false,
+  onChanged,
 }: {
   productId: string;
   productName: string;
@@ -57,6 +62,9 @@ export function HistoryList({
   currency: string;
   timezone: string;
   reloadKey: number;
+  /** A use can be put back from here. */
+  putBack?: boolean;
+  onChanged?: () => void;
 }) {
   const [items, setItems] = useState<Movement[] | null>(null);
   const [next, setNext] = useState<string | null>(null);
@@ -64,6 +72,13 @@ export function HistoryList({
   const [busy, setBusy] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [attempt, setAttempt] = useState(0);
+  const [putting, setPutting] = useState<Used | null>(null);
+  const afterPutBack = useRef(false);
+  // The button that opened Put back goes with what was put back, once the new rows are here.
+  useEffect(() => {
+    if (afterPutBack.current && document.activeElement === document.body) headingRef.current?.focus();
+    afterPutBack.current = false;
+  }, [items]);
   const when = new Intl.DateTimeFormat("en-IN", { timeZone: timezone, dateStyle: "medium", timeStyle: "short" });
 
   useEffect(() => {
@@ -97,7 +112,7 @@ export function HistoryList({
 
   const sign = (m: Movement) => {
     if (m.type === "expiry_change") return "";
-    return m.type === "out" || m.type === "write_off" || m.type === "sale" ? "−" : "+";
+    return m.type === "out" || m.type === "write_off" || m.type === "sale" || m.type === "used" ? "−" : "+";
   };
 
   return (
@@ -156,6 +171,21 @@ export function HistoryList({
               ) : (
                 m.notes !== "" && <p className="text-[13px] text-ink-muted [overflow-wrap:anywhere]">{m.notes}</p>
               )}
+              {putBack && m.type === "used" && m.left !== null && parseQty(m.left) > 0n && (
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <p className="num text-[13px] text-ink">{`${m.left} ${m.unitName} can still be put back`}</p>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.currentTarget.focus();
+                      setPutting({ id: m.id, name: m.variantLabel, left: m.left!, unit: m.unitName! });
+                    }}
+                    className={secondaryButton}
+                  >
+                    Put back
+                  </button>
+                </div>
+              )}
             </li>
           ))}
         </ul>
@@ -165,6 +195,17 @@ export function HistoryList({
           {busy && <Loader2 size={16} className="animate-spin" aria-hidden />}
           Load more
         </button>
+      )}
+      {putting !== null && (
+        <PutBack
+          used={putting}
+          onClose={(sent) => {
+            setPutting(null);
+            if (!sent) return;
+            afterPutBack.current = true;
+            onChanged?.();
+          }}
+        />
       )}
     </section>
   );

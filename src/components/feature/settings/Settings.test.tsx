@@ -62,7 +62,7 @@ describe("Settings tabs", () => {
   });
 
   it("shows Products with only the lists card to someone with store.lists, and asks for no shop settings", async () => {
-    const fetchMock = vi.fn(async (_url: string) => json(200, { categories: [], units: [], reasons: [] }));
+    const fetchMock = vi.fn(async (_url: string) => json(200, { categories: [], units: [], reasons: [], assetCategories: [] }));
     vi.stubGlobal("fetch", fetchMock);
     const lister = makeMe({ role: "Staff", permissions: ["store.lists"] });
     const { unmount, container } = mount(<SessionProvider me={lister}><Settings /></SessionProvider>);

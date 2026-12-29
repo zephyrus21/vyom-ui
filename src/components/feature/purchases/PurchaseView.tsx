@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { HereLoading } from "@/components/feature/cashbook/MoneyDialog.tsx";
 import { ActionDialog } from "@/components/feature/customers/PaymentForm.tsx";
@@ -16,6 +17,7 @@ import { api, messageOf } from "@/lib/api.ts";
 import { useBranch } from "@/lib/branch-store.ts";
 import { billText, changeNotes, countText, mayRecordPurchases, type Changed, type PurchaseDetail } from "@/lib/purchase-form.ts";
 import { dayOf, dayText, money, percent, timeText } from "@/lib/receipt-text.ts";
+import { assetNo } from "@/shared/asset-rules.ts";
 import { hasPermission } from "@/shared/permissions.ts";
 import { returnable, type ReturnAnswer } from "@/lib/supplier-return.ts";
 import { MAX_PURCHASE_PHOTOS } from "@/shared/purchase-schemas.ts";
@@ -117,6 +119,9 @@ export function PurchaseView({
   const mayReturn = hasPermission(me.user, "purchases.return") && cost;
   // The API takes no change from one who sees no prices once one is stored.
   const mayChange = cost || p?.somePriced === false;
+  // A purchase of assets: they are its lines, and it is changed and cancelled from them, not here.
+  const bought = p?.kind === "assets";
+  const assetNos = p?.assetLines?.flatMap((l) => l.assets.map((a) => a.no)) ?? [];
 
   const photo = async (method: "PUT" | "DELETE", no: number, blob?: Blob) => {
     setBusy(true);
@@ -215,6 +220,7 @@ export function PurchaseView({
                 <div ref={top} tabIndex={-1}>
                   <p className={`text-[19px] font-semibold text-ink [overflow-wrap:anywhere] ${p.cancelled ? "line-through" : ""}`}>{p.kind === "made" ? "Made here" : p.supplierName}</p>
                   <p className="text-[14px] text-ink-muted [overflow-wrap:anywhere]">{`${billText(p)} · ${p.branchName}`}</p>
+                  {bought && <p className="text-[14px] font-semibold text-ink">Assets bought</p>}
                   {chips(p).length > 0 && (
                     <p className="mt-1 flex flex-wrap gap-1.5">
                       {chips(p).map((c) => (
@@ -229,9 +235,9 @@ export function PurchaseView({
 
                 {p.amounts && (
                   <dl className="space-y-1 text-[15px]">
-                    {p.kind === "purchase" && row("Goods", m(p.amounts.net))}
-                    {p.kind === "purchase" && Number(p.amounts.discount) > 0 && row("Discount, taken off the goods", m(p.amounts.discount))}
-                    {p.kind === "purchase" && row("GST", m(p.amounts.gst))}
+                    {p.kind !== "made" && row(bought ? "Assets" : "Goods", m(p.amounts.net))}
+                    {p.kind !== "made" && Number(p.amounts.discount) > 0 && row("Discount, taken off the goods", m(p.amounts.discount))}
+                    {p.kind !== "made" && row("GST", m(p.amounts.gst))}
                     {Number(p.amounts.charges) > 0 && row("Other charges", m(p.amounts.charges))}
                     {Number(p.amounts.rounding) !== 0 && row("Rounding", p.amounts.rounding.startsWith("-") ? `− ${m(p.amounts.rounding.slice(1))}` : m(p.amounts.rounding))}
                     {row(p.amounts.final ? "Total" : "Total, not final", m(p.amounts.total), true)}
@@ -240,7 +246,30 @@ export function PurchaseView({
                   </dl>
                 )}
 
-                <section aria-label="Products" className="border-t border-line pt-2">
+                {bought && (
+                  <section aria-label="Assets" className="space-y-1 border-t border-line pt-2">
+                    <ul className="divide-y divide-line-soft">
+                      {p.assetLines?.map((l) => (
+                        <li key={l.lineNo} className="py-2 text-[14px]">
+                          <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+                            <span className="min-w-0 text-[15px] font-semibold text-ink [overflow-wrap:anywhere]">{l.name}</span>
+                            {l.total !== undefined && <span className="num ml-auto font-bold whitespace-nowrap text-ink">{m(l.total)}</span>}
+                          </div>
+                          <p className="text-ink-muted">{[`${l.howMany} bought`, l.price === undefined ? "" : `${m(l.price)} each`, l.price === undefined ? "" : `GST ${percent(l.gstRate)}`].filter(Boolean).join(" · ")}</p>
+                          <p className="flex flex-wrap gap-x-4">
+                            {l.assets.map((a) => (
+                              <Link key={a.id} href={`/assets?search=${assetNo(a.no)}`} className="inline-flex min-h-11 items-center font-semibold text-primary-ink underline underline-offset-4">
+                                {assetNos.length === 1 ? "Open in Assets" : `Open ${assetNo(a.no)} in Assets`}
+                              </Link>
+                            ))}
+                          </p>
+                        </li>
+                      ))}
+                    </ul>
+                    {live && assetNos.length > 0 && mayRecord && me.branches.some((b) => b.id === p.branchId && (me.user.role === "Owner" || b.isOpen)) && <p className="text-[14px] text-ink-muted">To change or cancel this purchase, open one of its assets.</p>}
+                  </section>
+                )}
+                {!bought && <section aria-label="Products" className="border-t border-line pt-2">
                   <ul className="divide-y divide-line-soft">
                     {p.lines.map((l) => (
                       <li key={l.lineNo} className="py-2 text-[14px]">
@@ -269,7 +298,7 @@ export function PurchaseView({
                       </li>
                     ))}
                   </ul>
-                </section>
+                </section>}
                 {p.note !== "" && <p className="text-[14px] text-ink [overflow-wrap:anywhere]">{`Note: ${p.note}`}</p>}
 
                 {(p.photos.length > 0 || mayPhoto) && (
@@ -372,8 +401,8 @@ export function PurchaseView({
                   </details>
                 )}
 
-                {live && (mayRecord || mayReturn) && !here && <p className="text-[14px] text-ink [overflow-wrap:anywhere]">{`This purchase is from ${p.branchName}. Switch to that branch to change it.`}</p>}
-                {live && (mayRecord || mayReturn) && here && (
+                {live && !bought && (mayRecord || mayReturn) && !here && <p className="text-[14px] text-ink [overflow-wrap:anywhere]">{`This purchase is from ${p.branchName}. Switch to that branch to change it.`}</p>}
+                {live && !bought && (mayRecord || mayReturn) && here && (
                   <div className="space-y-2">
                     {mayRecord && (gone || backs.length > 0) && (
                       <p className="text-[14px] text-ink-muted">

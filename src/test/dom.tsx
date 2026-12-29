@@ -59,7 +59,7 @@ export function button(container: ParentNode, text: string): HTMLButtonElement {
 }
 
 export function makeMe(
-  o: { role?: "Owner" | "Staff"; permissions?: PermissionKey[]; branches?: Me["branches"]; theme?: Theme; logoUrl?: string | null; name?: string; ownPay?: boolean; dashboard?: Me["dashboard"] } = {},
+  o: { role?: "Owner" | "Staff"; permissions?: PermissionKey[]; branches?: Me["branches"]; theme?: Theme; logoUrl?: string | null; name?: string; ownPay?: boolean; linked?: boolean; dashboard?: Me["dashboard"] } = {},
 ): Me {
   const role = o.role ?? "Owner";
   return {
@@ -85,6 +85,7 @@ export function makeMe(
       { id: B1, name: "Main", code: "MN", isOpen: true },
       { id: B2, name: "Annex", code: "AN", isOpen: false },
     ],
+    linked: o.linked ?? o.ownPay ?? false,
     ownPay: o.ownPay ?? false,
     dashboard: o.dashboard ?? null,
   };

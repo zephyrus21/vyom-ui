@@ -1,6 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import type { z } from "zod";
 import { HereLoading } from "@/components/feature/cashbook/MoneyDialog.tsx";
 import { PaymentView } from "@/components/feature/pay/PaymentView.tsx";
 import { PayslipView } from "@/components/feature/pay/PayslipView.tsx";
@@ -13,9 +15,12 @@ import { RetryNotice } from "@/components/feature/stock/RetryNotice.tsx";
 import { useSession } from "@/components/system/SessionProvider.tsx";
 import { Modal } from "@/components/ui/Modal.tsx";
 import { api, messageOf } from "@/lib/api.ts";
+import { useGet } from "@/lib/cashbook.ts";
 import { WAY_TEXT } from "@/lib/expense-form.ts";
 import { dayText, money } from "@/lib/receipt-text.ts";
 import { mayGiveAdvance, mayPay, maySetPay, payText, type PersonDetail, type Payslip } from "@/lib/staff.ts";
+import { assetNo } from "@/shared/asset-rules.ts";
+import type { assetListResponse } from "@/shared/asset-schemas.ts";
 import type { ExpenseWay } from "@/shared/expense-schemas.ts";
 import { hasPermission } from "@/shared/permissions.ts";
 import { PersonAttendance } from "./PersonAttendance.tsx";
@@ -31,6 +36,32 @@ type Doing =
 const wrap = "[overflow-wrap:anywhere]";
 const PAYMENT_TEXT = { pay: "Payment", advance: "Advance given", back: "Advance paid back" } as const;
 const periodOf = (s: Payslip) => (s.kind === "correction" || s.from === null || s.to === null ? "Correction" : periodText(s.from, s.to));
+
+const held = "inline-flex min-h-11 items-center font-medium text-ink underline [overflow-wrap:anywhere]";
+
+// The assets this person has now. Nothing is shown for someone who has none.
+function HasNow({ personId, stamp }: { personId: string; stamp: number }) {
+  const { data, error, reload } = useGet<z.infer<typeof assetListResponse>>(`/assets?person=${personId}`, stamp);
+  if (error === null && !data?.assets.length) return null;
+  return (
+    <section aria-label="Has now" className="border-t border-line pt-3 text-[14px]">
+      <h3 className={labelClass}>Has now</h3>
+      {error !== null && <RetryNotice message={error} onRetry={reload} />}
+      <ul className="divide-y divide-line-soft">
+        {data?.assets.map((a) => (
+          <li key={a.id}>
+            <Link href={`/assets?search=${assetNo(a.no)}`} className={held}>{`${assetNo(a.no)} ${a.name}`}</Link>
+          </li>
+        ))}
+      </ul>
+      {data?.next != null && (
+        <Link href={`/assets?person=${personId}`} className={held}>
+          All of them, in Assets
+        </Link>
+      )}
+    </section>
+  );
+}
 
 // One person: what is still open, payslips, payments, attendance, pay over time and the details.
 export function PersonView({
@@ -141,7 +172,16 @@ export function PersonView({
     else if (doing.kind === "rate") asked = <RateForm {...form} />;
     else if (doing.kind === "unrate") asked = <RemoveDialog {...form} from={doing.from} />;
     else if (doing.kind === "opening") asked = <OpeningForm {...form} />;
-    else if (doing.kind === "left") asked = <LeftForm {...form} />;
+    else if (doing.kind === "left")
+      asked = (
+        <LeftForm
+          {...form}
+          onSaved={(said) => {
+            setWarning(said);
+            done();
+          }}
+        />
+      );
     else if (doing.kind === "return") asked = <BackForm {...form} />;
     else asked = <RemoveDialog {...form} onSaved={onDeleted} />;
   }
@@ -273,6 +313,8 @@ export function PersonView({
                   Show all
                 </button>
               )}
+
+              {hasPermission(me.user, "assets.view") && <HasNow personId={p.id} stamp={stamp} />}
 
               {hasPermission(me.user, "attendance.view") && <PersonAttendance id={p.id} stamp={stamp} />}
 

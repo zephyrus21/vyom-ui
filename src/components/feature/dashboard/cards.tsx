@@ -9,12 +9,14 @@ import { useSession } from "@/components/system/SessionProvider.tsx";
 import { Bars } from "@/components/ui/Bars.tsx";
 import { useBranch } from "@/lib/branch-store.ts";
 import { dayText, money } from "@/lib/receipt-text.ts";
+import { AWAY_LONG_DAYS } from "@/shared/asset-rules.ts";
 import type { Card, DashboardResponse } from "@/shared/dashboard-schemas.ts";
 import { hasPermission, type PermissionKey } from "@/shared/permissions.ts";
 import { todayIn } from "@/shared/stock-rules.ts";
 import { Frame } from "./Card.tsx";
 import { useCard, type Asked } from "./useCard.ts";
 import { allBranches, beforeWords, countCompared, countText, fullDay, isZero, moneyCompared, monthText, negated, paiseOf, periodWords, shortDay, shortMonth } from "./words.ts";
+import { usesWithoutCost } from "@/lib/stock-form.ts";
 
 type Props = { asked: Asked };
 
@@ -28,9 +30,10 @@ const note = "text-sm text-ink-muted [overflow-wrap:anywhere]";
 const empty = "text-[15px] font-medium text-ink";
 const name = "min-w-0 [overflow-wrap:anywhere]";
 
-function Tile({ label, value, under }: { label: string; value: string; under: (string | false)[] }) {
-  return (
-    <div className="flex min-w-0 flex-col rounded-[18px] bg-surface p-3">
+function Tile({ label, value, under = [], href }: { label: string; value: string; under?: (string | false)[]; href?: string }) {
+  const box = "flex min-w-0 flex-col rounded-[18px] bg-surface p-3";
+  const inside = (
+    <>
       <p className="text-sm font-medium text-ink-muted">{label}</p>
       <p className="num mt-1 text-xl font-bold text-ink [overflow-wrap:anywhere] sm:text-[28px] sm:leading-9">{value}</p>
       {under.map((line) => line && (
@@ -38,7 +41,14 @@ function Tile({ label, value, under }: { label: string; value: string; under: (s
           {line}
         </p>
       ))}
-    </div>
+    </>
+  );
+  return href ? (
+    <Link href={href} className={`${box} hover:bg-ink/5`}>
+      {inside}
+    </Link>
+  ) : (
+    <div className={box}>{inside}</div>
   );
 }
 
@@ -114,12 +124,19 @@ function Earned({ asked }: Props) {
           !isZero(data.unknownSales) && `${money(data.unknownSales, currency)} of sales have no known cost`,
           !isZero(data.notFinal) && `${money(data.notFinal, currency)} of the goods' cost is not final`,
           open.lossesWithoutCost > 0 && (open.lossesWithoutCost === 1 ? "1 loss has no known cost" : `${open.lossesWithoutCost} losses have no known cost`),
+          open.usedWithoutCost > 0 && usesWithoutCost(open.usedWithoutCost),
         ].filter((line): line is string => line !== false);
+        // Named beside what was earned, never part of it; left out without the price right.
+        const aside = [
+          data.assetsBought && !isZero(data.assetsBought) && `${money(data.assetsBought, currency)} for assets`,
+          data.assetsSold && !isZero(data.assetsSold) && `${money(data.assetsSold, currency)} from assets sold`,
+        ].filter(Boolean);
         return (
           <div className="space-y-2">
             <dl>
               <Figure label="Profit on goods" value={money(data.profit, currency)} />
               <Figure label="Losses" value={money(negated(data.losses), currency)} />
+              <Figure label="Used in the shop" value={money(negated(data.used), currency)} />
               <Figure label="Expenses" value={money(negated(data.expenses), currency)} />
               <Figure label="Charges on purchases" value={money(negated(data.charges), currency)} />
               <Figure label="Staff pay" value={money(negated(data.staff), currency)} />
@@ -128,6 +145,7 @@ function Earned({ asked }: Props) {
                 <Figure label="Really earned" value={money(data.earned, currency)} strong />
               </div>
             </dl>
+            {aside.length > 0 && <p className={note}>{`Not counted: ${aside.join(", ")}.`}</p>}
             {missing.length > 0 && (
               <div className="rounded-2xl bg-warn-bg px-3.5 py-2.5 text-sm font-semibold text-warn">
                 <p>Not complete:</p>
@@ -160,7 +178,20 @@ const LINES: Record<Line["kind"], { one: string; many: (n: string) => string; hr
   supplier_overdue: { one: "1 supplier bill is overdue", many: (n) => `${n} supplier bills are overdue`, href: "/purchases?tab=suppliers&sort=overdue", right: "suppliers.view" },
   attendance: { one: "1 person's attendance is not marked today", many: (n) => `${n} people's attendance is not marked today`, href: "/staff?tab=attendance", right: "attendance.view" },
   drawer: { one: "The cash drawer has not been counted for more than a day", many: () => "Cash drawers have not been counted for more than a day", href: "/cashbook", right: "cashbook.close" },
+  consumablesLow: { one: "1 consumable is running low", many: (n) => `${n} consumables are running low`, href: "/consumables?status=low", right: "consumables.view" },
+  consumablesOut: { one: "1 consumable is out", many: (n) => `${n} consumables are out`, href: "/consumables?status=out", right: "consumables.view" },
+  serviceDue: { one: "1 asset is due for service", many: (n) => `${n} assets are due for service`, href: "/assets?due=service", right: "assets.view" },
+  warrantyEnds: { one: "1 asset has a warranty that ends soon", many: (n) => `${n} assets have a warranty that ends soon`, href: "/assets?due=warranty", right: "assets.view" },
+  awayLong: {
+    one: `1 asset has been away for repair for more than ${AWAY_LONG_DAYS} days`,
+    many: (n) => `${n} assets have been away for repair for more than ${AWAY_LONG_DAYS} days`,
+    href: "/assets?due=away",
+    right: "assets.view",
+  },
 };
+
+// The asset register shows every branch: its address is told which one the count is of.
+const inBranch = (href: string, branch: string | null) => (branch && href.startsWith("/assets") ? `${href}&branch=${branch}` : href);
 
 function Attention({ asked }: Props) {
   const { me, can } = useShop();
@@ -186,7 +217,7 @@ function Attention({ asked }: Props) {
                 <li key={`${line.kind} ${line.branchId}`}>
                   {can(right) ? (
                     <Link
-                      href={href}
+                      href={inBranch(href, line.branchId)}
                       // The page shows one branch: the line's.
                       onClick={() => line.branchId && useBranch.getState().setActive(me.shop.id, line.branchId)}
                       className={`${row} rounded-lg -outline-offset-2 hover:bg-ink/5`}
@@ -398,6 +429,37 @@ function AttendanceToday({ asked }: Props) {
   );
 }
 
+function Consumables({ asked }: Props) {
+  const { currency } = useShop();
+  return (
+    <Frame name="consumables" title="Consumables" link={{ href: "/consumables", label: "Consumables" }} answer={useCard("consumables", asked)}>
+      {({ low, out, used, usedWithoutCost }) => (
+        <div className={`grid gap-2 ${used === undefined ? "grid-cols-2" : "grid-cols-2 sm:grid-cols-3"}`}>
+          <Tile label="Low" value={countText(low)} />
+          <Tile label="Out" value={countText(out)} />
+          {used !== undefined && <Tile label="Used this month" value={money(used, currency)} under={[!!usedWithoutCost && usesWithoutCost(usedWithoutCost)]} />}
+        </div>
+      )}
+    </Frame>
+  );
+}
+
+function AssetsCard({ asked }: Props) {
+  const answer = useCard("assets", asked);
+  const open = (query: string) => inBranch(`/assets?${query}`, answer.asked.branch);
+  return (
+    <Frame name="assets" title="Assets" link={{ href: "/assets", label: "Assets" }} answer={answer}>
+      {({ withPeople, away, serviceDue }) => (
+        <div className="grid grid-cols-3 gap-2">
+          <Tile label="With people" value={countText(withPeople)} href={open("state=person")} />
+          <Tile label="Away for repair" value={countText(away)} href={open("state=repair")} />
+          <Tile label="Service due" value={countText(serviceDue)} href={open("due=service")} />
+        </div>
+      )}
+    </Frame>
+  );
+}
+
 export const CARD_VIEWS: Record<Card, { title: string; View: (props: Props) => ReactNode }> = {
   figures: { title: "Sales and bills", View: Figures },
   earned: { title: "Really earned", View: Earned },
@@ -410,4 +472,6 @@ export const CARD_VIEWS: Record<Card, { title: string; View: (props: Props) => R
   udhaar: { title: "Udhaar", View: Udhaar },
   dues: { title: "Supplier dues", View: Dues },
   attendance: { title: "Attendance today", View: AttendanceToday },
+  consumables: { title: "Consumables", View: Consumables },
+  assets: { title: "Assets", View: AssetsCard },
 };

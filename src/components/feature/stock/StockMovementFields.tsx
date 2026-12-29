@@ -10,7 +10,7 @@ import type { productDetail } from "@/shared/product-schemas.ts";
 export type Detail = z.infer<typeof productDetail>;
 const choiceClass = "flex min-h-11 items-center gap-3 text-[15px] font-medium text-ink";
 
-// The fields of a stock-in or stock-out line for a chosen product. The shell decides what is sent.
+// The fields of a stock-in, stock-out or use line for a chosen product. The shell decides what is sent.
 export function StockMovementFields({
   mode,
   product,
@@ -21,13 +21,16 @@ export function StockMovementFields({
   today,
   variantLocked,
   refusedQty,
+  people = [],
 }: {
-  mode: "in" | "out";
+  mode: "in" | "out" | "use";
   product: Detail;
   fields: Fields;
   set: (patch: Partial<Fields>) => void;
   errors: Errors;
   reasons: Reason[] | null;
+  // Who can be named as taking what is used.
+  people?: { id: string; name: string }[];
   today: string;
   // The variant came from a scanned barcode: it is shown as text, not as a choice.
   variantLocked: boolean;
@@ -90,7 +93,7 @@ export function StockMovementFields({
         onChange={(qty) => set({ qty })}
         inputMode="decimal"
         autoComplete="off"
-        hint={mode === "out" && refusedQty === null ? inStock : undefined}
+        hint={mode !== "in" && refusedQty === null ? inStock : undefined}
         error={errors.qty ?? refusedQty}
       />
 
@@ -128,6 +131,22 @@ export function StockMovementFields({
         />
       )}
 
+      {mode === "use" && people.length > 0 && (
+        <div className="min-w-0">
+          <label htmlFor="stock-person" className={labelClass}>
+            Who took it (optional)
+          </label>
+          <select id="stock-person" value={fields.personId} onChange={(event) => set({ personId: event.target.value })} className={selectClass}>
+            <option value="">No one named</option>
+            {people.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+
       {mode === "out" && (
         <div className="space-y-3">
           <div className="min-w-0">
@@ -154,11 +173,11 @@ export function StockMovementFields({
             <input type="checkbox" checked={fields.loss ?? reasonIsLoss(reasons, fields.reasonId)} onChange={(event) => set({ loss: event.target.checked })} className="h-5 w-5" />
             This is a loss
           </label>
-          <p className="text-[13px] text-ink-muted">A loss is valued at cost, or at the selling price when there is no cost.</p>
+          <p className="text-[13px] text-ink-muted">{product.ownUse ? "A loss is valued at cost." : "A loss is valued at cost, or at the selling price when there is no cost."}</p>
         </div>
       )}
 
-      <TextField id="stock-notes" label="Notes" value={fields.notes} onChange={(notes) => set({ notes })} maxLength={200} error={errors.notes} />
+      <TextField id="stock-notes" label={mode === "use" ? "Note (optional)" : "Notes"} value={fields.notes} onChange={(notes) => set({ notes })} maxLength={200} error={errors.notes} />
     </div>
   );
 }

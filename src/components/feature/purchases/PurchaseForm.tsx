@@ -12,7 +12,7 @@ import { labelClass, primaryButton, secondaryButton, selectClass, textareaClass,
 import { onRefused, withoutKeys } from "@/components/feature/settings/form.ts";
 import { FrozenLine, LOST } from "@/components/feature/stock/FrozenLine.tsx";
 import { ProductModal } from "@/components/feature/stock/ProductModal.tsx";
-import { ProductPicker } from "@/components/feature/stock/ProductPicker.tsx";
+import { findProducts, ProductPicker, purchaseUse } from "@/components/feature/stock/ProductPicker.tsx";
 import { RetryNotice } from "@/components/feature/stock/RetryNotice.tsx";
 import { useScanKeys } from "@/components/feature/stock/scanKeys.ts";
 import { TextBox } from "@/components/feature/stock/TextBox.tsx";
@@ -29,7 +29,7 @@ import { toast } from "@/lib/ui-store.ts";
 import { kindsFor } from "@/shared/bill-schemas.ts";
 import { formatMoney, formatSignedMoney } from "@/shared/decimal.ts";
 import { hasPermission } from "@/shared/permissions.ts";
-import { positiveMoney, type productDetail, type productListResponse, type settingsResponse } from "@/shared/product-schemas.ts";
+import { positiveMoney, type productDetail, type settingsResponse } from "@/shared/product-schemas.ts";
 import { MAX_PURCHASE_LINES, MAX_PURCHASE_PHOTOS, type purchaseFormResponse } from "@/shared/purchase-schemas.ts";
 import type { BranchRow } from "@/shared/schemas.ts";
 import { todayIn } from "@/shared/stock-rules.ts";
@@ -65,7 +65,8 @@ export function PurchaseForm({ kind, supplierId, editing, onClose, onSaved, onSt
   const { currency, timezone } = me.shop;
   const cost = hasPermission(me.user, "items.cost");
   const financial = hasPermission(me.user, "suppliers.financial");
-  const canCreate = hasPermission(me.user, "items.create");
+  const createsForSale = hasPermission(me.user, "items.create");
+  const canCreate = createsForSale || hasPermission(me.user, "consumables.create");
   const canReprice = hasPermission(me.user, "items.edit");
   const canAddSupplier = hasPermission(me.user, "suppliers.create");
   const mayTakeBack = hasPermission(me.user, "suppliers.status");
@@ -285,8 +286,8 @@ export function PurchaseForm({ kind, supplierId, editing, onClose, onSaved, onSt
 
   const lookUp = async (code: string) => {
     try {
-      const page = await api<z.infer<typeof productListResponse>>("GET", `/products?${new URLSearchParams({ search: code, sort: "name", offset: "0" })}`);
-      const row = page.items.find((r) => r.variants.some((v) => v.barcode === code));
+      const items = await findProducts({ search: code, sort: "name", offset: "0" }, purchaseUse(me.user));
+      const row = items.find((r) => r.variants.some((v) => v.barcode === code));
       if (!row) return setNote(`No product has the barcode ${code}. It was not added.`);
       await choose(row.id, row.variants.find((v) => v.barcode === code)!.id, true);
     } catch (failed) {
@@ -535,6 +536,7 @@ export function PurchaseForm({ kind, supplierId, editing, onClose, onSaved, onSt
                 <div className="space-y-2">
                   <ProductPicker
                     key={picker}
+                    use={purchaseUse(me.user)}
                     onChoose={(row, variantId) => {
                       // Enter on a barcode (a scanner) counts one more; a press on a result gives a line of its own.
                       void choose(row.id, variantId, variantId !== null);
@@ -790,6 +792,7 @@ export function PurchaseForm({ kind, supplierId, editing, onClose, onSaved, onSt
       {product !== null && (
         <ProductModal
           noOpening
+          ownUse={!createsForSale}
           productId={product.id}
           onClose={() => setProduct(null)}
           onDone={() => {}}

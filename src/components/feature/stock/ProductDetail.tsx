@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Loader2 } from "lucide-react";
 import type { z } from "zod";
 import { useSession } from "@/components/system/SessionProvider.tsx";
@@ -9,7 +9,7 @@ import { Modal } from "@/components/ui/Modal.tsx";
 import { api, messageOf } from "@/lib/api.ts";
 import { useBranch } from "@/lib/branch-store.ts";
 import { moneyText } from "@/lib/money.ts";
-import { shortText, variantLabel } from "@/lib/stock-form.ts";
+import { rightFor, shortText, variantLabel } from "@/lib/stock-form.ts";
 import { hasPermission } from "@/shared/permissions.ts";
 import { stockText, todayIn } from "@/shared/stock-rules.ts";
 import type { productDetail } from "@/shared/product-schemas.ts";
@@ -28,12 +28,15 @@ export function ProductDetail({
   reloadKey = 0,
   onClose,
   onDone,
+  extra,
 }: {
   productId: string;
   /** Changes when the list behind has been read again, so what is shown here is too. */
   reloadKey?: number;
   onClose: () => void;
   onDone: () => void;
+  /** More sections for one item, over the history. `stamp` changes when the stock did. */
+  extra?: (product: Detail, stamp: number, changed: () => void, closed: boolean) => ReactNode;
 }) {
   const { me } = useSession();
   const [product, setProduct] = useState<Detail | null>(null);
@@ -44,10 +47,11 @@ export function ProductDetail({
   const branch = me.branches.find((b) => b.id === activeBranchId);
   // A closed branch takes no changes from staff: its stock is read only, as the stock screen says.
   const closed = branch !== undefined && !branch.isOpen && me.user.role !== "Owner";
-  const canExpiry = hasPermission(me.user, "stock.expiry") && !closed;
+  const own = product?.ownUse ?? false;
+  const canExpiry = hasPermission(me.user, rightFor(own, "expiry")) && !closed;
   const canHistory = hasPermission(me.user, "activity.view");
   const today = todayIn(me.shop.timezone);
-  const canCount = hasPermission(me.user, "stock.out") && !closed;
+  const canCount = hasPermission(me.user, rightFor(own, "out")) && !closed;
   const [correcting, setCorrecting] = useState<string | null>(null);
   // A save that is running keeps the detail where it is until its answer is shown.
   const [counting, setCounting] = useState(false);
@@ -118,10 +122,11 @@ export function ProductDetail({
                       {v.status && ` · ${STATUS[v.status]}`}
                     </p>
                   )}
-                  <p className="num text-[13px] text-ink-muted">
-                    Price {moneyText(v.price, me.shop.currency)}
-                    {v.costPrice != null && ` · Cost ${moneyText(v.costPrice, me.shop.currency)}`}
-                  </p>
+                  {(!own || v.costPrice != null) && (
+                    <p className="num text-[13px] text-ink-muted">
+                      {[own ? null : `Price ${moneyText(v.price, me.shop.currency)}`, v.costPrice != null ? `Cost ${moneyText(v.costPrice, me.shop.currency)}` : null].filter(Boolean).join(" · ")}
+                    </p>
+                  )}
                   {shortText(v.short, product.unitName, product.pieceUnitName) && correcting !== v.id && (
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <p className="text-[13px] font-semibold text-warn [overflow-wrap:anywhere]">{`${shortText(v.short, product.unitName, product.pieceUnitName)} sold without stock`}</p>
@@ -177,6 +182,8 @@ export function ProductDetail({
 
           {product.countsStock && <Deliveries productId={product.id} stamp={changes + reloadKey} onChanged={changed} />}
 
+          {extra?.(product, changes + reloadKey, changed, closed)}
+
           {canHistory && (
             <HistoryList
               productId={product.id}
@@ -186,6 +193,9 @@ export function ProductDetail({
               currency={me.shop.currency}
               timezone={me.shop.timezone}
               reloadKey={changes + reloadKey}
+              // What is for own use is put back from its uses, above.
+              putBack={!own && !closed && hasPermission(me.user, "stock.out")}
+              onChanged={changed}
             />
           )}
         </div>

@@ -12,6 +12,8 @@ import { useBranch } from "@/lib/branch-store.ts";
 import { BLANK_FIELDS, PAST_DATE, amountProblem, chooseText, isLossNow, isPast, lostAnswer, measureOf, normalizedQty, savedMessage, variantLabel, type Fields, type Reason, type Unit } from "@/lib/stock-form.ts";
 import { toast } from "@/lib/ui-store.ts";
 import { todayIn } from "@/shared/stock-rules.ts";
+import { useBody, type UseBody } from "@/shared/consumable-schemas.ts";
+import { hasPermission } from "@/shared/permissions.ts";
 import { stockInBody, stockOutBody, type StockInBody, type StockOutBody, type productRow } from "@/shared/product-schemas.ts";
 import { FrozenLine, LOST } from "./FrozenLine.tsx";
 import { RetryNotice } from "./RetryNotice.tsx";
@@ -22,7 +24,10 @@ import { StockMovementFields, type Detail } from "./StockMovementFields.tsx";
 type Row = z.infer<typeof productRow>;
 type Lists = { units: Unit[]; reasons: Reason[] };
 type Answer = { variantId: string; stock: { packs: string; loose: string }; status: string };
-export type Mode = "in" | "out";
+export type Mode = "in" | "out" | "use";
+type Body = StockInBody | StockOutBody | UseBody;
+const BODY = { in: stockInBody, out: stockOutBody, use: useBody } as const;
+const PATH: Record<Mode, string> = { in: "/stock/in", out: "/stock/out", use: "/consumables/use" };
 
 // Where focus goes after a refused save: the first field, in form order, that has a problem.
 const FIELD_ORDER: [keyof Errors, string][] = [
@@ -33,13 +38,13 @@ const FIELD_ORDER: [keyof Errors, string][] = [
   ["source", "stock-source"],
   ["notes", "stock-notes"],
 ];
-const TITLE: Record<Mode, string> = { in: "Stock in", out: "Stock out" };
-const SAVE: Record<Mode, string> = { in: "Save stock in", out: "Save stock out" };
+const TITLE: Record<Mode, string> = { in: "Stock in", out: "Stock out", use: "Use" };
+const SAVE: Record<Mode, string> = { in: "Save stock in", out: "Save stock out", use: "Save use" };
 // Refusals the API gives after it has looked for the request's key: a saved first try would have answered with success
 // instead. Any other refusal can come before that look, so it says nothing about the first try.
 const AFTER_KEY_CHECK = ["NOT_ENOUGH_STOCK", "NOT_FOUND", "VALIDATION"];
 
-// One stock-in or stock-out line, for a product chosen here or given. Open from the header it stays open after each save,
+// One stock-in, stock-out or use line, for a product chosen here or given. Open from the header it stays open after each save,
 // with the search box ready; opened for a product it closes after a save. A lost answer freezes the line: the same
 // request is sent again with Try again, and it is never sent with a new key until the answer is a save or a refusal.
 // `onScanned` takes a scan made while a line opened for a product was saving: this dialog has no search box for it.
@@ -68,6 +73,8 @@ export function StockMovementModal({
   const [lists, setLists] = useState<Lists | null>(null);
   const [listError, setListError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
+  // Who can be named as taking what is used. Only a help: without it the use is saved with no name.
+  const [people, setPeople] = useState<{ id: string; name: string }[]>([]);
   // The chosen product; `locked` when a scanned barcode chose the variant.
   const [chosen, setChosen] = useState<{ detail: Detail; locked: boolean } | null>(null);
   const product = chosen?.detail ?? null;
@@ -90,7 +97,7 @@ export function StockMovementModal({
   // The last line saved from the header, and a scan that a failed save left unused.
   const [saved, setSaved] = useState<string | null>(null);
   const [unused, setUnused] = useState<string | null>(null);
-  const pending = useRef<StockInBody | StockOutBody | null>(null);
+  const pending = useRef<Body | null>(null);
   const queued = useRef<string | null>(null);
   // An answer for the pending line was lost, or was BUSY, which can also mean a connection lost while saving.
   const maybeSaved = useRef(false);
@@ -140,6 +147,14 @@ export function StockMovementModal({
   }, [attempt]);
 
   useEffect(() => {
+    if (mode !== "use") return;
+    api<{ people: { id: string; name: string }[] }>("GET", "/assets/people").then(
+      (read) => setPeople(read.people),
+      () => {},
+    );
+  }, [mode]);
+
+  useEffect(() => {
     if (productId !== undefined) fetchProduct(productId, null, ++chooseSeq.current);
     // chooseProduct only reads the form's source, which is empty when a product is first given.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -163,6 +178,7 @@ export function StockMovementModal({
     if (mode === "in") {
       return { ...base, expiryDate: product?.tracksExpiry && !fields.noDate ? fields.date : null, source: fields.source, notes: fields.notes };
     }
+    if (mode === "use") return { ...base, personId: fields.personId || null, notes: fields.notes };
     return { ...base, reasonId: fields.reasonId, isLoss: isLossNow(fields.loss, reasonIsLoss), notes: fields.notes };
   };
   const dirty = product !== null && JSON.stringify(fields) !== JSON.stringify(baseline);
@@ -249,7 +265,7 @@ export function StockMovementModal({
 
   // One request. A lost answer or BUSY freezes the line with the same body, and so the same key, until a true answer.
   // A scan that arrived while it ran is searched after a save, and otherwise named as not used.
-  const send = async (sent: StockInBody | StockOutBody) => {
+  const send = async (sent: Body) => {
     if (product === null) return;
     const line = product;
     inFlight.current = true;
@@ -262,7 +278,7 @@ export function StockMovementModal({
     setFormError(null);
     setUnused(null);
     try {
-      const answer = await api<Answer>("POST", `/stock/${mode}`, sent);
+      const answer = await api<Answer>("POST", PATH[mode], sent);
       pending.current = null;
       setFrozen(null);
       setDoubt(false);
@@ -330,7 +346,7 @@ export function StockMovementModal({
       return;
     }
     const body = { requestKey: crypto.randomUUID(), ...payload() };
-    const parsed = mode === "in" ? stockInBody.safeParse(body) : stockOutBody.safeParse(body);
+    const parsed = BODY[mode].safeParse(body);
     if (!parsed.success) {
       setErrors(fieldErrors(parsed.error));
       focusProblem.current = true;
@@ -346,6 +362,8 @@ export function StockMovementModal({
     void send(pending.current);
   };
 
+  // A reason that says "used in the shop" is a use: for own use that takes the right to use, any other reason the right to count.
+  const reasons = lists?.reasons.filter((r) => !product?.ownUse || hasPermission(me.user, r.isUse ? "consumables.issue" : "consumables.adjust")) ?? [];
   const loading = (lists === null && listError === null) || loadingProduct;
   const sendable = product !== null && lists !== null && !busy && frozen === null;
   return (
@@ -384,6 +402,7 @@ export function StockMovementModal({
 
           {product === null && !fixed && (
             <ProductPicker
+              use={mode === "use" ? "own" : "sale"}
               start={pickerStart}
               onNewInput={dropChoice}
               onChoose={(row: Row, variantId, text) => {
@@ -419,7 +438,8 @@ export function StockMovementModal({
                 fields={fields}
                 set={set}
                 errors={errors}
-                reasons={lists.reasons}
+                reasons={reasons}
+                people={people}
                 variantLocked={variantLocked}
                 today={today}
                 refusedQty={refusedQty}

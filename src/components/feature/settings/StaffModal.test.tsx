@@ -137,12 +137,17 @@ describe("StaffModal create", () => {
     expect(post.body.permissions).not.toContain("staff.manage");
   });
 
-  it("says that a preset includes permissions for later features", async () => {
-    await open();
+  it("says that a preset includes permissions for later features, and only one that does", async () => {
+    const { fetchMock } = await open();
     await press(button(dialog(), "Manager"));
-    const later = ROLE_PRESETS.Manager.filter((key) => !AVAILABLE_PERMISSIONS.includes(key)).length;
-    expect(later).toBeGreaterThan(0);
+    expect(dialog().textContent).not.toContain("coming later");
+    await press(button(dialog(), "Admin"));
+    const later = ROLE_PRESETS.Admin.filter((key) => !AVAILABLE_PERMISSIONS.includes(key)).length;
+    expect(later).toBeGreaterThan(1);
     expect(dialog().textContent).toContain(`Also includes ${later} permissions for features that are coming later.`);
+    await fillCreate(mounted!.container);
+    await press(button(dialog(), "Add staff"));
+    expect(sent(fetchMock)[0]!.body.permissions).toEqual(expect.arrayContaining(["bill.delete", "cashbook.reopen"]));
   });
 
   it("shows the cash book and expense rights, with their reports and no reopening", async () => {

@@ -163,7 +163,8 @@ describe("My attendance and pay", () => {
       expect(body(), part).toContain(part);
     }
     expect(body()).not.toContain("not confirmed yet");
-    expect(sent.map((s) => s.path)).toEqual([`/me/pay?month=${month}`]);
+    // The page also asks what they hold.
+    expect(sent.map((s) => s.path).filter((p) => p !== "/me/assets")).toEqual([`/me/pay?month=${month}`]);
     await click([...document.querySelectorAll("button")].find((b) => b.textContent!.startsWith("MN/PS/0002"))!);
     expect(button(document.body, "Print")).toBeTruthy();
     expect(paper()).toContain("To pay₹10,019");
@@ -186,7 +187,8 @@ describe("My attendance and pay", () => {
     expect(days.slice(0, 3)).toEqual(["1not on the staff", "2not on the staff", expect.not.stringContaining("not on the staff")]);
     expect(button(document.body, "Earlier month").getAttribute("aria-disabled")).toBe("true");
     await click(button(document.body, "Earlier month"));
-    expect(sent.map((s) => s.path)).toEqual([`/me/pay?month=${month}`]);
+    // The page also asks what they hold.
+    expect(sent.map((s) => s.path).filter((p) => p !== "/me/assets")).toEqual([`/me/pay?month=${month}`]);
   });
 
   it("says so plainly when the shop switched it off meanwhile, and shows nothing old", async () => {
@@ -197,5 +199,52 @@ describe("My attendance and pay", () => {
     await click(button(document.body, "Earlier month"));
     expect(document.querySelector('[role="alert"]')!.textContent).toContain(refusal);
     expect(document.body.textContent).not.toContain("₹");
+  });
+});
+
+describe("What I have", () => {
+  const held = json(200, { assets: [{ no: 7, name: "Phone", since: "2026-12-01", condition: "good" }] });
+  const section = () => document.querySelector('section[aria-label="What I have"]');
+
+  it("stands beside one's own pay", async () => {
+    await show(<MyPay />, { "GET /me/pay": json(200, mine()), "GET /me/assets": held }, staffMe());
+    expect(section()!.textContent).toContain("A-0007 Phone");
+    expect(section()!.textContent).toContain("Since 1 Dec 2026 · Good");
+  });
+
+  it("is shown also when the shop hides pay from its staff", async () => {
+    const refusal = "This shop doesn't show staff their own attendance and pay.";
+    await show(<MyPay />, { "GET /me/pay": json(403, { error: { code: "FORBIDDEN", message: refusal } }), "GET /me/assets": held }, staffMe());
+    expect(document.body.textContent).toContain(refusal);
+    expect(section()!.textContent).toContain("A-0007 Phone");
+  });
+
+  it("is left out with nothing held", async () => {
+    await show(<MyPay />, { "GET /me/pay": json(200, mine()), "GET /me/assets": json(200, { assets: [] }) }, staffMe());
+    expect(section()).toBeNull();
+  });
+
+  const hidden = () => makeMe({ role: "Staff", ownPay: false, linked: true });
+
+  it("is the whole page where the shop hides pay, which is not asked for", async () => {
+    await show(<MyPay />, { "GET /me/assets": held }, hidden());
+    expect(document.querySelector("h1")!.textContent).toBe("What I have");
+    expect(section()!.textContent).toContain("A-0007 Phone");
+    expect(sent.map((s) => s.path)).toEqual(["/me/assets"]);
+    expect(document.body.textContent).not.toContain("attendance");
+  });
+
+  it("says so there when nothing is with them", async () => {
+    await show(<MyPay />, { "GET /me/assets": json(200, { assets: [] }) }, hidden());
+    expect(document.body.textContent).toContain("Nothing is with you at the moment.");
+  });
+
+  it("says there why it could not be read, and tries again", async () => {
+    let asked = 0;
+    await show(<MyPay />, { "GET /me/assets": () => (asked++ === 0 ? json(500, { error: { code: "INTERNAL", message: "It broke." } }) : json(200, { assets: [{ no: 7, name: "Phone", since: "2026-12-01", condition: "good" }] })) }, hidden());
+    expect(document.body.textContent).toContain("It broke.");
+    expect(document.body.textContent).not.toContain("Nothing is with you");
+    await click([...document.querySelectorAll("button")].find((b) => /again|retry/i.test(b.textContent!))!);
+    expect(section()!.textContent).toContain("A-0007 Phone");
   });
 });

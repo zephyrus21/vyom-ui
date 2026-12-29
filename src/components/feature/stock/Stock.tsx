@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { Ellipsis, Loader2, PackageMinus, PackagePlus, Plus, Upload } from "lucide-react";
+import { ClipboardCheck, Ellipsis, Loader2, PackageMinus, PackagePlus, Plus, Upload } from "lucide-react";
 import type { z } from "zod";
 import { useSession } from "@/components/system/SessionProvider.tsx";
 import { pill } from "@/components/feature/customers/PagedList.tsx";
@@ -12,7 +12,7 @@ import { Page, useMedia } from "@/components/ui/Page.tsx";
 import { useBranch } from "@/lib/branch-store.ts";
 import { ApiError, api, messageOf } from "@/lib/api.ts";
 import { moneyText } from "@/lib/money.ts";
-import { shortText } from "@/lib/stock-form.ts";
+import { rightFor, shortText } from "@/lib/stock-form.ts";
 import { toast } from "@/lib/ui-store.ts";
 import { toneOf } from "@/lib/tone.ts";
 import { hasPermission, type PermissionKey } from "@/shared/permissions.ts";
@@ -24,9 +24,12 @@ import { ProductDetail } from "./ProductDetail.tsx";
 import { StockInModal } from "./StockInModal.tsx";
 import { StockOutModal } from "./StockOutModal.tsx";
 import { CorrectCountModal } from "./CorrectCount.tsx";
+import { ConsumableView, UsedThisMonth } from "@/components/feature/consumables/ConsumableView.tsx";
+import { CountForm } from "@/components/feature/consumables/CountForm.tsx";
+import { UseForm } from "@/components/feature/consumables/UseForm.tsx";
 
 type Sort = "added" | "name" | "stock" | "expiry";
-type Query = { search: string; categoryId: string; status: "low" | "expiring" | "short" | null; sort: Sort };
+type Query = { search: string; categoryId: string; status: "low" | "out" | "expiring" | "short" | null; sort: Sort };
 type ListPage = z.infer<typeof productListResponse>;
 type Summary = z.infer<typeof summaryResponse>;
 type Category = { id: string; name: string };
@@ -45,6 +48,8 @@ export type StockDialog =
   | { kind: "stockIn"; productId?: string }
   | { kind: "stockOut"; productId?: string }
   | { kind: "count"; productId: string }
+  | { kind: "use"; productId?: string }
+  | { kind: "countAll" }
   | { kind: "import" };
 
 const PAGE = 50;
@@ -59,11 +64,32 @@ const menuItemClass = `${secondaryButton} w-full justify-start`;
 // As tall as the category box beside them.
 const pillClass = `${pill} !min-h-12`;
 
-function listPath(query: Query, offset: number): string {
+const STATUSES = ["low", "out", "expiring"] as const;
+// The consumables page keeps its filters in its address, so that other screens can open it filtered.
+function queryFrom(address: string): Query {
+  const at = new URLSearchParams(address);
+  return {
+    search: at.get("search") ?? "",
+    categoryId: at.get("category") ?? "",
+    status: STATUSES.find((s) => s === at.get("status")) ?? null,
+    sort: SORTS.find((s) => s.value === at.get("sort"))?.value ?? "added",
+  };
+}
+function addressOf(query: Query): string {
+  return new URLSearchParams({
+    ...(query.search && { search: query.search }),
+    ...(query.categoryId && { category: query.categoryId }),
+    ...(query.status && { status: query.status }),
+    ...(query.sort !== "added" && { sort: query.sort }),
+  }).toString();
+}
+
+function listPath(query: Query, offset: number, own: boolean): string {
   const params = new URLSearchParams({ sort: query.sort, offset: String(offset) });
   if (query.search) params.set("search", query.search);
   if (query.categoryId) params.set("categoryId", query.categoryId);
   if (query.status) params.set("status", query.status);
+  if (own) params.set("use", "own");
   return `/products?${params}`;
 }
 
@@ -78,10 +104,11 @@ function isFiltered(query: Query): boolean {
 }
 
 // The result line, as sighted users read it and screen readers are told it.
-function describe(total: number, loaded: number, filtered: boolean): string {
-  if (total === 0) return filtered ? "No products match" : "No products yet";
-  if (loaded < total) return `Showing ${loaded} of ${total} products`;
-  return total === 1 ? "1 product" : `${total} products`;
+function describe(total: number, loaded: number, filtered: boolean, own: boolean): string {
+  const [one, many] = own ? ["consumable", "consumables"] : ["product", "products"];
+  if (total === 0) return filtered ? `No ${many} match` : `No ${many} yet`;
+  if (loaded < total) return `Showing ${loaded} of ${total} ${many}`;
+  return total === 1 ? `1 ${one}` : `${total} ${many}`;
 }
 
 // What a scan found: the product, and the size or colour the barcode belongs to.
@@ -90,18 +117,38 @@ function foundText(row: ProductListRow, code: string): string {
   return `Found ${row.name}${variant ? `, ${variant.optionValues.join(" / ")}` : ""}`;
 }
 
-// The stock screen: search and filters, and the products of the active branch, 50 at a time.
+// The stock screen: search and filters, and the products of the active branch, 50 at a time. With `own` (the page's
+// address) it is the consumables screen: the same list of what is for own use, used and counted instead of sold.
 // Each load carries the key it answers; only the newest load's answer is kept, and a branch change clears the rows.
-export function Stock({ initialStatus = null }: { initialStatus?: "low" | "expiring" | null }) {
+export function Stock({ initialStatus = null, own }: { initialStatus?: "low" | "expiring" | null; own?: string }) {
   const { me } = useSession();
   const branchId = useBranch((state) => state.activeBranchId);
   const branch = me.branches.find((item) => item.id === branchId);
   const closed = branch !== undefined && !branch.isOpen && me.user.role !== "Owner";
   const can = (key: PermissionKey) => hasPermission(me.user, key);
-  const canMenu = can("items.edit") || can("stock.view") || can("items.delete") || (!closed && (can("stock.in") || can("stock.out")));
+  const isOwn = own !== undefined;
+  const may = (act: Parameters<typeof rightFor>[1]) => can(rightFor(isOwn, act));
+  // Goods for sale go in and out by these; what is for own use is used, and counted, instead.
+  const canIn = !closed && may("in");
+  const canOut = !closed && may("out");
+  const canMenu = may("edit") || may("view") || may("delete") || canIn || canOut;
 
-  const [typed, setTyped] = useState("");
-  const [query, setQuery] = useState<Query>({ search: "", categoryId: "", status: initialStatus, sort: "added" });
+  const [query, setQuery] = useState<Query>(() => (own === undefined ? { search: "", categoryId: "", status: initialStatus, sort: "added" } : queryFrom(own)));
+  const [typed, setTyped] = useState(query.search);
+  // A link to this page with other filters, or Back: the list follows the address.
+  const [seen, setSeen] = useState(own);
+  if (own !== seen) {
+    setSeen(own);
+    if (own !== undefined && own !== addressOf(query)) {
+      setQuery(queryFrom(own));
+      setTyped(queryFrom(own).search);
+    }
+  }
+  useEffect(() => {
+    if (!isOwn) return;
+    const address = addressOf(query);
+    if (address !== window.location.search.slice(1)) window.history.replaceState(null, "", address ? `?${address}` : window.location.pathname);
+  }, [isOwn, query]);
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<Loaded | null>(null);
   const [failure, setFailure] = useState<{ key: string; message: string } | null>(null);
@@ -151,7 +198,9 @@ export function Stock({ initialStatus = null }: { initialStatus?: "low" | "expir
   const filtered = isFiltered(query);
   const total = current?.list.total ?? 0;
   const loaded = current?.list.items.length ?? 0;
-  const status = loadError !== null ? "Products could not be loaded" : busy ? "Loading products" : describe(total, loaded, filtered);
+  const many = isOwn ? "consumables" : "products";
+  const notLoaded = isOwn ? "Consumables could not be loaded" : "Products could not be loaded";
+  const status = loadError !== null ? notLoaded : busy ? `Loading ${many}` : describe(total, loaded, filtered, isOwn);
 
   const currency = me.shop.currency;
   // Typing waits for a pause. Enter (below) searches at once instead.
@@ -185,14 +234,14 @@ export function Stock({ initialStatus = null }: { initialStatus?: "low" | "expir
     const wantOpen = openOnLoad.current;
     openOnLoad.current = false;
     const offsets = Array.from({ length: pages }, (_, i) => i * PAGE);
-    Promise.all([Promise.all(offsets.map((offset) => api<ListPage>("GET", listPath(query, offset)))), api<Summary>("GET", "/products/summary")]).then(
+    Promise.all([Promise.all(offsets.map((offset) => api<ListPage>("GET", listPath(query, offset, isOwn)))), api<Summary>("GET", isOwn ? "/products/summary?use=own" : "/products/summary")]).then(
       ([pageList, summary]) => {
         if (id !== generation.current) return;
         const items = unique(pageList.flatMap((page) => page.items));
         const total = pageList[0].total;
         setResult({ key, branchId, list: { total, items }, summary, more: { busy: false, error: null } });
         setFailure(null);
-        setAnnounce(describe(total, items.length, isFiltered(query)));
+        setAnnounce(describe(total, items.length, isFiltered(query), isOwn));
         const hit = wantOpen ? markMatch(items) : null;
         if (hit !== null) setAnnounce(foundText(hit, query.search));
       },
@@ -201,10 +250,10 @@ export function Stock({ initialStatus = null }: { initialStatus?: "low" | "expir
         if (id !== generation.current) return;
         focusPlan.current = null;
         setFailure({ key, message: messageOf(failed) });
-        setAnnounce("Products could not be loaded");
+        setAnnounce(notLoaded);
       },
     );
-  }, [query, branchId, attempt]);
+  }, [query, branchId, attempt, isOwn, notLoaded]);
 
   // Scrolls the found row into view once it is on screen.
   useEffect(() => {
@@ -307,7 +356,7 @@ export function Stock({ initialStatus = null }: { initialStatus?: "low" | "expir
     setAnnounce("");
     if (current !== null && text === query.search) {
       const hit = markMatch(current.list.items);
-      const message = hit !== null ? foundText(hit, text) : describe(current.list.total, current.list.items.length, filtered);
+      const message = hit !== null ? foundText(hit, text) : describe(current.list.total, current.list.items.length, filtered, isOwn);
       // Cleared above; set on the next tick, so the same message is announced again.
       setTimeout(() => setAnnounce(message), 0);
       return;
@@ -322,7 +371,7 @@ export function Stock({ initialStatus = null }: { initialStatus?: "low" | "expir
     const id = generation.current;
     const offset = current.list.items.length;
     setResult((r) => r && { ...r, more: { busy: true, error: null } });
-    api<ListPage>("GET", listPath(query, offset)).then(
+    api<ListPage>("GET", listPath(query, offset, isOwn)).then(
       (page) => {
         moreInFlight.current = false;
         if (id !== generation.current) return;
@@ -330,7 +379,7 @@ export function Stock({ initialStatus = null }: { initialStatus?: "low" | "expir
         // The button goes once the last page is in; focus then moves to the first new row.
         if (page.total <= items.length) focusPlan.current = { index: offset };
         setResult((r) => r && { ...r, list: { total: page.total, items }, more: { busy: false, error: null } });
-        setAnnounce(describe(page.total, items.length, filtered));
+        setAnnounce(describe(page.total, items.length, filtered, isOwn));
       },
       (failed: unknown) => {
         moreInFlight.current = false;
@@ -355,14 +404,14 @@ export function Stock({ initialStatus = null }: { initialStatus?: "low" | "expir
       await api<null>("DELETE", `/products/${row.id}`);
       setDeleting(null);
       setDetailId((open) => (open === row.id ? null : open));
-      toast("Product deleted", "success");
+      toast(isOwn ? "Consumable deleted" : "Product deleted", "success");
       focusPlan.current = { index };
       reload();
     } catch (failed) {
       if (failed instanceof ApiError && failed.code === "NOT_FOUND") {
         setDeleting(null);
         setDetailId((open) => (open === row.id ? null : open));
-        toast("Someone else has already deleted this product.", "info");
+        toast(`Someone else has already deleted this ${isOwn ? "consumable" : "product"}.`, "info");
         focusPlan.current = { index };
         reload();
       } else {
@@ -385,7 +434,7 @@ export function Stock({ initialStatus = null }: { initialStatus?: "low" | "expir
   };
 
   const setFilter = (patch: Partial<Query>) => setQuery((q) => ({ ...q, ...patch }));
-  const statusTile = (status: "low" | "expiring" | "short") => setFilter({ status: query.status === status ? null : status });
+  const statusTile = (status: "low" | "out" | "expiring" | "short") => setFilter({ status: query.status === status ? null : status });
   // What is chosen in the category box or behind "Filters"; the Low pill shows itself. Sort is no filter.
   const chosenCount = (query.categoryId ? 1 : 0) + (query.status === "expiring" || query.status === "short" ? 1 : 0);
 
@@ -444,7 +493,7 @@ export function Stock({ initialStatus = null }: { initialStatus?: "low" | "expir
     ),
   });
   const warnings = [
-    ...(shown !== null && shopShown?.usesExpiry ? [warning("expiring", "Expiring", shown.summary.expiring)] : []),
+    ...(shown !== null && shopShown?.usesExpiry ? [warning("expiring", isOwn ? "Expires soon" : "Expiring", shown.summary.expiring)] : []),
     ...(shown !== null && (shown.summary.short > 0 || query.status === "short") ? [warning("short", "Sold without stock", shown.summary.short)] : []),
   ];
 
@@ -466,28 +515,47 @@ export function Stock({ initialStatus = null }: { initialStatus?: "low" | "expir
 
   const headerActions = (
     <>
-      {!closed && can("stock.in") && (
-        <button type="button" onClick={() => setDialog({ kind: "stockIn" })} className={secondaryButton}>
-          <PackagePlus size={18} aria-hidden />
-          Stock in
-        </button>
+      {isOwn ? (
+        <>
+          {canIn && (
+            <button type="button" onClick={() => setDialog({ kind: "use" })} className={primaryButton}>
+              <PackageMinus size={18} aria-hidden />
+              Use
+            </button>
+          )}
+          {canOut && (
+            <button type="button" onClick={() => setDialog({ kind: "countAll" })} className={secondaryButton}>
+              <ClipboardCheck size={18} aria-hidden />
+              Count
+            </button>
+          )}
+        </>
+      ) : (
+        <>
+          {canIn && (
+            <button type="button" onClick={() => setDialog({ kind: "stockIn" })} className={secondaryButton}>
+              <PackagePlus size={18} aria-hidden />
+              Stock in
+            </button>
+          )}
+          {canOut && (
+            <button type="button" onClick={() => setDialog({ kind: "stockOut" })} className={secondaryButton}>
+              <PackageMinus size={18} aria-hidden />
+              Stock out
+            </button>
+          )}
+        </>
       )}
-      {!closed && can("stock.out") && (
-        <button type="button" onClick={() => setDialog({ kind: "stockOut" })} className={secondaryButton}>
-          <PackageMinus size={18} aria-hidden />
-          Stock out
-        </button>
-      )}
-      {can("items.create") && (
+      {may("create") && (
         <button type="button" onClick={() => setDialog({ kind: "import" })} className={secondaryButton}>
           <Upload size={18} aria-hidden />
           <span className="sr-only sm:not-sr-only">Import</span>
         </button>
       )}
-      {can("items.create") && (
-        <button type="button" onClick={() => setDialog({ kind: "product" })} className={primaryButton}>
+      {may("create") && (
+        <button type="button" onClick={() => setDialog({ kind: "product" })} className={isOwn ? secondaryButton : primaryButton}>
           <Plus size={18} aria-hidden />
-          Add product
+          {isOwn ? "Add consumable" : "Add product"}
         </button>
       )}
     </>
@@ -495,12 +563,15 @@ export function Stock({ initialStatus = null }: { initialStatus?: "low" | "expir
 
   return (
     <Page
-      title="Stock"
+      title={isOwn ? "Consumables" : "Stock"}
       actions={headerActions}
       detail={
-        detailId !== null && (
+        detailId !== null &&
+        (isOwn ? (
+          <ConsumableView key={detailId} productId={detailId} reloadKey={attempt} onClose={closeDetail} onDone={reload} />
+        ) : (
           <ProductDetail key={detailId} productId={detailId} reloadKey={attempt} onClose={closeDetail} onDone={reload} />
-        )
+        ))
       }
     >
     <div className="min-w-0 space-y-3">
@@ -535,9 +606,16 @@ export function Stock({ initialStatus = null }: { initialStatus?: "low" | "expir
               All {shown && figure(shown.summary.products)}
             </button>
             <button type="button" aria-pressed={query.status === "low"} onClick={() => statusTile("low")} className={pillClass}>
-              Low or out {shown && figure(shown.summary.lowOrOut)}
+              {/* For own use, low and out are shown apart. */}
+              {isOwn ? "Low" : "Low or out"} {shown && figure(isOwn ? shown.summary.lowOrOut - (shown.summary.out ?? 0) : shown.summary.lowOrOut)}
             </button>
+            {isOwn && (
+              <button type="button" aria-pressed={query.status === "out"} onClick={() => statusTile("out")} className={pillClass}>
+                Out {shown && figure(shown.summary.out ?? 0)}
+              </button>
+            )}
             {warnings.filter((w) => w.shown).map((w) => w.pill)}
+            {isOwn && <UsedThisMonth stamp={attempt} onChanged={reload} closed={closed} className={pillClass} />}
             {roomy && <div className="w-44">{categoryBox(true)}</div>}
           </>
         }
@@ -557,7 +635,7 @@ export function Stock({ initialStatus = null }: { initialStatus?: "low" | "expir
             </div>
             {!roomy && <div className="min-w-0">{categoryBox(false)}</div>}
             {warnings.filter((w) => !w.shown).map((w) => w.pill)}
-            {shown !== null && (
+            {shown !== null && !isOwn && (
               <>
                 <div className="min-w-0">
                   <p className={labelClass}>Stock value</p>
@@ -586,6 +664,7 @@ export function Stock({ initialStatus = null }: { initialStatus?: "low" | "expir
         {busy && <Loader2 size={16} className="animate-spin" aria-hidden />}
         {status}
       </p>
+      {isOwn && total > 0 && <p className="text-[13px] text-ink-muted">Consumables only: goods for sale used in the shop are not counted here.</p>}
       <p role="status" aria-live="polite" className="sr-only">
         {announce}
       </p>
@@ -598,15 +677,18 @@ export function Stock({ initialStatus = null }: { initialStatus?: "low" | "expir
                 Clear filters
               </button>
             ) : (
-              <p className="text-[14px] text-ink-muted">{can("items.create") ? "Use Add product to make the first one." : ""}</p>
+              <div className="max-w-prose space-y-1 text-[14px] text-ink-muted">
+                {isOwn && <p>A consumable is something the shop uses up and never sells, such as carry bags, till rolls or cleaning supplies.</p>}
+                <p>{may("create") ? `Use ${isOwn ? "Add consumable" : "Add product"} to make the first one.` : ""}</p>
+              </div>
             )
           ) : (
             // The container is the list only: older Safari and Android hold a `position: fixed` dialog inside one.
             <div className="@container">
               <div aria-hidden className={`hidden items-center gap-x-3 pb-2 text-[14px] font-medium text-ink-muted @min-[52rem]:grid ${ROW_COLUMNS}`}>
-                <span className="col-span-2">Product</span>
+                <span className="col-span-2">{isOwn ? "Consumable" : "Product"}</span>
                 <span>Category</span>
-                <span className="text-right">Price</span>
+                <span className="text-right">{isOwn ? "Unit" : "Price"}</span>
                 <span className="text-right">In stock</span>
               </div>
               <ul className="divide-y divide-line-soft">
@@ -622,12 +704,13 @@ export function Stock({ initialStatus = null }: { initialStatus?: "low" | "expir
                     menu={actionsButton(row)}
                     tone={toneFor(row)}
                     chosen={detailId === row.id}
-                    onOpen={can("stock.view") ? () => openDetail(row) : undefined}
+                    onOpen={may("view") ? () => openDetail(row) : undefined}
+                    quick={isOwn ? "Use" : undefined}
                     onStockIn={
-                      !closed && can("stock.in") && row.countsStock
+                      canIn && row.countsStock
                         ? (from) => {
                             from.focus();
-                            setDialog({ kind: "stockIn", productId: row.id });
+                            setDialog({ kind: isOwn ? "use" : "stockIn", productId: row.id });
                           }
                         : undefined
                     }
@@ -656,7 +739,7 @@ export function Stock({ initialStatus = null }: { initialStatus?: "low" | "expir
       {menuRow !== null && (
         <Modal title={menuRow.name} onClose={() => setMenuRow(null)}>
           <ul className="space-y-2.5">
-            {can("items.edit") && (
+            {may("edit") && (
               <li>
                 <button
                   type="button"
@@ -670,7 +753,7 @@ export function Stock({ initialStatus = null }: { initialStatus?: "low" | "expir
                 </button>
               </li>
             )}
-            {can("stock.view") && (
+            {may("view") && (
               <li>
                 <button
                   type="button"
@@ -684,7 +767,21 @@ export function Stock({ initialStatus = null }: { initialStatus?: "low" | "expir
                 </button>
               </li>
             )}
-            {!closed && can("stock.in") && menuRow.countsStock && (
+            {isOwn && canIn && (
+              <li>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenuRow(null);
+                    setDialog({ kind: "use", productId: menuRow.id });
+                  }}
+                  className={menuItemClass}
+                >
+                  Use
+                </button>
+              </li>
+            )}
+            {canIn && menuRow.countsStock && (
               <li>
                 <button
                   type="button"
@@ -698,7 +795,7 @@ export function Stock({ initialStatus = null }: { initialStatus?: "low" | "expir
                 </button>
               </li>
             )}
-            {!closed && can("stock.out") && menuRow.countsStock && (
+            {canOut && menuRow.countsStock && (
               <li>
                 <button
                   type="button"
@@ -708,11 +805,11 @@ export function Stock({ initialStatus = null }: { initialStatus?: "low" | "expir
                   }}
                   className={menuItemClass}
                 >
-                  Stock out
+                  {isOwn ? "Take out" : "Stock out"}
                 </button>
               </li>
             )}
-            {!closed && can("stock.out") && menuRow.variants.some((v) => shortText(v.short, menuRow.unitName, menuRow.pieceUnitName)) && (
+            {canOut && menuRow.variants.some((v) => shortText(v.short, menuRow.unitName, menuRow.pieceUnitName)) && (
               <li>
                 <button
                   type="button"
@@ -726,7 +823,7 @@ export function Stock({ initialStatus = null }: { initialStatus?: "low" | "expir
                 </button>
               </li>
             )}
-            {can("items.delete") && (
+            {may("delete") && (
               <li>
                 <button type="button" onClick={() => openDelete(menuRow)} className={`${menuItemClass} text-danger`}>
                   Delete
@@ -740,7 +837,7 @@ export function Stock({ initialStatus = null }: { initialStatus?: "low" | "expir
       {deleting !== null && (
         <Modal title={`Delete ${deleting.name}?`} onClose={() => setDeleting(null)} busy={deleteBusy}>
           <p className="text-[14px] text-ink-muted [overflow-wrap:anywhere]">
-            {"This can't be undone. A product with stock history is hidden rather than erased. Either way, its name and barcodes can be used again."}
+            {`This can't be undone. ${isOwn ? "One" : "A product"} with stock history is hidden rather than erased. Either way, its name and barcodes can be used again.`}
           </p>
           {deleteError !== null && (
             <p role="alert" className="mt-3 rounded-xl border border-danger bg-danger-bg px-3.5 py-2.5 text-[14px] font-semibold text-ink">
@@ -759,7 +856,9 @@ export function Stock({ initialStatus = null }: { initialStatus?: "low" | "expir
         </Modal>
       )}
 
-      {dialog?.kind === "product" && <ProductModal productId={dialog.productId} onClose={() => setDialog(null)} onDone={reload} />}
+      {dialog?.kind === "use" && <UseForm productId={dialog.productId} onClose={() => setDialog(null)} onDone={reload} onScanned={takeScan} />}
+      {dialog?.kind === "countAll" && <CountForm onClose={() => setDialog(null)} onSaved={reload} />}
+      {dialog?.kind === "product" && <ProductModal ownUse={isOwn} productId={dialog.productId} onClose={() => setDialog(null)} onDone={reload} />}
       {dialog?.kind === "import" && <ImportModal onClose={() => setDialog(null)} onDone={reload} />}
       {dialog?.kind === "stockIn" && <StockInModal productId={dialog.productId} onClose={() => setDialog(null)} onDone={reload} onScanned={takeScan} />}
       {dialog?.kind === "stockOut" && <StockOutModal productId={dialog.productId} onClose={() => setDialog(null)} onDone={reload} onScanned={takeScan} />}

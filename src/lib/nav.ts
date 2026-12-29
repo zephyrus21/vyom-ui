@@ -13,7 +13,7 @@ export function staffTabs(who: Access): StaffTab[] {
 }
 
 // Dashboard leads the menu. Settings is open to everyone signed in. Billing needs bill.create and comes next;
-// then Bills (bill.history), Stock (stock.view),
+// then Bills (bill.history), Stock (stock.view), Consumables (consumables.view), Assets (assets.view),
 // Purchases (suppliers.view) and Customers (to see them, or to receive udhaar). Staff shows when one of its tabs does.
 // Reports stands after the daily work, so that on a computer it is under "More" and not one of those.
 export function navItems(who: Access): NavItem[] {
@@ -22,6 +22,8 @@ export function navItems(who: Access): NavItem[] {
   if (hasPermission(who, "bill.create")) items.push({ key: "billing", href: "/billing", label: "Billing" });
   if (hasPermission(who, "bill.history")) items.push({ key: "bills", href: "/bills", label: "Bills" });
   if (hasPermission(who, "stock.view")) items.push({ key: "stock", href: "/stock", label: "Stock" });
+  if (hasPermission(who, "consumables.view")) items.push({ key: "consumables", href: "/consumables", label: "Consumables" });
+  if (hasPermission(who, "assets.view")) items.push({ key: "assets", href: "/assets", label: "Assets" });
   if (hasPermission(who, "suppliers.view")) items.push({ key: "purchases", href: "/purchases", label: "Purchases" });
   if ((["customers.view", "credit.receive"] as const).some((key) => hasPermission(who, key))) {
     items.push({ key: "customers", href: "/customers", label: "Customers" });

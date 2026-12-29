@@ -25,7 +25,7 @@ export function Dashboard() {
 
   const can = (key: PermissionKey) => hasPermission(me.user, key);
   // Without a right to any of its lines "Needs attention" could only claim what it cannot know.
-  const anyLine = can("stock.view") || can("expense.view") || can("attendance.view") || can("cashbook.close") || can("suppliers.financial") || (can("suppliers.view") && can("items.cost"));
+  const anyLine = can("stock.view") || can("consumables.view") || can("assets.view") || can("expense.view") || can("attendance.view") || can("cashbook.close") || can("suppliers.financial") || (can("suppliers.view") && can("items.cost"));
   const may = (card: Card) => CARD_NEEDS[card].every(can) && (card !== "attention" || anyLine);
   const prefs = cardPrefs(me.dashboard ?? { hidden: [], order: [...CARDS] });
   const cards = prefs.order.filter(may);

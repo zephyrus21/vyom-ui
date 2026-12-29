@@ -362,3 +362,25 @@ describe("on a wide screen", () => {
     expect(region().contains(document.activeElement)).toBe(true);
   });
 });
+
+describe("an expense of an asset", () => {
+  const of = (asset: ExpenseDetail["asset"]) => ({
+    "POST /expenses/search": json(200, { items: [detail({ asset })], next: null, total: "50.00", categories: [] }),
+    "GET /expenses/:id": json(200, detail({ asset })),
+  });
+
+  it("names it, in the list and in the view, where it opens it", async () => {
+    await show(of({ id: id(90), no: 8, name: "Fridge" }));
+    expect(document.querySelector("li button")!.textContent).toContain("A-0008 Fridge");
+    await row();
+    const link = dialog().querySelector("a")!;
+    expect([link.textContent, link.getAttribute("href")]).toEqual(["A-0008 Fridge", "/assets?search=A-0008"]);
+  });
+
+  it("gives only its number, and no link, without assets.view", async () => {
+    await show(of({ id: id(90), no: 8 }), makeMe({ role: "Staff", permissions: ["expense.view"] }));
+    await row();
+    expect(dialog().textContent).toContain("AssetA-0008");
+    expect(dialog().querySelector("a")).toBeNull();
+  });
+});

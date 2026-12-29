@@ -360,3 +360,44 @@ describe("after the review", () => {
     expect(document.activeElement).toBe(button(document.body, "People"));
   });
 });
+
+describe("what a person has", () => {
+  const holding = { assets: [{ id: id(90), no: 1, name: "Fridge", state: "person", categoryName: "Kitchen" }], next: null };
+  const links = () => [...dialog().querySelectorAll('section[aria-label="Has now"] a')].map((a) => [a.textContent, a.getAttribute("href")]);
+
+  it("is listed under Has now, each opening its asset", async () => {
+    await show({ "GET /assets": json(200, holding) });
+    await open();
+    expect(sent.map((s) => s.path)).toContain(`/assets?person=${RAVI}`);
+    expect(links()).toEqual([["A-0001 Fridge", "/assets?search=A-0001"]]);
+  });
+
+  it("shows no section with nothing held, and asks nothing without assets.view", async () => {
+    await show({ "GET /assets": json(200, { assets: [], next: null }) });
+    await open();
+    expect(dialog().querySelector('section[aria-label="Has now"]')).toBeNull();
+    view!.unmount();
+    await show({}, staff("staff.manage"));
+    await open();
+    expect(sent.some((s) => s.path.startsWith("/assets"))).toBe(false);
+  });
+
+  it("is named after their last day is saved, which it does not stop", async () => {
+    await show({ "GET /assets": json(200, holding), [`POST /people/${RAVI}/left`]: json(200, { stillHas: [{ no: 1, name: "Fridge" }, { no: 12, name: "Phone" }] }) });
+    await open();
+    await press("Mark as left");
+    await press("Mark as left", dialog());
+    expect(requests("POST", `/people/${RAVI}/left`)).toHaveLength(1);
+    const said = dialog().querySelector('[role="status"]')!;
+    expect(said.textContent).toBe("Ravi still has A-0001 Fridge, A-0012 Phone. Take them back in Assets.");
+    expect(document.activeElement).toBe(said);
+  });
+
+  it("is named without sending to take it back who may not", async () => {
+    await show({ [`POST /people/${RAVI}/left`]: json(200, { stillHas: [{ no: 1, name: "Fridge" }] }) }, staff("staff.manage"));
+    await open();
+    await press("Mark as left");
+    await press("Mark as left", dialog());
+    expect(dialog().querySelector('[role="status"]')!.textContent).toBe("Ravi still has A-0001 Fridge.");
+  });
+});

@@ -21,10 +21,13 @@ describe("presetChoices", () => {
 });
 
 describe("hiddenPermissions", () => {
-  it("returns what a preset holds for features that have no checkbox yet", () => {
-    expect(hiddenPermissions(ROLE_PRESETS.Manager)).toEqual(ROLE_PRESETS.Manager.filter((key) => !AVAILABLE_PERMISSIONS.includes(key)));
-    expect(hiddenPermissions(ROLE_PRESETS.Manager)).toContain("assets.view");
-    expect(hiddenPermissions(ROLE_PRESETS.Cashier)).toEqual([]);
+  it("returns what a preset holds that has no checkbox", () => {
+    expect(hiddenPermissions(ROLE_PRESETS.Admin)).toEqual(["bill.delete", "cashbook.reopen"]);
+  });
+
+  // The other presets name only rights that are on screen: none of them gives anything out unseen.
+  it("finds none in the other presets", () => {
+    for (const role of ["Manager", "Cashier", "Storekeeper"] as const) expect(hiddenPermissions(ROLE_PRESETS[role])).toEqual([]);
   });
 
   it("leaves out the permissions that are on screen", () => {

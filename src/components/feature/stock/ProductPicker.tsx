@@ -6,12 +6,33 @@ import type { z } from "zod";
 import { inputClass, labelClass } from "@/components/feature/settings/Field.tsx";
 import { api, messageOf } from "@/lib/api.ts";
 import { variantLabel } from "@/lib/stock-form.ts";
+import { hasPermission, type Access } from "@/shared/permissions.ts";
 import type { productListResponse, productRow } from "@/shared/product-schemas.ts";
 import { stockText } from "@/shared/stock-rules.ts";
 
 type Row = z.infer<typeof productRow>;
 type Query = { text: string; nonce: number };
 const SEARCH_WAIT_MS = 250;
+
+// Which products are asked for: goods for sale, what is for own use, or both, as a purchase holds both.
+export type Use = "sale" | "own" | "both";
+
+// Who may see what is for own use searches it too, on a purchase.
+export function purchaseUse(who: Access): Use {
+  if (!hasPermission(who, "consumables.view")) return "sale";
+  return hasPermission(who, "stock.view") ? "both" : "own";
+}
+
+// The API answers one use at a time.
+export async function findProducts(params: Record<string, string>, use: Use): Promise<Row[]> {
+  const uses = use === "both" ? ["sale", "own"] : [use];
+  const pages = await Promise.all(
+    uses.map((u) => api<z.infer<typeof productListResponse>>("GET", `/products?${new URLSearchParams({ ...params, ...(u === "own" && { use: u }) })}`)),
+  );
+  if (pages.length === 1) return pages[0]!.items;
+  // A product marked between the two requests is in both: once is enough.
+  return [...new Map(pages.flatMap((p) => p.items).map((row) => [row.id, row])).values()];
+}
 
 // The variant that was scanned, else the first three.
 const variantsShown = (row: Row, text: string) => {
@@ -37,10 +58,12 @@ export function ProductPicker({
   onChoose,
   onNewInput,
   start,
+  use = "sale",
 }: {
   onChoose: (row: Row, variantId: string | null, text: string) => void;
   onNewInput?: () => void;
   start?: PickerStart;
+  use?: Use;
 }) {
   const inputId = useId();
   const hintId = `${inputId}-hint`;
@@ -71,15 +94,14 @@ export function ProductPicker({
   useEffect(() => {
     if (query.text === "") return;
     let newest = true;
-    const params = new URLSearchParams({ search: query.text, sort: "name", offset: "0" });
-    api<z.infer<typeof productListResponse>>("GET", `/products?${params}`).then(
-      (page) => {
+    findProducts({ search: query.text, sort: "name", offset: "0" }, use).then(
+      (items) => {
         if (!newest) return;
-        setAnswer({ query, items: page.items });
+        setAnswer({ query, items });
         setFailure(null);
         if (chooser.current !== query) return;
         // A barcode that matches one product exactly chooses it, with the variant that has it.
-        const matches = page.items.filter((row) => row.matchedBarcode && row.countsStock);
+        const matches = items.filter((row) => row.matchedBarcode && row.countsStock);
         if (matches.length !== 1) return;
         const variant = matches[0].variants.find((v) => v.barcode === query.text);
         onChoose(matches[0], variant?.id ?? null, query.text);
@@ -168,7 +190,7 @@ export function ProductPicker({
                 className="flex min-h-11 w-full flex-col justify-center px-3.5 py-2 text-left"
               >
                 <span className="text-[15px] font-bold text-ink [overflow-wrap:anywhere]">{row.name}</span>
-                <span className="text-[13px] text-ink-muted [overflow-wrap:anywhere]">{row.categoryName ?? "No category"}</span>
+                <span className="text-[13px] text-ink-muted [overflow-wrap:anywhere]">{[use === "both" && row.ownUse ? "For own use" : null, row.categoryName ?? "No category"].filter(Boolean).join(" · ")}</span>
                 {variantsShown(row, query.text).map((v) => (
                   <span key={v.id} className="text-[13px] font-semibold text-ink [overflow-wrap:anywhere]">
                     {stockLine(row, v, query.text)}

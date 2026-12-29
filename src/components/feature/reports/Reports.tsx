@@ -73,6 +73,11 @@ function Chosen({ list }: { list: Listed[] }) {
   const month = MONTH.test(asked) && asked <= today.slice(0, 7) ? asked : today.slice(0, 7);
   const branch = me.branches.find((b) => b.id === params.get("branch"))?.id ?? "";
   const gstin = report.gstins?.find((g) => g === params.get("gstin")) ?? report.gstins?.[0] ?? "";
+  // "For sale" or "own use" is a choice only for who sees both kinds in this report.
+  const bothUses =
+    (hasPermission(me.user, "consumables.view") || hasPermission(me.user, "consumables.reports")) && (report.group !== "Stock" || hasPermission(me.user, "stock.view"));
+  const use = has("use") && bothUses ? (["sale", "own"].find((u) => u === params.get("use")) ?? "") : "";
+  const show = has("show") ? (["goods", "assets"].find((s) => s === params.get("show")) ?? "") : "";
 
   // The address keeps what was chosen, also for the next report, without filling the history.
   const choose = (changes: Record<string, string>) => {
@@ -90,6 +95,8 @@ function Chosen({ list }: { list: Listed[] }) {
     ...(has("month") && { month }),
     ...(has("branch") && branch && { branch }),
     ...(has("gstin") && gstin && { gstin }),
+    ...(use && { use }),
+    ...(show && { show }),
   }).toString();
   const path = (file: string) => `/reports/${report.key}${file}${query && `?${query}`}`;
 
@@ -132,6 +139,16 @@ function Chosen({ list }: { list: Listed[] }) {
   };
 
   const groups = [...new Set(list.map((r) => r.group))];
+  const pill = `${selectClass} !rounded-full sm:!w-64`;
+  const which = (name: "use" | "show", label: string, value: string, options: [string, string][]) => (
+    <select aria-label={label} value={value} onChange={(e) => choose({ [name]: e.target.value })} className={pill}>
+      {options.map(([option, text]) => (
+        <option key={option} value={option}>
+          {text}
+        </option>
+      ))}
+    </select>
+  );
 
   return (
     <div className="min-w-0 lg:grid lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-8">
@@ -198,10 +215,12 @@ function Chosen({ list }: { list: Listed[] }) {
           )}
         </div>
 
-        {(has("period") || has("month") || has("gstin") || (has("branch") && me.branches.length >= 2)) && (
+        {(has("period") || has("month") || has("gstin") || has("show") || (has("use") && bothUses) || (has("branch") && me.branches.length >= 2)) && (
           <div className="flex flex-wrap items-end justify-between gap-3">
             {has("period") && <PeriodPicker value={period} today={today} onChange={(p) => choose({ period: p.kind, from: p.from, to: p.to })} />}
             {has("month") && <MonthStepper month={month} last={today.slice(0, 7)} onPick={(m) => choose({ month: m })} />}
+            {has("use") && bothUses && which("use", "Goods", use, [["", "For sale and own use"], ["sale", "For sale"], ["own", "Own use"]])}
+            {has("show") && which("show", "Purchases of", show, [["", "Goods and assets"], ["goods", "Goods"], ["assets", "Assets"]])}
             {has("gstin") && (report.gstins?.length ?? 0) > 0 && (
               <select aria-label="GSTIN" value={gstin} onChange={(e) => choose({ gstin: e.target.value })} className={`${selectClass} !rounded-full sm:!w-64`}>
                 {report.gstins!.map((g) => (

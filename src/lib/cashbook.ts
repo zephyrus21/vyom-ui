@@ -61,6 +61,8 @@ const WORDS: Record<Exclude<LineKind, "move" | "count">, string> = {
   staff_advance_undone: "Staff advance undone",
   staff_back: "Advance paid back",
   staff_back_undone: "Advance repayment undone",
+  asset_sold: "Asset sold",
+  asset_sold_undone: "Asset sale undone",
   owner_in: "Owner put in",
   loan_in: "Loan received",
   other_in: "Other income",

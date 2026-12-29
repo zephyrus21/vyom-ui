@@ -92,7 +92,7 @@ export function Topbar({ menu }: { menu?: ReactNode }) {
                 {branch.isOpen ? "Open" : "Closed"}
               </span>
             ))}
-          {me.ownPay ? (
+          {me.linked ? (
             // Their account menu, which phones have too.
             <button type="button" aria-haspopup="dialog" aria-label={`Your account: ${person}`} title={person} onClick={(e) => (e.currentTarget.focus(), setAccount(true))} className="on-frame flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-on-primary/15 text-sm font-semibold">
               {initials(me.user.name)}
@@ -103,14 +103,14 @@ export function Topbar({ menu }: { menu?: ReactNode }) {
             </span>
           )}
           {/* With an account menu, phones sign out from there: both would cut the shop's name. */}
-          <SignOutButton iconOnly className={`on-frame border-0! bg-transparent! min-w-11 px-2.5! text-on-primary! ${me.ownPay ? "max-lg:hidden!" : ""}`} />
+          <SignOutButton iconOnly className={`on-frame border-0! bg-transparent! min-w-11 px-2.5! text-on-primary! ${me.linked ? "max-lg:hidden!" : ""}`} />
         </div>
       </header>
 
       {account && (
         <Modal title={me.user.name} onClose={() => setAccount(false)}>
           <Link href="/my-pay" onClick={() => setAccount(false)} className={`${secondaryButton} w-full`}>
-            My attendance and pay
+            {me.ownPay ? "My attendance and pay" : "What I have"}
           </Link>
           <SignOutButton className="mt-2.5 w-full lg:hidden" />
         </Modal>

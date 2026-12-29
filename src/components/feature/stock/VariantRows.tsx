@@ -27,6 +27,7 @@ export function RowFields({
   tracksExpiry,
   frozen,
   patch,
+  ownUse = false,
 }: {
   row: Row;
   priceLabel: string;
@@ -39,6 +40,8 @@ export function RowFields({
   tracksExpiry: boolean;
   frozen: boolean;
   patch: (p: Partial<Row>) => void;
+  /** For own use: there is no selling price. */
+  ownUse?: boolean;
 }) {
   // Opening stock typed before it stopped being possible stays on screen, with the reason.
   const blocked = !canOpening && row.openingQty.trim() !== "";
@@ -52,10 +55,10 @@ export function RowFields({
   });
   return (
     <>
-      <TextBox {...box("price", "price")} label={priceLabel} inputMode="decimal" />
+      {!ownUse && <TextBox {...box("price", "price")} label={priceLabel} inputMode="decimal" />}
       {canCost && <TextBox {...box("costPrice", "cost")} label="Cost price" inputMode="decimal" />}
       <TextBox {...box("barcode", "barcode")} label="Barcode" maxLength={64} onEnter={noSubmit} />
-      {packsOn && <TextBox {...box("piecePrice", "piece-price")} label="Piece price (optional)" hint="Leave empty to divide the pack price by the pieces in it." inputMode="decimal" />}
+      {packsOn && !ownUse && <TextBox {...box("piecePrice", "piece-price")} label="Piece price (optional)" hint="Leave empty to divide the pack price by the pieces in it." inputMode="decimal" />}
       {showOpening && <TextBox {...box("openingQty", "opening")} {...(blocked && { error: openingClosed })} label="Opening stock" hint={openingHint} inputMode="decimal" />}
       {showOpening && tracksExpiry && <TextBox {...box("openingExpiry", "expiry")} label="Expiry date" hint="Leave empty for no date." type="date" />}
     </>
@@ -73,6 +76,7 @@ export function VariantRows({
   rowErrors,
   frozen,
   onModel,
+  ownUse = false,
 }: {
   model: Model;
   canCost: boolean;
@@ -83,6 +87,7 @@ export function VariantRows({
   rowErrors: RowErrors;
   frozen: boolean;
   onModel: (next: Model) => void;
+  ownUse?: boolean;
 }) {
   const [allPrice, setAllPrice] = useState("");
   const [allCost, setAllCost] = useState("");
@@ -106,14 +111,16 @@ export function VariantRows({
 
   return (
     <div className="min-w-0 space-y-4">
-      <fieldset className="grid grid-cols-2 gap-2 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+      <fieldset className="grid grid-cols-2 gap-2 sm:grid-cols-[1fr_1fr_auto] sm:items-end" hidden={ownUse && !canCost}>
         <legend className={labelClass}>Set for all combinations</legend>
-        <div className="min-w-0">
-          <label htmlFor="all-price" className={labelClass}>
-            Price for all
-          </label>
-          <input id="all-price" inputMode="decimal" value={allPrice} readOnly={frozen} onChange={(e) => setAllPrice(e.target.value)} onKeyDown={(e) => onEnter(e, applyAll)} className={inputClass} />
-        </div>
+        {!ownUse && (
+          <div className="min-w-0">
+            <label htmlFor="all-price" className={labelClass}>
+              Price for all
+            </label>
+            <input id="all-price" inputMode="decimal" value={allPrice} readOnly={frozen} onChange={(e) => setAllPrice(e.target.value)} onKeyDown={(e) => onEnter(e, applyAll)} className={inputClass} />
+          </div>
+        )}
         {canCost && (
           <div className="min-w-0">
             <label htmlFor="all-cost" className={labelClass}>
@@ -156,7 +163,7 @@ export function VariantRows({
                 </button>
               )}
               <div className={`${levelGrid} sm:grid-cols-3`}>
-                <RowFields row={r} priceLabel="Price" errors={errs} canCost={canCost} canOpening={canOpening} openingClosed={openingClosed} packsOn={packsOn} tracksExpiry={tracksExpiry} frozen={frozen} patch={(p) => onModel(patchRow(model, r.key, p))} />
+                <RowFields row={r} ownUse={ownUse} priceLabel="Price" errors={errs} canCost={canCost} canOpening={canOpening} openingClosed={openingClosed} packsOn={packsOn} tracksExpiry={tracksExpiry} frozen={frozen} patch={(p) => onModel(patchRow(model, r.key, p))} />
               </div>
             </li>
           );

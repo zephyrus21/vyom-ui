@@ -74,19 +74,31 @@ describe("Topbar status modal", () => {
 describe("Topbar account menu", () => {
   const link = () => document.querySelector('a[href="/my-pay"]');
 
-  it("offers My attendance and pay only with ownPay, also on a phone", () => {
+  const account = () => document.querySelector('button[aria-label^="Your account"]') as HTMLButtonElement | null;
+  const open = (o: Parameters<typeof makeMe>[0]) => {
     vi.stubGlobal("fetch", vi.fn());
-    mounted = mount(<SessionProvider me={makeMe({ role: "Staff" })}><Topbar /></SessionProvider>);
-    expect(document.querySelector('[aria-label^="Your account"]')).toBeNull();
-    mounted.unmount();
-    mounted = mount(<SessionProvider me={makeMe({ role: "Staff", ownPay: true, name: "Asha Rao" })}><Topbar /></SessionProvider>);
-    const account = document.querySelector('button[aria-label^="Your account"]') as HTMLButtonElement;
-    expect(account.className).not.toMatch(/(^| )hidden( |$)/);
-    act(() => account.click());
-    expect(link()!.textContent).toBe("My attendance and pay");
+    mounted?.unmount();
+    mounted = mount(<SessionProvider me={makeMe({ role: "Staff", name: "Asha Rao", ...o })}><Topbar /></SessionProvider>);
+  };
+
+  it.each([
+    ["My attendance and pay", { ownPay: true, linked: true }],
+    ["What I have", { ownPay: false, linked: true }],
+  ])("offers %s, also on a phone", (words, o) => {
+    open(o);
+    expect(account()!.className).not.toMatch(/(^| )hidden( |$)/);
+    act(() => account()!.click());
+    expect(link()!.textContent).toBe(words);
     // Phones sign out from here: the bar has no room for both.
     expect(button(document.querySelector('[role="dialog"]')!, "Sign out")).toBeTruthy();
     act(() => (link() as HTMLAnchorElement).click());
     expect(link()).toBeNull();
+  });
+
+  it("has no menu for a login linked to nobody, and keeps sign out on the bar of a phone", () => {
+    open({});
+    expect(account()).toBeNull();
+    const out = document.querySelector<HTMLButtonElement>('header button[aria-label="Sign out"], header button[title="Sign out"]')!;
+    expect(out.className).not.toContain("max-lg:hidden");
   });
 });

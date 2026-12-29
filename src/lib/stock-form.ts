@@ -1,13 +1,14 @@
 // Helpers for the stock-in and stock-out forms. The API's rules are enforced by the shared schemas and the server; these
 // say what can be said before sending, in the form's words.
 import { ApiError } from "@/lib/api.ts";
+import type { PermissionKey } from "@/shared/permissions.ts";
 import { stockInBody } from "@/shared/product-schemas.ts";
 import { formatQty, parseQty } from "@/shared/decimal.ts";
 import { stockText } from "@/shared/stock-rules.ts";
 
 export type Count = "packs" | "pieces";
 export type Unit = { id: string; name: string; allowsDecimals: boolean };
-export type Reason = { id: string; name: string; isLoss: boolean };
+export type Reason = { id: string; name: string; isLoss: boolean; isUse?: boolean };
 export type Fields = {
   variantId: string;
   count: Count;
@@ -19,8 +20,10 @@ export type Fields = {
   reasonId: string;
   // null until the person ticks or unticks "This is a loss" by hand; until then it follows the reason.
   loss: boolean | null;
+  // Who took what is used; "" for no one named.
+  personId: string;
 };
-export const BLANK_FIELDS: Fields = { variantId: "", count: "packs", qty: "", noDate: false, date: "", source: "", notes: "", reasonId: "", loss: null };
+export const BLANK_FIELDS: Fields = { variantId: "", count: "packs", qty: "", noDate: false, date: "", source: "", notes: "", reasonId: "", loss: null, personId: "" };
 
 // The message for a quantity with decimals where the unit takes whole numbers. `pieces` is the piece unit's name when
 // the count is in packs, so the message can say how to count loose pieces. Unreadable text is left to the shared schema.
@@ -93,7 +96,7 @@ export const chooseText = (optionNames: string[]): string => `Choose ${optionNam
 
 // What is said after a save: "Added 2 pair of Running shoe, 6 / Black. Now 14 pair in stock."
 export function savedMessage(
-  mode: "in" | "out",
+  mode: "in" | "out" | "use",
   line: { qty: string; inPieces: boolean },
   product: { name: string; unitName: string; pieceUnitName: string | null },
   optionValues: string[],
@@ -101,7 +104,7 @@ export function savedMessage(
 ): string {
   const label = variantLabel(optionValues);
   const unit = line.inPieces ? product.pieceUnitName : product.unitName;
-  const amount = `${mode === "in" ? "Added" : "Took out"} ${line.qty} ${unit} of ${product.name}${label ? `, ${label}` : ""}`;
+  const amount = `${{ in: "Added", out: "Took out", use: "Used" }[mode]} ${line.qty} ${unit} of ${product.name}${label ? `, ${label}` : ""}`;
   return `${amount}. Now ${stockText(stock, product.unitName, product.pieceUnitName)} in stock.`;
 }
 
@@ -109,3 +112,18 @@ export const PAST_DATE = "That date has passed. Stock with a past date can't be 
 
 // 'YYYY-MM-DD' strings compare in date order.
 export const isPast = (date: string, today: string): boolean => date !== "" && date < today;
+
+// For what is for own use the consumables rights replace the stock and item rights, as the API has it.
+const RIGHTS = {
+  view: ["stock.view", "consumables.view"],
+  create: ["items.create", "consumables.create"],
+  edit: ["items.edit", "consumables.edit"],
+  delete: ["items.delete", "consumables.delete"],
+  in: ["stock.in", "consumables.issue"],
+  out: ["stock.out", "consumables.adjust"],
+  expiry: ["stock.expiry", "consumables.adjust"],
+} as const satisfies Record<string, readonly [PermissionKey, PermissionKey]>;
+export const rightFor = (ownUse: boolean, act: keyof typeof RIGHTS): PermissionKey => RIGHTS[act][ownUse ? 1 : 0];
+
+/** Said under a month's worth of uses, on the dashboard and in "Used this month". */
+export const usesWithoutCost = (n: number) => (n === 1 ? "1 use has no known cost" : `${n} uses have no known cost`);

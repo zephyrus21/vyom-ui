@@ -295,3 +295,46 @@ describe("print", () => {
     for (const part of ["December 2026", "GSTIN 29AAAAA0000A1Z5", "Summary", "B2B column"]) expect(out.paper[0], part).toContain(part);
   });
 });
+
+describe("consumables and assets", () => {
+  const own = {
+    reports: [
+      { key: "stock-losses", group: "Stock", title: "Stock losses", choices: ["period", "branch", "use"] },
+      { key: "suppliers-purchases", group: "Suppliers", title: "Purchases", choices: ["period", "branch", "show"] },
+      { key: "assets-register", group: "Assets", title: "Assets: register", choices: ["branch"] },
+    ],
+  };
+  const reply = (key: string) => json(200, { ...day, key, title: key });
+  const routes = { "GET /reports": json(200, own), "GET /reports/stock-losses": reply("stock-losses"), "GET /reports/suppliers-purchases": reply("suppliers-purchases"), "GET /reports/assets-register": reply("assets-register") };
+
+  it("lists the Assets group", async () => {
+    const c = await show(routes, makeMe(), "/reports?report=assets-register");
+    expect([...c.querySelectorAll('nav[aria-label="Reports"] h2')].map((h) => h.textContent)).toContain("Assets");
+    expect(select("Goods")).toBeNull();
+    expect(select("Purchases of")).toBeNull();
+    expect(asked()).toEqual(["/reports/assets-register"]);
+  });
+
+  it("asks for goods for sale, own use or all", async () => {
+    await show(routes, makeMe(), "/reports?report=stock-losses");
+    expect([...select("Goods").options].map((o) => o.textContent)).toEqual(["For sale and own use", "For sale", "Own use"]);
+    await pick(select("Goods"), "own");
+    expect(new URLSearchParams(window.location.search).get("use")).toBe("own");
+    expect(asked().at(-1)).toContain("use=own");
+    await pick(select("Goods"), "");
+    expect(asked().at(-1)).not.toContain("use=");
+  });
+
+  it("offers no such choice to who sees only one of the two, and keeps it out of what is asked", async () => {
+    await show(routes, makeMe({ role: "Staff", permissions: ["reports.view", "stock.view"] }), "/reports?report=stock-losses&use=own");
+    expect(select("Goods")).toBeNull();
+    expect(asked().at(-1)).not.toContain("use=");
+  });
+
+  it("asks for purchases of goods, of assets or all", async () => {
+    await show(routes, makeMe(), "/reports?report=suppliers-purchases");
+    expect([...select("Purchases of").options].map((o) => o.textContent)).toEqual(["Goods and assets", "Goods", "Assets"]);
+    await pick(select("Purchases of"), "assets");
+    expect(asked().at(-1)).toContain("show=assets");
+  });
+});

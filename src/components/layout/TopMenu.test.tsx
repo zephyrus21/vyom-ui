@@ -42,8 +42,8 @@ describe("TopMenu", () => {
   it("lists every entry to the Owner on a very wide screen", async () => {
     windowOf(1440);
     const { container } = await show();
-    // Eleven entries, room for eight: the last four, Reports among them, are under More.
-    expect(names(container)).toEqual(["Dashboard", "Billing", "Bills", "Stock", "Purchases", "Customers", "Cash book"]);
+    // Twelve entries, room for eight: the last five, Reports among them, are under More.
+    expect(names(container)).toEqual(["Dashboard", "Billing", "Bills", "Stock", "Consumables", "Assets", "Purchases"]);
     for (const link of links(container)) expect(link.className).toContain("min-h-11");
   });
 
@@ -74,7 +74,7 @@ describe("TopMenu", () => {
     expect(more.getAttribute("aria-current")).toBe("true");
     act(() => more.click());
     const inMore = [...document.querySelectorAll('[role="dialog"] a')];
-    expect(inMore.map((a) => a.textContent)).toEqual(["Purchases", "Customers", "Cash book", "Expenses3", "Reports", "Staff", "Settings"]);
+    expect(inMore.map((a) => a.textContent)).toEqual(["Consumables", "Assets", "Purchases", "Customers", "Cash book", "Expenses3", "Reports", "Staff", "Settings"]);
     // Out of the top bar, whose layer would leave it under an open detail.
     expect(container.querySelector('[role="dialog"]')).toBeNull();
   });
@@ -85,7 +85,7 @@ describe("the phone's menu", () => {
     const { container } = await show(<BottomNav />);
     act(() => button(container, "More").click());
     const all = [...document.querySelectorAll('nav[aria-label="Main"] a, [role="dialog"] a')];
-    expect(all).toHaveLength(11);
+    expect(all).toHaveLength(13);
     for (const link of all) expect(link.querySelector("svg")).not.toBeNull();
     for (const link of all) expect(link.className).toContain("min-h-11");
   });

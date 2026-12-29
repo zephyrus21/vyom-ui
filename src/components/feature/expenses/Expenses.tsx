@@ -13,6 +13,7 @@ import { useBranch } from "@/lib/branch-store.ts";
 import { useGet } from "@/lib/cashbook.ts";
 import { WAY_TEXT } from "@/lib/expense-form.ts";
 import { dayText, money } from "@/lib/receipt-text.ts";
+import { assetNo } from "@/shared/asset-rules.ts";
 import { toneOf } from "@/lib/tone.ts";
 import { toast } from "@/lib/ui-store.ts";
 import { EXPENSE_WAYS, type ExpenseDetail, type ExpenseSearchBody, type ExpenseSearchResponse, type expenseCategoriesResponse, type expensePayeesResponse } from "@/shared/expense-schemas.ts";
@@ -287,7 +288,11 @@ function BranchExpenses({ state }: { state: string }) {
                         >
                           <span className="min-w-0 [overflow-wrap:anywhere]">
                             <span className="block font-semibold text-ink">{row.categoryName}</span>
-                            {(row.payee || row.note) && <span className="line-clamp-2 text-[15px] text-ink">{[row.payee, row.note].filter(Boolean).join(" · ")}</span>}
+                            {(row.asset || row.payee || row.note) && (
+                              <span className="line-clamp-2 text-[15px] text-ink">
+                                {[row.asset && `${assetNo(row.asset.no)} ${row.asset.name ?? ""}`.trim(), row.payee, row.note].filter(Boolean).join(" · ")}
+                              </span>
+                            )}
                           </span>
                           <span className="num text-right text-lg font-bold whitespace-nowrap text-ink @2xl:col-start-4 @2xl:row-start-1">{money(row.amount, currency)}</span>
                           <span className="col-span-2 min-w-0 text-sm text-ink-muted [overflow-wrap:anywhere] @2xl:col-span-1 @2xl:col-start-2 @2xl:row-start-1">{`${dayText(row.costDate)} · ${row.number}${row.mine ? "" : ` · ${row.recordedBy}`}`}</span>

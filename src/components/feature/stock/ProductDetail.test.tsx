@@ -514,3 +514,62 @@ describe("Product details: batches with the same date", () => {
     expect(c.textContent).toContain("came 20 Dec 2026");
   });
 });
+
+describe("Product details: putting back a use", () => {
+  const used = MOVE("u1", "used", { qty: "6", left: "5", unitName: "pair", reason: "Used in the shop" });
+
+  it("puts back what is left of a use of goods for sale, and only with stock.out", async () => {
+    const routes = { [`GET /products/${P.shoe}/batches`]: json(200, BATCHES), [`GET /products/${P.shoe}/history`]: json(200, { items: [used], next: null }) };
+    const without = open(staff(["stock.view", "activity.view"]), routes);
+    await settle();
+    expect(without.c.textContent).toContain("Used");
+    expect(without.c.textContent).not.toContain("Put back");
+    unmount?.();
+
+    const { c, sent } = open(makeMe(), { ...routes, "POST /stock/uses/u1/put-back": json(200, { variantId: V.black6, stock: { packs: "15", loose: "0" }, status: "ok" }) });
+    await settle();
+    expect(c.textContent).toContain("5 pair can still be put back");
+    act(() => button(c, "Put back").click());
+    await settle();
+    act(() => button(document.body, "Save put back").click());
+    await settle();
+    expect(sent.find((s) => s.method === "POST")?.body).toMatchObject({ qty: "5", notes: "" });
+  });
+});
+
+describe("Product details: put back after a lost answer", () => {
+  it("reads the history again when it is closed", async () => {
+    let reads = 0;
+    const { c, sent } = open(makeMe(), {
+      [`GET /products/${P.shoe}/batches`]: json(200, BATCHES),
+      [`GET /products/${P.shoe}/history`]: () => json(200, { items: [MOVE("u1", "used", { qty: "6", left: reads++ === 0 ? "5" : "3", unitName: "pair" })], next: null }),
+      "POST /stock/uses/u1/put-back": () => down(),
+    });
+    await settle();
+    act(() => button(c, "Put back").click());
+    await settle();
+    act(() => button(document.body, "Save put back").click());
+    await settle();
+    for (let i = 0; i < 2; i++) {
+      act(() => [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].filter((b) => b.textContent?.trim() === "Close").pop()!.click());
+      await settle();
+    }
+    expect(sent.filter((s) => s.path.includes("/history"))).toHaveLength(2);
+    expect(c.textContent).toContain("3 pair can still be put back");
+  });
+});
+
+describe("Product details: put back closed with nothing sent", () => {
+  it("does not read the history again", async () => {
+    const { c, sent } = open(makeMe(), {
+      [`GET /products/${P.shoe}/batches`]: json(200, BATCHES),
+      [`GET /products/${P.shoe}/history`]: json(200, { items: [MOVE("u1", "used", { qty: "6", left: "5", unitName: "pair" })], next: null }),
+    });
+    await settle();
+    act(() => button(c, "Put back").click());
+    await settle();
+    act(() => button(document.querySelector('[role="dialog"]')!, "Cancel").click());
+    await settle();
+    expect(sent.filter((s) => s.path.includes("/history"))).toHaveLength(1);
+  });
+});

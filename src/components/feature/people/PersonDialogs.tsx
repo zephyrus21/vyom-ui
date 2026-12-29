@@ -2,15 +2,18 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import type { z } from "zod";
 import { ActionDialog } from "@/components/feature/customers/PaymentForm.tsx";
 import { onRefused, withoutKeys, type Errors } from "@/components/feature/settings/form.ts";
 import { TextBox } from "@/components/feature/stock/TextBox.tsx";
 import { useSession } from "@/components/system/SessionProvider.tsx";
 import { api } from "@/lib/api.ts";
+import { assetNo } from "@/shared/asset-rules.ts";
 import { payStart, rateNote, type PersonDetail } from "@/lib/staff.ts";
 import { hasPermission } from "@/shared/permissions.ts";
 import { money } from "@/shared/product-schemas.ts";
 import type { StaffRow } from "@/shared/schemas.ts";
+import type { personLeftResponse } from "@/shared/staff-schemas.ts";
 import { todayIn } from "@/shared/stock-rules.ts";
 import { parseRate, RateFields, rateValues } from "./RateFields.tsx";
 
@@ -120,7 +123,8 @@ export function OpeningForm({ person, onClose, onSaved, onStale }: Props) {
   );
 }
 
-export function LeftForm({ person, onClose, onSaved, onStale }: Props) {
+// `onSaved` is told what they still have: a reminder, after their last day is saved.
+export function LeftForm({ person, onClose, onSaved, onStale }: Omit<Props, "onSaved"> & { onSaved: (said?: string) => void }) {
   const { me } = useSession();
   const today = useToday();
   const [start] = useState(() => person.lastDay ?? today);
@@ -138,7 +142,8 @@ export function LeftForm({ person, onClose, onSaved, onStale }: Props) {
     );
   }, [id, manages]);
   return (
-    <ActionDialog
+    // Nothing comes back (204) when they have nothing.
+    <ActionDialog<z.infer<typeof personLeftResponse> | null>
       title={person.lastDay ? "Change last day" : `Mark ${person.name} as left`}
       path={`/people/${person.id}/left`}
       check="the person"
@@ -150,7 +155,11 @@ export function LeftForm({ person, onClose, onSaved, onStale }: Props) {
         return null;
       }}
       onClose={onClose}
-      onSaved={onSaved}
+      onSaved={(answer) => {
+        const has = answer?.stillHas.map((a) => `${assetNo(a.no)} ${a.name}`) ?? [];
+        const back = hasPermission(me.user, "assets.assign") ? ` Take ${has.length === 1 ? "it" : "them"} back in Assets.` : "";
+        onSaved(has.length === 0 ? undefined : `${person.name} still has ${has.join(", ")}.${back}`);
+      }}
       {...useRefused(onStale)}
     >
       <TextBox id="person-lastDay" label="Last day" type="date" max={today} value={lastDay} frozen={false} onChange={(v) => (setLastDay(v), setError(undefined))} error={error} />

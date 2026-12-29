@@ -74,6 +74,7 @@ export function wireDetail(o: Partial<Detail> = {}): Detail {
     tracksExpiry: true,
     countsStock: true,
     asksPrice: false,
+    ownUse: false,
     variants: [{ id: V.wire, optionValues: [], price: "42.00", piecePrice: null, barcode: "", short: { packs: "0", loose: "0" }, stock: { packs: "118.5", loose: "0" }, status: "ok" }],
     ...o,
   });
@@ -90,6 +91,7 @@ export function shoeRow(): Row {
     tracksExpiry: false,
     countsStock: true,
     asksPrice: false,
+    ownUse: false,
     photoVersion: null,
     optionNames: ["Size", "Colour"],
     lowCount: 1,

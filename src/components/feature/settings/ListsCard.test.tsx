@@ -12,6 +12,7 @@ const U1 = "33333333-3333-4333-8333-333333333333";
 const U2 = "44444444-4444-4444-8444-444444444444";
 const R1 = "55555555-5555-4555-8555-555555555555";
 const R2 = "66666666-6666-4666-8666-666666666666";
+const A1 = "88888888-8888-4888-8888-888888888888";
 const NEW_ID = "77777777-7777-4777-8777-777777777777";
 const SAVED_NOT_LOADED = "Saved, but the list could not be loaded.";
 const CHANGED = "Someone else changed this list, so it has been loaded again.";
@@ -19,7 +20,8 @@ const CHANGED = "Someone else changed this list, so it has been loaded again.";
 type Lists = {
   categories: { id: string; name: string; productCount: number }[];
   units: { id: string; name: string; allowsDecimals: boolean; productCount: number }[];
-  reasons: { id: string; name: string; isLoss: boolean }[];
+  reasons: { id: string; name: string; isLoss: boolean; isUse: boolean }[];
+  assetCategories: { id: string; name: string; assetCount: number }[];
 };
 
 const freshLists = (): Lists => ({
@@ -32,9 +34,10 @@ const freshLists = (): Lists => ({
     { id: U2, name: "kg", allowsDecimals: true, productCount: 0 },
   ],
   reasons: [
-    { id: R1, name: "Damaged", isLoss: true },
-    { id: R2, name: "Correction", isLoss: false },
+    { id: R1, name: "Damaged", isLoss: true, isUse: false },
+    { id: R2, name: "Correction", isLoss: false, isUse: false },
   ],
+  assetCategories: [{ id: A1, name: "Furniture", assetCount: 2 }],
 });
 
 let lists: Lists;
@@ -187,7 +190,7 @@ describe("ListsCard add and rename", () => {
     await act(async () => (field(document.body, "Usually a loss") as HTMLInputElement).click());
     await act(async () => button(document.body, "Save").click());
     await settle();
-    expect(calls.find((c) => c.method === "POST")?.body).toEqual({ name: "Spoiled", isLoss: true });
+    expect(calls.find((c) => c.method === "POST")?.body).toEqual({ name: "Spoiled", isLoss: true, isUse: false });
   });
 
   it("does not send a blank name, and says what is missing", async () => {
@@ -327,7 +330,7 @@ describe("ListsCard add and rename", () => {
     typeInto(field(document.body, "Reason name"), "Spoiled");
     await act(async () => button(document.body, "Save").click());
     await settle();
-    expect(calls.find((c) => c.method === "PATCH")?.body).toEqual({ name: "Spoiled", isLoss: false });
+    expect(calls.find((c) => c.method === "PATCH")?.body).toEqual({ name: "Spoiled", isLoss: false, isUse: false });
   });
 
   it("says the entry was saved but the list could not be loaded, focuses Try again, and loads again", async () => {
@@ -1087,5 +1090,36 @@ describe("ListsCard delete that did not land", () => {
     expect(dialog()?.textContent).toContain("Delete Bread?");
     expect(dialogButton("Delete").disabled).toBe(false);
     expect(document.querySelector("section")?.getAttribute("aria-busy")).toBeNull();
+  });
+});
+
+describe("ListsCard reason kinds and asset categories", () => {
+  it("saves a reason as used in the shop, and marks it in the list", async () => {
+    lists.reasons = [{ id: R1, name: "Used in the shop", isLoss: false, isUse: true }];
+    const { calls } = serve();
+    await renderCard();
+    expect(mounted!.container.querySelector("#heading-reasons")!.parentElement!.parentElement!.textContent).toContain("Used in the shop");
+    await act(async () => button(document.body, "Add reason").click());
+    typeInto(field(document.body, "Reason name") as HTMLInputElement, "Own tea");
+    for (const kind of ["Usually a loss", "Used in the shop", "Not counted"]) expect(field(dialog()!, kind)).toBeTruthy();
+    await act(async () => (field(dialog()!, "Used in the shop") as HTMLInputElement).click());
+    await act(async () => dialogButton("Save").click());
+    await settle();
+    expect(calls.find((c) => c.method === "POST")?.body).toEqual({ name: "Own tea", isLoss: false, isUse: true });
+  });
+
+  it("shows the asset categories, and doesn't delete one in use", async () => {
+    const { calls } = serve();
+    await renderCard();
+    expect(mounted!.container.textContent).toContain("Asset categories");
+    expect(mounted!.container.textContent).toContain("Used by 2 assets");
+    await act(async () => button(document.body, "Delete Furniture").click());
+    expect(dialog()!.textContent).toContain("2 assets use this asset category");
+    await act(async () => dialogButton("Close").click());
+    await act(async () => button(document.body, "Add asset category").click());
+    typeInto(field(document.body, "Category name") as HTMLInputElement, "Lab");
+    await act(async () => dialogButton("Save").click());
+    await settle();
+    expect(calls.find((c) => c.method === "POST")?.url).toContain("/lists/asset-categories");
   });
 });

@@ -70,6 +70,7 @@ export function ProductRow({
   chosen = false,
   onOpen,
   onStockIn,
+  quick = "Stock in",
 }: {
   row: ProductListRow;
   currency: string;
@@ -86,6 +87,8 @@ export function ProductRow({
   /** A press on the row away from its buttons. The keyboard's way there is the actions menu. */
   onOpen?: () => void;
   onStockIn?: (from: HTMLButtonElement) => void;
+  /** What the button of a wide row is called; for own use it is "Use". */
+  quick?: string;
 }) {
   const expandable = row.optionNames.length > 0;
   const variantsId = `variants-${row.id}`;
@@ -137,12 +140,20 @@ export function ProductRow({
             {row.expiry === "expiring" && <span className={`${tag} ml-2 bg-warn-bg text-warn`}>Expiring</span>}
             {row.expiry === "expired" && <span className={`${tag} ml-2 bg-danger-bg text-danger`}>Expired</span>}
           </p>
-          <p className="num min-w-0 text-ink [overflow-wrap:break-word] @min-[52rem]:text-right @min-[52rem]:text-base">
-            <span className="sr-only">Price: </span>
-            <span className="font-semibold">{expandable ? priceRange(prices, currency) : moneyText(prices[0], currency)}</span>
-            <wbr />
-            <span className="text-ink-muted">/{row.unitName}</span>
-          </p>
+          {/* What is for own use has no selling price: its unit stands there. */}
+          {row.ownUse ? (
+            <p className={`text-ink-muted @min-[52rem]:text-right @min-[52rem]:text-[15px] ${wrap}`}>
+              <span className="sr-only">Unit: </span>
+              {row.unitName}
+            </p>
+          ) : (
+            <p className="num min-w-0 text-ink [overflow-wrap:break-word] @min-[52rem]:text-right @min-[52rem]:text-base">
+              <span className="sr-only">Price: </span>
+              <span className="font-semibold">{expandable ? priceRange(prices, currency) : moneyText(prices[0], currency)}</span>
+              <wbr />
+              <span className="text-ink-muted">/{row.unitName}</span>
+            </p>
+          )}
         </div>
         <div className="col-start-3 row-span-2 row-start-1 flex max-w-[32vw] min-w-0 flex-col items-end gap-0.5 text-right @min-[52rem]:col-start-auto @min-[52rem]:row-span-1 @min-[52rem]:row-start-auto @min-[52rem]:max-w-none @min-[52rem]:flex-row @min-[52rem]:flex-wrap @min-[52rem]:items-center @min-[52rem]:justify-end @min-[52rem]:gap-x-2">
           <p className={`num text-[17px] font-semibold text-ink ${wrap}`}>
@@ -160,11 +171,11 @@ export function ProductRow({
           {onStockIn && (
             <button
               type="button"
-              aria-label={`Stock in ${row.name}`}
+              aria-label={`${quick} ${row.name}`}
               onClick={(event) => onStockIn(event.currentTarget)}
               className="min-h-11 whitespace-nowrap rounded-full px-2 text-[15px] font-medium text-primary-ink"
             >
-              Stock in
+              {quick}
             </button>
           )}
         </div>
@@ -181,8 +192,7 @@ export function ProductRow({
             >
               <span className={`text-[15px] font-medium text-ink ${wrap}`}>{v.optionValues.join(" / ")}</span>
               <span className={`num text-[14px] text-ink-muted ${wrap}`}>
-                {moneyText(v.price, currency)}
-                {v.barcode && ` · ${v.barcode}`}
+                {[row.ownUse ? null : moneyText(v.price, currency), v.barcode || null].filter(Boolean).join(" · ")}
               </span>
               {row.countsStock && <span className="num text-[15px] font-semibold text-ink">{stockText(v.stock, row.unitName, row.pieceUnitName)}</span>}
               <StatusChip status={v.status} />

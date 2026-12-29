@@ -49,11 +49,12 @@ export function refusal(status: number, data: unknown): ApiError {
 
 // Every call goes to /api on this origin; the Next.js proxy forwards it to the API.
 // A Blob is sent as its own bytes, with its own type (the logo upload); anything else is sent as JSON.
-export async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
+// `branch`: for what is done in a branch other than the chosen one (an asset's own).
+export async function api<T>(method: string, path: string, body?: unknown, branch?: string): Promise<T> {
   const headers: Record<string, string> = {};
   if (body instanceof Blob) headers["content-type"] = body.type;
   else if (body !== undefined) headers["content-type"] = "application/json";
-  const branchId = useBranch.getState().activeBranchId;
+  const branchId = branch ?? useBranch.getState().activeBranchId;
   if (branchId) headers["x-branch-id"] = branchId;
 
   let res: Response;

@@ -17,6 +17,13 @@ export type Settings = { usesOptions: boolean; usesExpiry: boolean; usesPacks: b
 
 const GST_LABEL: Record<string, string> = { "0.00": "0%", "3.00": "3%", "5.00": "5%", "18.00": "18%", "40.00": "40%" };
 
+// Own use is always counted. Back for sale, a price of nothing is no price: one is asked for.
+function switchUse(values: Draft, ownUse: boolean): Partial<Draft> {
+  if (ownUse) return { ownUse, countsStock: true };
+  const rows = values.model.rows.map((r) => (Number(r.price) === 0 ? { ...r, price: "" } : r));
+  return { ownUse, model: { ...values.model, rows } };
+}
+
 // The product's fields. Sections a switch hides still show when the product already uses them.
 export function ProductFields({
   values,
@@ -38,6 +45,7 @@ export function ProductFields({
   stored,
   name,
   frozen,
+  canSwitchUse,
 }: {
   values: Draft;
   set: (patch: Partial<Draft>) => void;
@@ -58,6 +66,8 @@ export function ProductFields({
   stored: StoredPhoto | null;
   name: string;
   frozen: boolean;
+  /** May change the product between for sale and for own use. */
+  canSwitchUse: boolean;
 }) {
   const model = values.model;
   const table = isTable(model);
@@ -74,6 +84,7 @@ export function ProductFields({
       <div className={levelGrid}>
         <RowFields
           row={row}
+          ownUse={values.ownUse}
           priceLabel={priceLabel}
           openingHint={canOpening && openingBranch ? `Opening stock goes to ${openingBranch}.` : undefined}
           errors={rowErrors[row.key]}
@@ -124,7 +135,23 @@ export function ProductFields({
         </div>
       </div>
 
-      <div className="space-y-1">
+      {(canSwitchUse || values.ownUse) && (
+        <div>
+          <label className="flex min-h-11 items-center gap-3 text-[15px] font-bold text-ink">
+            <input
+              type="checkbox"
+              checked={values.ownUse}
+              aria-disabled={frozen || !canSwitchUse || undefined}
+              onChange={(e) => canSwitchUse && set(switchUse(values, e.target.checked))}
+              className="h-5 w-5 shrink-0 accent-primary-ink"
+            />
+            For own use, not for sale
+          </label>
+          <p className="text-[13px] text-ink-muted">Things the shop uses up and never sells, such as carry bags, till rolls or cleaning supplies.</p>
+        </div>
+      )}
+
+      {!values.ownUse && <div className="space-y-1">
         <label className="flex min-h-11 items-center gap-3 text-[15px] font-bold text-ink">
           <input
             type="checkbox"
@@ -143,7 +170,7 @@ export function ProductFields({
             Ask the price when billing
           </label>
         )}
-      </div>
+      </div>}
 
       {/* Before the opening stock, so the date box it adds appears below it, in view. */}
       {showExpiry && (
@@ -153,19 +180,19 @@ export function ProductFields({
         </label>
       )}
 
-      <div>
+      {!values.ownUse && <div>
         <label htmlFor="returnable" className="flex min-h-11 items-center gap-3 text-[15px] font-bold text-ink">
           <input id="returnable" type="checkbox" checked={values.returnable} aria-disabled={frozen || undefined} onChange={(e) => set({ returnable: e.target.checked })} className="h-5 w-5 shrink-0 accent-primary-ink" />
           Can be returned
         </label>
         <p className="text-[13px] text-ink-muted">Untick for things the shop does not normally take back, such as food or made-to-order items.</p>
-      </div>
+      </div>}
 
       {!table && single}
 
       {showOptions && <OptionsEditor model={model} typed={typed} setTyped={setTyped} error={errors.options ?? errors.variants} frozen={frozen} onModel={(m) => set({ model: m })} />}
       {table && (
-        <VariantRows model={model} canCost={canCost} canOpening={canOpening && values.countsStock} openingClosed={openingClosed} packsOn={values.packsOn} tracksExpiry={values.tracksExpiry} rowErrors={rowErrors} frozen={frozen} onModel={(m) => set({ model: m })} />
+        <VariantRows ownUse={values.ownUse} model={model} canCost={canCost} canOpening={canOpening && values.countsStock} openingClosed={openingClosed} packsOn={values.packsOn} tracksExpiry={values.tracksExpiry} rowErrors={rowErrors} frozen={frozen} onModel={(m) => set({ model: m })} />
       )}
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -200,7 +227,7 @@ export function ProductFields({
         <fieldset className="min-w-0 space-y-3">
           <label className="flex min-h-11 items-center gap-3 text-[15px] font-bold text-ink">
             <input type="checkbox" checked={values.packsOn} aria-disabled={frozen || undefined} onChange={(e) => set({ packsOn: e.target.checked })} className="h-5 w-5 shrink-0 accent-primary-ink" />
-            Sold in packs and by the piece
+            {values.ownUse ? "Comes in packs, counted by the piece too" : "Sold in packs and by the piece"}
           </label>
           {values.packsOn && (
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

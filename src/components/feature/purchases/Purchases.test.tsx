@@ -3,7 +3,7 @@ import { act, type ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { apiError, button, field, json, typeInto } from "@/test/dom.tsx";
 import { branchRow } from "@/test/dom.tsx";
-import { B1, down, id, makeMe, P, pick, renderStock, scan, settle, shoeDetail, shoeRow, stockRoutes, server, V } from "@/test/stock.tsx";
+import { B1, B2, down, id, makeMe, P, pick, renderStock, scan, settle, shoeDetail, shoeRow, stockRoutes, server, V } from "@/test/stock.tsx";
 import type { Reply } from "@/test/products.tsx";
 import { todayIn } from "@/shared/stock-rules.ts";
 import type { PurchaseDetail } from "@/lib/purchase-form.ts";
@@ -768,5 +768,73 @@ describe("last fixes", () => {
     await show({}, only);
     expect(() => button(document.body, "New purchase")).toThrow();
     expect(() => button(document.body, "Made here")).toThrow();
+  });
+});
+
+describe("a purchase with what is for own use", () => {
+  const bag = () => ({ ...shoeRow(), id: id(92), name: "Carry bag", ownUse: true });
+  const products = (_i: RequestInit | undefined, url: URL) => json(200, url.searchParams.get("use") === "own" ? { total: 1, items: [bag()] } : { total: 0, items: [] });
+
+  it("searches goods for sale and own use, and marks own use", async () => {
+    await show({ "GET /products": products });
+    await press("New purchase");
+    type("Product or barcode", "bag");
+    await act(async () => void field(dialog(), "Product or barcode")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+    await settle();
+    expect(sent.filter((s) => s.path.startsWith("/products?")).map((s) => s.path.includes("use=own"))).toEqual([false, true]);
+    expect(text()).toContain("For own use");
+  });
+});
+
+describe("a purchase of assets", () => {
+  const ASSET = id(95);
+  const bought = (o: Partial<PurchaseDetail> = {}) =>
+    detail({
+      kind: "assets", lines: [], billNo: "55",
+      assetLines: [{ lineNo: 1, name: "Fridge", howMany: 1, gstRate: "18.00", assets: [{ id: ASSET, no: 8 }], price: "36000.00", net: "30508.47", gst: "5491.53", total: "36000.00" }],
+      amounts: { discount: "0.00", charges: "0.00", typedTotal: null, net: "30508.47", gst: "5491.53", sum: "36000.00", rounding: "0.00", total: "36000.00", final: true },
+      ...o,
+    });
+  const routes = (p: PurchaseDetail) => ({ "POST /purchases/search": json(200, { rows: [row({ kind: "assets", total: "36000.00" })], more: false, total: "36000.00" }), "GET /purchases/:id": json(200, p) });
+  const openRow = () => click(document.getElementById(`purchase-${BUY}`)!);
+  const links = () => [...dialog().querySelectorAll("a")].map((a) => [a.textContent, a.getAttribute("href")]);
+
+  it("has its mark in the list, and its view opens it in Assets instead of the goods form", async () => {
+    await show(routes(bought()));
+    expect(document.getElementById(`purchase-${BUY}`)!.textContent).toContain("Assets");
+    await openRow();
+    expect(dialog().textContent).toContain("Assets bought");
+    expect(dialog().textContent).toContain("Fridge");
+    expect(dialog().textContent).toContain("Assets₹30,508.47");
+    expect(links()).toEqual([["Open in Assets", "/assets?search=A-0008"]]);
+    for (const name of ["Change", "Cancel purchase", "Return goods"]) expect([...dialog().querySelectorAll("button")].some((b) => b.textContent!.trim() === name)).toBe(false);
+  });
+
+  it("links each of several by its number", async () => {
+    const line = bought().assetLines![0]!;
+    await show(routes(bought({ assetLines: [{ ...line, howMany: 2, assets: [{ id: ASSET, no: 8 }, { id: id(96), no: 9 }] }] })));
+    await openRow();
+    expect(links()).toEqual([["Open A-0008 in Assets", "/assets?search=A-0008"], ["Open A-0009 in Assets", "/assets?search=A-0009"]]);
+  });
+
+  it("says how to change or cancel it only to who can", async () => {
+    const hint = "To change or cancel this purchase, open one of its assets.";
+    const me = owner();
+    const viewer = { ...me, user: { ...me.user, role: "Staff" as const, permissions: ["suppliers.view" as const, "assets.view" as const] } };
+    const recorder = { ...viewer, user: { ...viewer.user, permissions: [...viewer.user.permissions, "purchases.create" as const] } };
+    for (const [who, said] of [[viewer, false], [recorder, true], [{ ...recorder, branches: [{ id: B2, name: "Annex", code: "AN", isOpen: true }] }, false], [{ ...recorder, branches: [{ id: B1, name: "Main", code: "MN", isOpen: false }] }, false]] as [ReturnType<typeof owner>, boolean][]) {
+      await show(routes(bought()), who);
+      await openRow();
+      expect(links()).toEqual([["Open in Assets", "/assets?search=A-0008"]]);
+      expect(dialog().textContent!.includes(hint)).toBe(said);
+      view!.unmount();
+    }
+  });
+
+  it("names no asset to who may not see them", async () => {
+    await show(routes(bought({ assetLines: [{ lineNo: 1, name: "Assets", howMany: 1, gstRate: "18.00", assets: [] }] })), storekeeper());
+    await openRow();
+    expect(links()).toEqual([]);
+    expect(dialog().textContent).not.toContain("Change or cancel");
   });
 });

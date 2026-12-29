@@ -52,7 +52,7 @@ export function typedAmount(text: string): { paise: bigint; problem?: never } | 
 }
 
 // Refusals the API gives only after it has looked for the request's key, so an earlier try was not saved.
-const AFTER_KEY_CHECK = ["VALIDATION", "NOT_FOUND", "RETURN_CHANGED", "RETURN_NOT_ALLOWED", "CASH_QUESTION", "MORE_THAN_DUE", "BIG_ADVANCE", "PAY_CHANGED", "MONTH_NOT_OVER"];
+const AFTER_KEY_CHECK = ["VALIDATION", "NOT_FOUND", "RETURN_CHANGED", "RETURN_NOT_ALLOWED", "CASH_QUESTION", "MORE_THAN_DUE", "BIG_ADVANCE", "PAY_CHANGED", "MONTH_NOT_OVER", "ASSET_CHANGED", "PURCHASE_CHANGED", "PURCHASE_SAME_BILL"];
 const UNSURE = (label: string) => `The connection dropped, so this may or may not have been saved. Press ${label} again to make sure.`;
 const lostClose = (check: string) => `Your last try may have gone through. Close and check ${check} before you enter it again.`;
 
@@ -63,11 +63,13 @@ export function ActionDialog<T>({
   title,
   method = "POST",
   path,
+  request,
   keyed = false,
   submit,
   confirm,
   draft,
   dirty,
+  unsaved = "Close without saving? Your changes will be lost.",
   onClose,
   onSaved,
   onRefused,
@@ -79,6 +81,8 @@ export function ActionDialog<T>({
   title: string;
   method?: "POST" | "PUT" | "PATCH" | "DELETE";
   path: string;
+  // Sends the body itself where one call of `path` is not enough. It must be safe to run again with the same body.
+  request?: (body: object | undefined) => Promise<T>;
   keyed?: boolean;
   // The button that sends. With `confirm`, the form's own button says Continue and this one sends. null: nothing can be
   // sent, and only Cancel is left.
@@ -87,6 +91,8 @@ export function ActionDialog<T>({
   // What to send, without the key; null when the form has a problem (which the caller shows).
   draft: () => object | null | undefined;
   dirty: boolean;
+  // The question before closing, where part of what is on screen is saved already.
+  unsaved?: string;
   onClose: () => void;
   onSaved: (answer: T) => void;
   // The API said no: what is on screen may be out of date.
@@ -157,7 +163,7 @@ export function ActionDialog<T>({
     setScanned(null);
     setAsking(null);
     try {
-      onSaved(await api<T>(method, path, body));
+      onSaved(await (request ? request(body) : api<T>(method, path, body)));
     } catch (failure) {
       const busyAnswer = failure instanceof ApiError && failure.code === "BUSY";
       if (keyed && (lostAnswer(failure) || busyAnswer || !(failure instanceof ApiError))) {
@@ -255,7 +261,7 @@ export function ActionDialog<T>({
         {asking === "unsaved" && (
           <div className="space-y-3 rounded-xl border border-line bg-surface p-3.5">
             <p role="alert" className="text-[14px] font-semibold text-ink">
-              Close without saving? Your changes will be lost.
+              {unsaved}
             </p>
             <div className="flex gap-2.5">
               <button autoFocus type="button" onClick={() => setAsking(null)} className={`${secondaryButton} flex-1`}>

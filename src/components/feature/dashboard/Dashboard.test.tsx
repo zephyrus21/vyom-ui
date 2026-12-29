@@ -20,7 +20,7 @@ const figures: DashboardResponse<"figures"> = {
 };
 const answers: { [C in Card]: DashboardResponse<C> } = {
   figures,
-  earned: { month: "2026-12", earned: "5200.00", profit: "33300.00", losses: "1600.00", expenses: "14000.00", charges: "500.00", staff: "12000.00", otherIncome: "0.00", notCounted: "0.00", unknownSales: "4200.00", notFinal: "170.00", open: { monthOver: false, unpaidPeople: 3, waitingExpenses: 2, lossesWithoutCost: 0 } },
+  earned: { month: "2026-12", earned: "4800.00", profit: "33300.00", losses: "1600.00", expenses: "14000.00", charges: "500.00", staff: "12000.00", otherIncome: "0.00", notCounted: "0.00", unknownSales: "4200.00", notFinal: "170.00", open: { monthOver: false, unpaidPeople: 3, waitingExpenses: 2, lossesWithoutCost: 0, usedWithoutCost: 0 }, used: "400.00" },
   attention: {
     lines: [
       { kind: "low_stock", count: 2, branchId: B2, branchName: "Annex" },
@@ -40,6 +40,8 @@ const answers: { [C in Card]: DashboardResponse<C> } = {
   udhaar: { customers: 2, owed: "750.00" },
   dues: { suppliers: 1, owed: "42000.00", overdue: "0.00", final: false },
   attendance: { date: "2026-12-28", present: 3, half: 0, off: 1, holiday: 0, notMarked: 2 },
+  consumables: { low: 2, out: 1, soon: 0, used: "640.00", usedWithoutCost: 0 },
+  assets: { withPeople: 4, away: 1, serviceDue: 3 },
 };
 
 let view: ReturnType<typeof renderStock> | undefined;
@@ -180,7 +182,7 @@ describe("Dashboard", () => {
     await show();
     const text = card("earned").textContent!;
     expect(text).toContain("Really earned in December 2026");
-    expect(text).toContain("₹5,200");
+    expect(text).toContain("₹4,800");
     expect(text).toContain("−₹14,000");
     for (const line of ["The month isn't over", "3 people's pay isn't confirmed", "2 expenses wait for approval", "₹4,200 of sales have no known cost", "₹170 of the goods' cost is not final"]) expect(text).toContain(line);
   });
@@ -276,5 +278,96 @@ describe("Dashboard", () => {
     expect(shown()).toEqual(["categories"]);
     expect(saved()).toEqual([]);
     expect(dialog().textContent).toContain("At least one card stays.");
+  });
+});
+
+describe("consumables and assets", () => {
+  const links = (name: Card) => [...card(name).querySelectorAll("a")].map((a) => a.getAttribute("href"));
+  const earned = (o: object) => json(200, { ...answers.earned, ...o });
+
+  it("come at the end of an order saved before them", async () => {
+    await show({}, { ...makeMe(), dashboard: { hidden: [], order: ["dues", "figures", "attendance"] } });
+    expect(shown().slice(0, 3)).toEqual(["dues", "figures", "attendance"]);
+    expect(shown().slice(-2)).toEqual(["consumables", "assets"]);
+  });
+
+  it("have a card each, for who has the right", async () => {
+    await show();
+    for (const part of ["Low2", "Out1", "Used this month₹640"]) expect(card("consumables").textContent).toContain(part);
+    expect(links("consumables")).toEqual(["/consumables"]);
+    for (const part of ["With people4", "Away for repair1", "Service due3"]) expect(card("assets").textContent).toContain(part);
+    expect(links("assets")).toEqual(["/assets", "/assets?state=person", "/assets?state=repair", "/assets?due=service"]);
+  });
+
+  it("show no amount used without the price right, and no card without the right", async () => {
+    const me = makeMe({ role: "Staff", permissions: ["dashboard.view", "consumables.view"] });
+    await show({ "GET /dashboard/consumables": json(200, { low: 0, out: 0, soon: 0 }) }, me);
+    expect(shown()).toContain("consumables");
+    expect(shown()).not.toContain("assets");
+    expect(card("consumables").textContent).not.toContain("Used this month");
+    // Someone with only these rights still has lines of their own.
+    expect(shown()).toContain("attention");
+  });
+
+  it("open a tile's assets in the branch chosen", async () => {
+    await show();
+    await choose("Branch", B2);
+    expect(links("assets")[1]).toBe(`/assets?state=person&branch=${B2}`);
+  });
+
+  it("name what needs attention and open it in the line's branch", async () => {
+    const line = (kind: string, count: number) => ({ kind, count, branchId: B2, branchName: "Annex" });
+    await show({ "GET /dashboard/attention": json(200, { lines: [line("consumablesLow", 1), line("consumablesOut", 2), line("serviceDue", 1), line("warrantyEnds", 2), line("awayLong", 1)] }) });
+    const found = [...card("attention").querySelectorAll("a")];
+    expect(found.map((a) => a.getAttribute("href"))).toEqual([
+      "/consumables?status=low",
+      "/consumables?status=out",
+      `/assets?due=service&branch=${B2}`,
+      `/assets?due=warranty&branch=${B2}`,
+      `/assets?due=away&branch=${B2}`,
+    ]);
+    const words = ["1 consumable is running low", "2 consumables are out", "1 asset is due for service", "2 assets have a warranty that ends soon", "1 asset has been away for repair for more than 14 days"];
+    words.forEach((w, i) => expect(found[i]!.textContent).toContain(w));
+    found[0]!.addEventListener("click", (e) => e.preventDefault());
+    act(() => found[0]!.click());
+    expect(useBranch.getState().activeBranchId).toBe(B2);
+  });
+
+  it("send the asset line's branch also with one branch, since the register shows archived ones too", async () => {
+    const me = makeMe({ branches: [{ id: B1, name: "Main", code: "MN", isOpen: true }] });
+    await show({ "GET /dashboard/attention": json(200, { lines: [{ kind: "serviceDue", count: 1, branchId: B1, branchName: "Main" }] }) }, me);
+    expect(links("attention")).toEqual([`/assets?due=service&branch=${B1}`]);
+  });
+
+  it.each([
+    [1, "1 use has no known cost"],
+    [3, "3 uses have no known cost"],
+  ])("name the uses left out of Used this month: %i", async (usedWithoutCost, words) => {
+    await show({ "GET /dashboard/consumables": json(200, { low: 0, out: 0, soon: 0, used: "0.00", usedWithoutCost }) });
+    expect(card("consumables").textContent).toContain(words);
+  });
+
+  it("say nothing of costs when every use has one", async () => {
+    await show();
+    expect(card("consumables").textContent).not.toContain("no known cost");
+  });
+
+  it("put Used in the shop between Losses and Expenses", async () => {
+    await show();
+    expect([...card("earned").querySelectorAll("dt")].map((d) => d.textContent)).toEqual(["Profit on goods", "Losses", "Used in the shop", "Expenses", "Charges on purchases", "Staff pay", "Other income", "Really earned"]);
+    expect(card("earned").textContent).toContain("−₹400");
+    expect(card("earned").textContent).not.toContain("Not counted:");
+  });
+
+  it("name what was not counted for assets, only when there is something, and uses without a cost", async () => {
+    await show({ "GET /dashboard/earned": earned({ assetsBought: "36000.00", assetsSold: "5000.00", open: { ...answers.earned.open, usedWithoutCost: 2 } }) });
+    expect(card("earned").textContent).toContain("Not counted: ₹36,000 for assets, ₹5,000 from assets sold.");
+    expect(card("earned").textContent).toContain("2 uses have no known cost");
+    view!.unmount();
+    await show({ "GET /dashboard/earned": earned({ assetsBought: "0.00", assetsSold: "5000.00" }) });
+    expect(card("earned").textContent).toContain("Not counted: ₹5,000 from assets sold.");
+    view!.unmount();
+    await show({ "GET /dashboard/earned": earned({ assetsBought: "0.00", assetsSold: "0.00" }) });
+    expect(card("earned").textContent).not.toContain("Not counted:");
   });
 });

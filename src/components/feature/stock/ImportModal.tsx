@@ -40,7 +40,7 @@ export function ImportModal({ onClose, onDone }: { onClose: () => void; onDone: 
   const activeBranchId = useBranch((state) => state.activeBranchId);
   const branch = me.branches.find((b) => b.id === activeBranchId);
   const closed = branch !== undefined && !branch.isOpen && me.user.role !== "Owner";
-  const canStockIn = hasPermission(me.user, "stock.in");
+  const canStockIn = hasPermission(me.user, "stock.in") || hasPermission(me.user, "consumables.issue");
 
   const inputRef = useRef<HTMLInputElement>(null);
   const doneRef = useRef<HTMLButtonElement>(null);
@@ -261,7 +261,7 @@ export function ImportModal({ onClose, onDone }: { onClose: () => void; onDone: 
         {done === null && (
           <>
             <p className="text-[14px] text-ink-muted [overflow-wrap:anywhere]">
-              Upload a CSV file with one row for each product or option. Rows with the same name are one product. Up to 2,000 rows. Name, Unit and Sell price are required. A product without a GST rate gets 0%. “Can be returned” takes Yes or No. Left empty it means Yes. Any other column becomes an extra detail of the product.
+              Upload a CSV file with one row for each product or option. Rows with the same name are one product. Up to 2,000 rows. Name, Unit and Sell price are required. Write Yes under “For own use” for what the shop uses up and never sells: those rows need no sell price. A product without a GST rate gets 0%. “Can be returned” takes Yes or No. Left empty it means Yes. Any other column becomes an extra detail of the product.
             </p>
             <div className="flex flex-wrap items-center gap-3">
               <button type="button" onClick={() => void downloadTemplate()} className={secondaryButton}>

@@ -189,6 +189,14 @@ describe("ImportModal: the file and its preview", () => {
     expect(text(c)).not.toContain("Opening stock goes to");
   });
 
+  it("says where opening stock goes to someone who may bring in only what is for own use", async () => {
+    const me = makeMe({ role: "Staff", permissions: ["consumables.create", "consumables.issue"], branches: [{ id: B1, name: "Main", code: "MN", isOpen: true }] });
+    vi.stubGlobal("fetch", fakeApi({ "POST /api/products/import/preview": () => json(200, PREVIEW) }));
+    const { c } = renderImport(me);
+    await choose(c, csv("x"));
+    expect(text(c)).toContain("Opening stock goes to Main.");
+  });
+
   it("uses singular words for one product and one row", async () => {
     vi.stubGlobal(
       "fetch",

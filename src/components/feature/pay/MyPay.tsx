@@ -1,6 +1,6 @@
 "use client";
 
-// "My attendance and pay": one's own month, read only.
+// "My attendance and pay": one's own month and what one holds, read only. "What I have" where the shop hides pay.
 import { useEffect, useState, type ReactNode } from "react";
 import type { z } from "zod";
 import { MonthStepper } from "@/components/feature/attendance/MonthStepper.tsx";
@@ -10,9 +10,13 @@ import { labelClass } from "@/components/feature/settings/Field.tsx";
 import { useSession } from "@/components/system/SessionProvider.tsx";
 import { Modal } from "@/components/ui/Modal.tsx";
 import { Page, Sheet } from "@/components/ui/Page.tsx";
-import { api, messageOf } from "@/lib/api.ts";
+import { CONDITION_TEXT } from "@/components/feature/assets/words.ts";
+import { RetryNotice } from "@/components/feature/stock/RetryNotice.tsx";
+import { api, ApiError, messageOf } from "@/lib/api.ts";
 import { WAY_TEXT } from "@/lib/expense-form.ts";
 import { dayText, money } from "@/lib/receipt-text.ts";
+import { assetNo } from "@/shared/asset-rules.ts";
+import type { myAssetsResponse } from "@/shared/asset-schemas.ts";
 import type { ExpenseWay } from "@/shared/expense-schemas.ts";
 import type { myPayResponse } from "@/shared/staff-schemas.ts";
 import { todayIn } from "@/shared/stock-rules.ts";
@@ -54,7 +58,57 @@ function MyPayslip({ id, onClose }: { id: string; onClose: () => void }) {
   );
 }
 
+// The assets one holds. Apart from the pay: a shop that hides pay from its staff still shows these.
+// `alone`: the whole page, which says so when there is nothing and why when it may not be read.
+function WhatIHave({ alone = false }: { alone?: boolean }) {
+  const [held, setHeld] = useState<z.infer<typeof myAssetsResponse>["assets"] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let newest = true;
+    api<z.infer<typeof myAssetsResponse>>("GET", "/me/assets").then(
+      (answer) => newest && (setHeld(answer.assets), setError(null)),
+      // Beside the pay, a refusal is for the Owner and a login that is no one on the staff: the pay says why.
+      (failed: unknown) => newest && setError(!alone && failed instanceof ApiError && failed.status === 403 ? null : messageOf(failed)),
+    );
+    return () => {
+      newest = false;
+    };
+  }, [alone, attempt]);
+  const retry = () => (setError(null), setAttempt((n) => n + 1));
+  if (alone && held === null) return <HereLoading error={error} onRetry={retry} />;
+  if (error === null && !held?.length) return alone ? <p className="text-[14px] text-ink-muted">Nothing is with you at the moment.</p> : null;
+  return (
+    <section aria-label="What I have" className={`text-[14px] ${alone ? "" : "border-t border-line pt-3"}`}>
+      {!alone && <h2 className={labelClass}>What I have</h2>}
+      {error !== null && <RetryNotice message={error} onRetry={retry} />}
+      <ul className="divide-y divide-line-soft">
+        {held?.map((a) => (
+          <li key={a.no} className="py-2">
+            <span className={`block font-medium text-ink ${wrap}`}>{`${assetNo(a.no)} ${a.name}`}</span>
+            <span className="block text-ink-muted">{[a.since && `Since ${dayText(a.since)}`, a.condition && CONDITION_TEXT[a.condition]].filter(Boolean).join(" · ")}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 export function MyPay() {
+  const { me } = useSession();
+  if (!me.linked || me.ownPay) return <PayPage />;
+  return (
+    <Page title="What I have">
+      <Sheet>
+        <div className="max-w-3xl">
+          <WhatIHave alone />
+        </div>
+      </Sheet>
+    </Page>
+  );
+}
+
+function PayPage() {
   const { me } = useSession();
   const { currency, timezone } = me.shop;
   const today = todayIn(timezone);
@@ -163,6 +217,7 @@ export function MyPay() {
               )}
             </>
           )}
+          <WhatIHave />
         </div>
       </Sheet>
       {open !== null && <MyPayslip id={open} onClose={() => setOpen(null)} />}
