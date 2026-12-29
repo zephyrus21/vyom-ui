@@ -235,6 +235,8 @@ export async function sendBill(where: Where, retry: boolean): Promise<void> {
   // Without the bill it takes back from there is nowhere to send it.
   if (isExchange(pending.body) && !exchange) return;
   setSend(key, { sending: true });
+  // Before the answer: a refusal may come after a reload, and the payment step then starts with the way that was sent.
+  rememberMethod(pending.body);
   try {
     let done: { bill?: BillDetail | null; returned?: ReturnDetail };
     if (exchange) {
@@ -243,7 +245,6 @@ export async function sendBill(where: Where, retry: boolean): Promise<void> {
     } else done = { bill: await api<BillDetail | null>("POST", "/bills", pending.body) };
     // An answer that can't be read is a lost one.
     if (!done.bill?.number) throw new Error("no bill");
-    rememberMethod(pending.body);
     const stays = !changeBill(where, (c) => (same(c) ? EMPTY_CART : c)) && !dropStored(where);
     setSend(key, { done: done.bill, returned: done.returned, held: exchange?.heldFirst, stays });
   } catch (failure) {

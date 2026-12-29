@@ -1,18 +1,19 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, Loader2, X } from "lucide-react";
+import { ArrowLeft, Loader2, MessageCircle, X } from "lucide-react";
 import type { z } from "zod";
 import { BillView } from "@/components/feature/bills/BillView.tsx";
 import { dangerButton, primaryButton, secondaryButton } from "@/components/feature/settings/Field.tsx";
 import { RetryNotice } from "@/components/feature/stock/RetryNotice.tsx";
 import { useSession } from "@/components/system/SessionProvider.tsx";
 import { Columns } from "@/components/ui/charts.tsx";
+import { Tabs } from "@/components/ui/Tabs.tsx";
 import { api, messageOf } from "@/lib/api.ts";
 import { monthText } from "@/lib/attendance.ts";
 import { useBranch } from "@/lib/branch-store.ts";
 import { monthDayText, pointsText } from "@/lib/loyalty.ts";
-import { METHOD, NO_CASH, dayOf, dayText, money } from "@/lib/receipt-text.ts";
+import { METHOD, NO_CASH, dayOf, dayText, money, reminderText, whatsAppUrl } from "@/lib/receipt-text.ts";
 import { toast } from "@/lib/ui-store.ts";
 import type { billSearchResponse } from "@/shared/billing-schemas.ts";
 import type { customerPointsResponse, customerResponse, entriesResponse, receiptCopyResponse } from "@/shared/customer-schemas.ts";
@@ -28,6 +29,7 @@ type Bills = z.infer<typeof billSearchResponse>;
 type Copy = z.infer<typeof receiptCopyResponse>;
 type Points = z.infer<typeof customerPointsResponse>;
 const POINTS_TYPE: Record<Points["items"][number]["type"], string> = { earn: "Earned on a bill", use: "Used on a bill", return: "Goods returned", cancel: "Bill cancelled" };
+type Tab = "account" | "bills" | "points" | "details";
 type Dialog = { kind: "pay" | "edit" | "delete" | "limit" } | { kind: MoneyAction } | { kind: "undo"; entry: Entry } | { kind: "copy"; entry: Copy } | { kind: "bill"; billId: string };
 
 const TYPE: Record<Entry["type"], string> = {
@@ -48,8 +50,9 @@ const WHAT: Partial<Record<Entry["type"], string>> = { opening: "opening balance
 const wrap = "[overflow-wrap:anywhere]";
 const rows = "divide-y divide-line border-y border-line";
 const linkButton = "min-h-11 text-left text-[14px] text-link [overflow-wrap:anywhere]";
-// Beside the list from 1024 px: a sheet of its own fill, which scrolls in itself. Alone below that.
-const panel = "min-w-0 space-y-4 lg:max-h-[calc(100dvh-96px)] lg:overflow-y-auto lg:rounded-[22px] lg:bg-surface lg:p-5";
+// Beside the list from 1024 px: a sheet of its own fill, its head and tabs fixed and only the tab's content scrolling. Alone below that.
+// The minimum keeps the foot in sight on a short screen; on a very low one the panel itself scrolls.
+const panel = "flex min-w-0 flex-col gap-4 lg:h-[calc(100dvh-200px)] lg:min-h-[min(480px,calc(100dvh-96px))] lg:overflow-y-auto lg:rounded-[22px] lg:bg-surface lg:p-5";
 
 // What an undo says: the entry it undid, when that entry is on a loaded page.
 function undoText(e: Entry, items: Entry[], currency: string): string {
@@ -136,6 +139,7 @@ export function CustomerPage({ id, onBack, onOpen, onChanged }: { id: string; on
   const [loaded, setLoaded] = useState<Customer | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [dialog, setDialog] = useState<Dialog | null>(null);
+  const [tab, setTab] = useState<Tab>("account");
   const heading = useRef<HTMLHeadingElement>(null);
   const reload = useCallback(() => {
     setStamp((n) => n + 1);
@@ -178,21 +182,24 @@ export function CustomerPage({ id, onBack, onOpen, onChanged }: { id: string; on
       (failed: unknown) => toast(messageOf(failed), "error"),
     );
 
-  const back = (
-    <div className="flex justify-between gap-2">
-      <button type="button" onClick={onBack} className={`${secondaryButton} lg:hidden`}>
-        <ArrowLeft size={18} aria-hidden />
-        All customers
-      </button>
-      <button type="button" onClick={onBack} aria-label="Close" className="ml-auto hidden h-11 w-11 shrink-0 items-center justify-center rounded-full bg-ink/5 text-ink-muted lg:flex">
-        <X size={18} aria-hidden />
-      </button>
-    </div>
+  const allCustomers = (
+    <button type="button" onClick={onBack} className={`${secondaryButton} self-start lg:hidden`}>
+      <ArrowLeft size={18} aria-hidden />
+      All customers
+    </button>
+  );
+  const closeButton = (
+    <button type="button" onClick={onBack} aria-label="Close" className="ml-auto hidden h-11 w-11 shrink-0 items-center justify-center rounded-full bg-ink/5 text-ink-muted lg:flex">
+      <X size={18} aria-hidden />
+    </button>
   );
   if (loaded === null) {
     return (
       <div className={panel}>
-        {back}
+        <div className="flex justify-between gap-2">
+          {allCustomers}
+          {closeButton}
+        </div>
         {error !== null ? (
           <RetryNotice message={error} onRetry={reload} />
         ) : (
@@ -206,6 +213,16 @@ export function CustomerPage({ id, onBack, onOpen, onChanged }: { id: string; on
 
   const c = loaded;
   const balance = paiseOf(c.balance);
+  const items = entries.page?.items ?? [];
+  // Only what is drawn depends on the tab: every list is read whatever the tab.
+  const tabs: [Tab, string][] = [["account", "Account"]];
+  if (can("bill.history")) tabs.push(["bills", "Bills"]);
+  if (c.loyalty) tabs.push(["points", "Points"]);
+  tabs.push(["details", "Details"]);
+  // A tab no longer offered (after a reload) shows Account.
+  const shown = tabs.some(([key]) => key === tab) ? tab : "account";
+  // The foot holds only what the rights and the balance allow: Receive, Remind and Let go need money owed; Hand back and Old balance need rights.
+  const foot = balance > 0n || manage || closed;
   const action = (kind: "pay" | "edit" | "delete" | "limit" | MoneyAction, label: string, primary = false) => (
     <button
       type="button"
@@ -235,176 +252,200 @@ export function CustomerPage({ id, onBack, onOpen, onChanged }: { id: string; on
 
   return (
     <div className={panel}>
-      {back}
-      <h2 ref={heading} tabIndex={-1} className={`text-[26px] leading-tight font-semibold text-ink focus:outline-none ${wrap}`}>
-        {nameOf(c)}
-      </h2>
-      {error !== null && <RetryNotice message={error} onRetry={reload} />}
-      <div className="space-y-3">
-        <p className={`num w-fit max-w-full rounded-2xl text-[32px] leading-tight font-bold ${wrap} ${balance > 0n ? "bg-warn-bg px-4 py-2 text-warn" : "text-ink"}`}>{owesText(balance, currency)}</p>
-        <div className="flex flex-wrap gap-2">
-          {can("credit.receive") && balance > 0n && action("pay", "Receive udhaar", true)}
-          {manage && balance < 0n && action("refund", "Hand back")}
-          {manage && balance > 0n && action("writeOff", "Let go")}
-          {manage && action("opening", "Old balance")}
-          {manage && action("limit", "Limit")}
-          {can("customers.edit") && action("edit", "Edit")}
-          {can("customers.edit") && action("delete", "Delete")}
-        </div>
-        {closed && <p className="font-medium text-ink">This branch is closed. Payments can still be received here.</p>}
-      </div>
-
-      <dl className="grid grid-cols-2 gap-x-6 gap-y-3 border-t border-line pt-4">
-        {facts
-          .filter(([, value]) => value !== "")
-          .map(([label, value]) => (
-            <div key={label} className="min-w-0">
-              <dt className="text-sm text-ink-muted">{label}</dt>
-              <dd className={`text-ink ${wrap}`}>{value}</dd>
-            </div>
-          ))}
-      </dl>
-      {c.months.some((m) => /[1-9]/.test(m.spent)) && (
-        <section className="space-y-2 border-t border-line pt-4">
-          <h3 className="font-semibold text-ink">Spent in the last 12 months</h3>
-          <Columns
-            label="Spent in the last 12 months"
-            currency={currency}
-            series={["Spent"]}
-            items={c.months.map((m) => ({ key: m.month, short: monthText(m.month).slice(0, 3), name: monthText(m.month), values: [m.spent] }))}
-          />
-        </section>
-      )}
-
-      <section aria-labelledby="account-title" className="space-y-2">
-        <h2 id="account-title" className="text-xl font-semibold text-ink">
-          Udhaar account
+      {allCustomers}
+      <div className="flex items-start gap-2">
+        <h2 ref={heading} tabIndex={-1} className={`min-w-0 flex-1 text-[26px] leading-tight font-semibold text-ink focus:outline-none ${wrap}`}>
+          {nameOf(c)}
         </h2>
-        {entries.error !== null && <RetryNotice message={entries.error} onRetry={entries.retry} />}
-        {entries.page?.items.length === 0 && <p className="text-[14px] text-ink-muted">Nothing on this account yet.</p>}
-        {entries.page !== null && entries.page.items.length > 0 && (
-          <ul className={rows}>
-            {entries.page.items.map((e) => {
-              const down = e.amount.startsWith("-");
-              const items = entries.page?.items ?? [];
-              const mark = undoneMark(e, items);
-              return (
-                <li key={e.id} data-entry className="space-y-1 py-2.5">
-                  <p className="flex flex-wrap items-baseline justify-between gap-x-3 font-semibold text-ink">
-                    <span>
-                      {e.type === "reversal" ? undoText(e, items, currency) : e.noCash ? NO_CASH : TYPE[e.type]}
-                      {mark !== null && <span className="ml-2 text-[13px] font-semibold text-ink-muted">{mark}</span>}
-                    </span>
-                    <span className="num text-lg font-bold">{`${down ? "−" : "+"}${money(down ? e.amount.slice(1) : e.amount, currency)}`}</span>
-                  </p>
-                  <p className="num text-sm text-ink-muted">{owesText(paiseOf(e.balance), currency)}</p>
-                  <p className={`text-[13px] text-ink-muted ${wrap}`}>{`${dayText(e.on)} · by ${e.actorName} · ${e.branchName}`}</p>
-                  {(e.method !== null || e.receiptNo !== null) && (
-                    <p className={`text-[13px] text-ink-muted ${wrap}`}>{[e.method && METHOD[e.method], e.receiptNo && `Receipt ${e.receiptNo}`].filter(Boolean).join(" · ")}</p>
-                  )}
-                  {e.note !== "" && <p className={`text-[13px] text-ink-muted ${wrap}`}>{e.note}</p>}
-                  {(e.billNumber !== null || (e.type === "payment" && can("bill.print")) || (manage && e.reversible !== null)) && (
-                    <div className="flex flex-wrap items-center gap-x-4">
-                      {e.billNumber !== null &&
-                        (e.billId !== null ? (
-                          <button type="button" onClick={() => setDialog({ kind: "bill", billId: e.billId! })} className={linkButton}>
-                            {e.billNumber}
-                          </button>
-                        ) : (
-                          <span className={`text-[14px] text-ink-muted ${wrap}`}>{e.billNumber}</span>
-                        ))}
-                      {e.type === "payment" && can("bill.print") && (
-                        <button
-                          type="button"
-                          onClick={(event) => {
-                            event.currentTarget.focus();
-                            void printCopy(e.id);
-                          }}
-                          className={linkButton}
-                        >
-                          Print a copy
-                        </button>
-                      )}
-                      {manage && e.reversible !== null && (
-                        <button
-                          type="button"
-                          onClick={(event) => {
-                            event.currentTarget.focus();
-                            setDialog({ kind: "undo", entry: e });
-                          }}
-                          className={linkButton}
-                        >
-                          Undo
-                        </button>
-                      )}
+        {closeButton}
+      </div>
+      <div className="space-y-3">
+        {error !== null && <RetryNotice message={error} onRetry={reload} />}
+        <p className={`num w-fit max-w-full rounded-2xl text-[32px] leading-tight font-bold ${wrap} ${balance > 0n ? "bg-warn-bg px-4 py-2 text-warn" : "text-ink"}`}>{owesText(balance, currency)}</p>
+      </div>
+      <Tabs id="customer-tab" label="Customer" options={tabs} value={shown} onPick={setTab} />
+
+      {shown === "account" ? (
+        <div className="flex min-h-0 flex-1 flex-col gap-3">
+          {entries.error !== null && <RetryNotice message={entries.error} onRetry={entries.retry} />}
+          {/* Flows upward, so it opens at the newest, and older entries come in above without a jump. */}
+          <div role="region" tabIndex={0} aria-labelledby="customer-tab-account" className="flex min-h-0 flex-1 flex-col-reverse overflow-y-auto rounded-[22px] bg-surface p-3 lg:min-h-40 max-lg:max-h-[40dvh]">
+            <div className="space-y-3">
+              {entries.page?.next != null && <Older busy={entries.busy} onClick={entries.older} label="Show older entries" />}
+              {entries.page?.items.length === 0 && <p className="text-[14px] text-ink-muted">Nothing on this account yet.</p>}
+              {items.length > 0 && (
+                <ul className="flex flex-col gap-2">
+                  {/* The server sends the newest first; it is drawn oldest first. */}
+                  {[...items].reverse().map((e) => {
+                    const down = e.amount.startsWith("-");
+                    const mark = undoneMark(e, items);
+                    return (
+                      <li key={e.id} data-entry data-side={down ? "got" : "gave"} className={`max-w-[min(85%,380px)] space-y-1 rounded-2xl bg-panel px-4 py-3 ${down ? "mr-auto" : "ml-auto"}`}>
+                        <p className="flex flex-wrap items-baseline justify-between gap-x-3 font-semibold text-ink">
+                          <span>
+                            {e.type === "reversal" ? undoText(e, items, currency) : e.noCash ? NO_CASH : TYPE[e.type]}
+                            {mark !== null && <span className="ml-2 text-[13px] font-semibold text-ink-muted">{mark}</span>}
+                          </span>
+                          <span className={`num text-lg font-bold ${e.type === "payment" ? "text-success" : ""}`}>{`${down ? "−" : "+"}${money(down ? e.amount.slice(1) : e.amount, currency)}`}</span>
+                        </p>
+                        <p className="num text-sm text-ink-muted">{owesText(paiseOf(e.balance), currency)}</p>
+                        <p className={`text-[13px] text-ink-muted ${wrap}`}>{`${dayText(e.on)} · by ${e.actorName} · ${e.branchName}`}</p>
+                        {(e.method !== null || e.receiptNo !== null) && (
+                          <p className={`text-[13px] text-ink-muted ${wrap}`}>{[e.method && METHOD[e.method], e.receiptNo && `Receipt ${e.receiptNo}`].filter(Boolean).join(" · ")}</p>
+                        )}
+                        {e.note !== "" && <p className={`text-[13px] text-ink-muted ${wrap}`}>{e.note}</p>}
+                        {(e.billNumber !== null || (e.type === "payment" && can("bill.print")) || (manage && e.reversible !== null)) && (
+                          <div className="flex flex-wrap items-center gap-x-4">
+                            {e.billNumber !== null &&
+                              (e.billId !== null ? (
+                                <button type="button" onClick={() => setDialog({ kind: "bill", billId: e.billId! })} className={linkButton}>
+                                  {e.billNumber}
+                                </button>
+                              ) : (
+                                <span className={`text-[14px] text-ink-muted ${wrap}`}>{e.billNumber}</span>
+                              ))}
+                            {e.type === "payment" && can("bill.print") && (
+                              <button
+                                type="button"
+                                onClick={(event) => {
+                                  event.currentTarget.focus();
+                                  void printCopy(e.id);
+                                }}
+                                className={linkButton}
+                              >
+                                Print a copy
+                              </button>
+                            )}
+                            {manage && e.reversible !== null && (
+                              <button
+                                type="button"
+                                onClick={(event) => {
+                                  event.currentTarget.focus();
+                                  setDialog({ kind: "undo", entry: e });
+                                }}
+                                className={linkButton}
+                              >
+                                Undo
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          </div>
+          {foot && (
+            <div className="flex shrink-0 flex-wrap items-center gap-2 border-t border-line pt-3">
+              {can("credit.receive") && balance > 0n && action("pay", "Receive udhaar", true)}
+              {balance > 0n && (
+                <a href={whatsAppUrl(c.phone, reminderText(c, me.shop))} target="_blank" rel="noopener noreferrer" className={secondaryButton}>
+                  <MessageCircle size={18} aria-hidden />
+                  Remind on WhatsApp
+                </a>
+              )}
+              {manage && balance > 0n && action("writeOff", "Let go")}
+              {manage && balance < 0n && action("refund", "Hand back")}
+              {manage && action("opening", "Old balance")}
+              {closed && <p className="w-full font-medium text-ink">This branch is closed. Payments can still be received here.</p>}
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto">
+          {shown === "details" && (
+            <>
+              <div className="flex flex-wrap gap-2">
+                {manage && action("limit", "Limit")}
+                {can("customers.edit") && action("edit", "Edit")}
+                {can("customers.edit") && action("delete", "Delete")}
+              </div>
+              <dl className="grid grid-cols-2 gap-x-6 gap-y-3 border-t border-line pt-4">
+                {facts
+                  .filter(([, value]) => value !== "")
+                  .map(([label, value]) => (
+                    <div key={label} className="min-w-0">
+                      <dt className="text-sm text-ink-muted">{label}</dt>
+                      <dd className={`text-ink ${wrap}`}>{value}</dd>
                     </div>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        )}
-        {entries.page?.next != null && <Older busy={entries.busy} onClick={entries.older} label="Show older entries" />}
-      </section>
-
-      {c.loyalty && (
-        <section aria-labelledby="points-title" className="space-y-2">
-          <h2 id="points-title" className="text-xl font-semibold text-ink">
-            Points
-          </h2>
-          <p className="num text-2xl font-bold text-ink">{pointsText(c.loyalty.points)}</p>
-          {points.error !== null && <RetryNotice message={points.error} onRetry={points.retry} />}
-          {points.page !== null && points.page.items.length > 0 && (
-            <ul className={rows}>
-              {points.page.items.map((e) => (
-                <li key={e.id} className="space-y-1 py-2.5">
-                  <p className="flex flex-wrap items-baseline justify-between gap-x-3 font-semibold text-ink">
-                    <span>{POINTS_TYPE[e.type]}</span>
-                    <span className="num text-lg font-bold">{`${e.points < 0 ? "−" : "+"}${Math.abs(e.points)}`}</span>
-                  </p>
-                  <p className="num text-[14px] font-semibold text-ink-muted">{`Then ${pointsText(e.balance)}`}</p>
-                  <p className={`text-[13px] text-ink-muted ${wrap}`}>{[dayOf(e.at, me.shop.timezone), `by ${e.actorName}`, e.branchName, e.returnNumber && `Return ${e.returnNumber}`].filter(Boolean).join(" · ")}</p>
-                  {e.billId !== null ? (
-                    <button type="button" onClick={() => setDialog({ kind: "bill", billId: e.billId! })} className={linkButton}>
-                      {e.billNumber}
-                    </button>
-                  ) : (
-                    <span className={`text-[14px] text-ink-muted ${wrap}`}>{e.billNumber}</span>
-                  )}
-                </li>
-              ))}
-            </ul>
+                  ))}
+              </dl>
+              {c.months.some((m) => /[1-9]/.test(m.spent)) && (
+                <section className="space-y-2 border-t border-line pt-4">
+                  <h3 className="font-semibold text-ink">Spent in the last 12 months</h3>
+                  <Columns
+                    label="Spent in the last 12 months"
+                    currency={currency}
+                    series={["Spent"]}
+                    items={c.months.map((m) => ({ key: m.month, short: monthText(m.month).slice(0, 3), name: monthText(m.month), values: [m.spent] }))}
+                  />
+                </section>
+              )}
+            </>
           )}
-          {points.page?.next != null && <Older busy={points.busy} onClick={points.older} label="Show older points" />}
-        </section>
-      )}
 
-      {can("bill.history") && (
-        <section aria-labelledby="bills-title" className="space-y-2">
-          <h2 id="bills-title" className="text-xl font-semibold text-ink">
-            Bills
-          </h2>
-          {bills.error !== null && <RetryNotice message={bills.error} onRetry={bills.retry} />}
-          {bills.page?.items.length === 0 && <p className="text-[14px] text-ink-muted">No bills yet.</p>}
-          {bills.page !== null && bills.page.items.length > 0 && (
-            <ul className={rows}>
-              {bills.page.items.map((b) => (
-                <li key={b.id} className="py-1.5">
-                  <p className="flex flex-wrap items-center justify-between gap-x-3">
-                    <button type="button" onClick={() => setDialog({ kind: "bill", billId: b.id })} className={linkButton}>
-                      {b.number}
-                    </button>
-                    <span className="num text-lg font-bold text-ink">{money(b.total, currency)}</span>
-                  </p>
-                  <p className={`text-[13px] text-ink-muted ${wrap}`}>
-                    {[dayText(b.date), b.branchName, paiseOf(b.udhaar) > 0n && `Udhaar ${money(b.udhaar, currency)}`, b.cancelled && "Cancelled"].filter(Boolean).join(" · ")}
-                  </p>
-                </li>
-              ))}
-            </ul>
+          {shown === "points" && c.loyalty && (
+            <section aria-labelledby="points-title" className="space-y-2">
+              <h2 id="points-title" className="text-xl font-semibold text-ink">
+                Points
+              </h2>
+              <p className="num text-2xl font-bold text-ink">{pointsText(c.loyalty.points)}</p>
+              {points.error !== null && <RetryNotice message={points.error} onRetry={points.retry} />}
+              {points.page !== null && points.page.items.length > 0 && (
+                <ul className={rows}>
+                  {points.page.items.map((e) => (
+                    <li key={e.id} className="space-y-1 py-2.5">
+                      <p className="flex flex-wrap items-baseline justify-between gap-x-3 font-semibold text-ink">
+                        <span>{POINTS_TYPE[e.type]}</span>
+                        <span className="num text-lg font-bold">{`${e.points < 0 ? "−" : "+"}${Math.abs(e.points)}`}</span>
+                      </p>
+                      <p className="num text-[14px] font-semibold text-ink-muted">{`Then ${pointsText(e.balance)}`}</p>
+                      <p className={`text-[13px] text-ink-muted ${wrap}`}>{[dayOf(e.at, me.shop.timezone), `by ${e.actorName}`, e.branchName, e.returnNumber && `Return ${e.returnNumber}`].filter(Boolean).join(" · ")}</p>
+                      {e.billId !== null ? (
+                        <button type="button" onClick={() => setDialog({ kind: "bill", billId: e.billId! })} className={linkButton}>
+                          {e.billNumber}
+                        </button>
+                      ) : (
+                        <span className={`text-[14px] text-ink-muted ${wrap}`}>{e.billNumber}</span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {points.page?.next != null && <Older busy={points.busy} onClick={points.older} label="Show older points" />}
+            </section>
           )}
-          {bills.page?.next != null && <Older busy={bills.busy} onClick={bills.older} label="Show older bills" />}
-        </section>
+
+          {shown === "bills" && (
+            <section aria-labelledby="bills-title" className="space-y-2">
+              <h2 id="bills-title" className="text-xl font-semibold text-ink">
+                Bills
+              </h2>
+              {bills.error !== null && <RetryNotice message={bills.error} onRetry={bills.retry} />}
+              {bills.page?.items.length === 0 && <p className="text-[14px] text-ink-muted">No bills yet.</p>}
+              {bills.page !== null && bills.page.items.length > 0 && (
+                <ul className={rows}>
+                  {bills.page.items.map((b) => (
+                    <li key={b.id} className="py-1.5">
+                      <p className="flex flex-wrap items-center justify-between gap-x-3">
+                        <button type="button" onClick={() => setDialog({ kind: "bill", billId: b.id })} className={linkButton}>
+                          {b.number}
+                        </button>
+                        <span className="num text-lg font-bold text-ink">{money(b.total, currency)}</span>
+                      </p>
+                      <p className={`text-[13px] text-ink-muted ${wrap}`}>
+                        {[dayText(b.date), b.branchName, paiseOf(b.udhaar) > 0n && `Udhaar ${money(b.udhaar, currency)}`, b.cancelled && "Cancelled"].filter(Boolean).join(" · ")}
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {bills.page?.next != null && <Older busy={bills.busy} onClick={bills.older} label="Show older bills" />}
+            </section>
+          )}
+        </div>
       )}
 
       {dialog?.kind === "pay" && <PaymentForm person={c} onClose={close} onDone={reload} />}

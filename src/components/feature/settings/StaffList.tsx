@@ -14,6 +14,7 @@ import { onRefused } from "./form.ts";
 import { useFocusAfterDialog } from "./focus.ts";
 import { dangerButton, dangerSubmit, primaryButton, secondaryButton } from "./Field.tsx";
 import { StaffModal } from "./StaffModal.tsx";
+import { openSection } from "@/components/ui/Strip.tsx";
 
 type Action = "archive" | "restore" | "delete";
 type Loaded = { staff: StaffRow[]; branches: BranchRow[] };
@@ -111,7 +112,7 @@ export function StaffList() {
 
   if (data === null) {
     return (
-      <section aria-labelledby="staff" className="min-w-0 rounded-[18px] border border-line p-4 sm:p-6">
+      <section aria-labelledby="staff" className={openSection}>
         <Heading headingRef={headingRef} onAdd={undefined} />
         {loadError ? (
           <div className="mt-4 flex flex-wrap items-center gap-3">
@@ -212,7 +213,7 @@ export function StaffList() {
   };
 
   return (
-    <section aria-labelledby="staff" className="min-w-0 rounded-[18px] border border-line p-4 sm:p-6">
+    <section aria-labelledby="staff" className={openSection}>
       <Heading headingRef={headingRef} onAdd={() => setEditing("new")} />
       {loadError && (
         <div className="mt-4 flex flex-wrap items-center gap-3">

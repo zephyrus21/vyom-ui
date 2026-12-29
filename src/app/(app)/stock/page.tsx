@@ -11,7 +11,10 @@ import { Sheet } from "@/components/ui/Page.tsx";
 export default function StockPage() {
   const { me } = useSession();
   // `?status=` is the dashboard's way here.
-  const status = useSearchParams().get("status");
+  const params = useSearchParams();
+  const status = params.get("status");
+  // `?id=` is a product the search opened; only an id is ever passed on.
+  const id = params.get("id");
   if (!hasPermission(me.user, "stock.view")) {
     return (
       <Sheet>
@@ -21,5 +24,5 @@ export default function StockPage() {
       </Sheet>
     );
   }
-  return <Stock initialStatus={status === "low" || status === "expiring" ? status : null} />;
+  return <Stock initialStatus={status === "low" || status === "expiring" ? status : null} openId={id !== null && /^[0-9a-f-]{36}$/i.test(id) ? id : null} />;
 }

@@ -37,8 +37,8 @@ import {
 } from "@/lib/cart.ts";
 import { billKey, changeBill, heldBills, syncBill, useBills, type HeldBill, type Where } from "@/lib/held-bills.ts";
 import { chooseMatch, typedQty } from "@/lib/typed.ts";
-import { ELSEWHERE, exchangeBodyOf, money, sendBill, setSend, shortfall, useSend } from "@/lib/payment.ts";
-import { MAX_BILL_LINES, type BillingProduct, type billingLinesResponse, type billingProductsResponse, type scanResponse } from "@/shared/billing-schemas.ts";
+import { ELSEWHERE, billBodyOf, exchangeBodyOf, money, sendBill, setSend, shortfall, useSend, type Method } from "@/lib/payment.ts";
+import { MAX_BILL_LINES, billBody, type BillingProduct, type billingLinesResponse, type billingProductsResponse, type scanResponse } from "@/shared/billing-schemas.ts";
 import { hasPermission } from "@/shared/permissions.ts";
 import type { listsResponse, settingsResponse } from "@/shared/product-schemas.ts";
 import { parseQty, formatQty } from "@/shared/decimal.ts";
@@ -54,6 +54,8 @@ import { ScanBox } from "./ScanBox.tsx";
 import { Tiles } from "./Tiles.tsx";
 
 type Shop = { settings: BillSettings; showTiles: boolean; units: Unit[]; categories: { id: string; name: string }[] };
+// A way of payment tapped on the bill, or the customer button: the payment step opens with it chosen.
+type Quick = Method | "customer";
 type Notice = { tone: "ok" | "bad"; text: string } | null;
 
 const SEARCH_WAIT_MS = 250;
@@ -135,12 +137,23 @@ function Screen({ branchId }: { branchId: string }) {
   const [failed, setFailed] = useState<string[]>([]);
   // What is said of codes that nothing was added for: it stays until seen, whatever is scanned after it.
   const [unknown, setUnknown] = useState<string[]>([]);
-  const [removed, setRemoved] = useState<{ line: CartLine; index: number } | null>(null);
+  const [removed, setRemoved] = useState<{ line: CartLine; index: number; discount: Bill["discount"] } | null>(null);
   // `swap`: chosen from the exchange strip, so it takes what is still to be swapped of that line.
   const [choosing, setChoosing] = useState<{ row: BillingProduct; swap?: { qty: string; inPieces: boolean } } | null>(null);
   const [held, setHeld] = useState<HeldBill[]>(() => heldBills.list(where));
   const [showHeld, setShowHeld] = useState(false);
   const [paying, setPaying] = useState(false);
+  // The way the payment step starts with: chosen from the bill's buttons. Else the last one used on this device.
+  const [startWith, setStartWith] = useState<Quick | undefined>(undefined);
+  // Discount boxes that can't be read, by key: "bill", or "line:" and the line's key.
+  const [troubles, setTroubles] = useState<Record<string, string>>({});
+  const trouble = (key: string, problem: string | null) =>
+    setTroubles((t) => {
+      const next = { ...t };
+      if (problem === null) delete next[key];
+      else next[key] = problem;
+      return next;
+    });
   // A past bill opened by its receipt, over the one being made.
   const [viewing, setViewing] = useState<string | null>(null);
   const canOpenBills = hasPermission(me.user, "bill.return") || hasPermission(me.user, "bill.history");
@@ -451,7 +464,8 @@ function Screen({ branchId }: { branchId: string }) {
   };
 
   const remove = (line: CartLine) => {
-    setRemoved({ line, index: cart.lines.indexOf(line) });
+    // Only the only line takes the bill's discount with it; otherwise the discount stays and Undo has nothing to bring back.
+    setRemoved({ line, index: cart.lines.indexOf(line), discount: cart.lines.length === 1 ? cart.discount : null });
     setNotice(null);
     change((c) => removeLine(c, line.key));
   };
@@ -470,6 +484,9 @@ function Screen({ branchId }: { branchId: string }) {
 
   const hold = () => {
     if (cart.lines.length === 0 || locked) return;
+    if (waiting.current > 0) return setNotice({ tone: "bad", text: "A scanned item is still being looked up. Try again in a moment." });
+    const trouble = discountTrouble();
+    if (trouble !== null) return setNotice({ tone: "bad", text: trouble });
     if (syncBill(where)) return setNotice({ tone: "bad", text: ELSEWHERE });
     const result = heldBills.hold(where, cart);
     if (result !== "ok") {
@@ -487,7 +504,10 @@ function Screen({ branchId }: { branchId: string }) {
     setShowHeld(false);
     if (cart.exchange) return setNotice({ tone: "bad", text: "Finish or leave the exchange first." });
     if (locked) return setNotice({ tone: "bad", text: "Settle the payment that got no answer first." });
+    if (waiting.current > 0) return setNotice({ tone: "bad", text: "A scanned item is still being looked up. Try again in a moment." });
     if (syncBill(where)) return setNotice({ tone: "bad", text: ELSEWHERE });
+    const trouble = discountTrouble();
+    if (trouble !== null) return setNotice({ tone: "bad", text: trouble });
     const back = heldBills.take(where, id);
     if (back === null) return setNotice({ tone: "bad", text: "That held bill couldn't be taken back." });
     if (cart.lines.length > 0 && heldBills.hold(where, cart) !== "ok") {
@@ -509,11 +529,21 @@ function Screen({ branchId }: { branchId: string }) {
     const badQty = cart.lines.find((l) => qtyProblem(l, shop!.units) !== null);
     if (badQty) return `Check the quantity of ${lineName(badQty)}.`;
     const noPrice = cart.lines.find((l) => priceProblem(l) !== null);
-    return noPrice ? `Enter the price of ${lineName(noPrice)}.` : null;
+    if (noPrice) return `Enter the price of ${lineName(noPrice)}.`;
+    return discountTrouble();
   };
-  const pay = () => {
+  // A discount box that can't be read would take the full price, and Hold or Take would lose its text: those wait for it.
+  const discountTrouble = (): string | null => {
+    if (troubles.bill !== undefined) return `Check the discount on the bill: ${troubles.bill}`;
+    const badDiscount = cart.lines.find((l) => troubles[`line:${l.key}`] !== undefined);
+    return badDiscount ? `Check the discount on ${lineName(badDiscount)}: ${troubles[`line:${badDiscount.key}`]}` : null;
+  };
+  const pay = (how?: Quick) => {
     if (shop === null || cart.lines.length === 0) return;
-    if (locked) return setPaying(true);
+    // A locked bill keeps the way it was sent with: Open payment does not choose one.
+    if (locked || pendingNow()) return setPaying(true);
+    // The payment step opened below starts with this way.
+    setStartWith(how);
     if (waiting.current > 0) return setNotice({ tone: "bad", text: "A scanned item is still being looked up. Try again in a moment." });
     const text = obstacle();
     if (text !== null) return setNotice({ tone: "bad", text });
@@ -523,7 +553,26 @@ function Screen({ branchId }: { branchId: string }) {
       // Nothing to settle: there is no payment step.
       if (exchange.toPay === 0n && exchange.give === 0n) return saveEven();
     }
+    // Cash, UPI or Card saves at once, unless the payment step has something to settle: a customer, nothing to pay, or a
+    // bill the form would not send as it stands.
+    if ((how === "cash" || how === "upi" || how === "card") && !cart.customer && cartTotals(cart, shop.settings).total !== 0n && saveNow(how)) return;
     setPaying(true);
+  };
+
+  // The bill is paid in one way and sent as it stands; the done screen shows. False when the payment step must open.
+  const saveNow = (method: Method): boolean => {
+    // The store, not the screen: a second tap comes before the screen has changed, and that one is `pendingNow` above.
+    if (syncBill(where) || useBills.getState().bills[key] !== cart) {
+      setNotice({ tone: "bad", text: ELSEWHERE });
+      return true;
+    }
+    const total = cartTotals(cart, shop!.settings).total;
+    const body = billBody.safeParse(billBodyOf(cart, shop!.settings, { amounts: { [method]: total }, received: "", letGo: null, note: "", requestKey: crypto.randomUUID() }));
+    if (!body.success) return false;
+    change((c) => ({ ...c, pending: { body: body.data, at: Date.now(), userId: me.user.id, userName: me.user.name } }));
+    setPaying(true);
+    void sendBill(where, false);
+    return true;
   };
 
   // An even swap is saved as it stands. The payment dialog shows how it goes, and takes a refusal.
@@ -608,7 +657,10 @@ function Screen({ branchId }: { branchId: string }) {
             ref={undoRef}
             type="button"
             onClick={() => {
-              change((c) => restoreLine(c, removed.line, removed.index));
+              // The only line took the bill's discount with it: both come back.
+              change((c) => ({ ...restoreLine(c, removed.line, removed.index), discount: c.lines.length === 0 ? removed.discount : c.discount }));
+              // Another item was added since: the line comes back without the discount that went with it, and it is said.
+              if (removed.discount !== null && cart.lines.length > 0) setNotice({ tone: "bad", text: "The bill's discount is not back: it went with the only line." });
               setRemoved(null);
               boxRef.current?.focus({ preventScroll: true });
             }}
@@ -656,8 +708,8 @@ function Screen({ branchId }: { branchId: string }) {
         className={`relative flex min-w-0 flex-col rounded-t-[22px] bg-panel p-3.5 lg:flex-1 lg:scroll-pt-24 lg:overflow-y-auto lg:rounded-[22px] lg:p-[22px] lg:ring-1 lg:ring-line ${billOpen ? "pb-0" : "flex-1 ring-1 ring-line"}`}
       >
         <h1 className="sr-only">Billing</h1>
-        <div className="min-w-0 lg:grid lg:grid-cols-[auto_minmax(0,1fr)] lg:grid-rows-[auto_1fr]">
-          <div className="mb-3 min-w-0 empty:hidden lg:col-start-2">
+        <div className="min-w-0">
+          <div className="mb-3 min-w-0 empty:hidden lg:mb-[34px]">
             {cart.exchange && (
               <ExchangeStrip
                 exchange={cart.exchange}
@@ -669,9 +721,8 @@ function Screen({ branchId }: { branchId: string }) {
               />
             )}
           </div>
-          {/* Shares its cell with the products, so that it can stay at the top for as long as they scroll; it covers the
-              sheet's padding above it too. */}
-          <div className="min-w-0 space-y-3 lg:sticky lg:-top-[22px] lg:z-10 lg:col-start-2 lg:row-start-2 lg:-mt-[22px] lg:self-start lg:bg-panel lg:pb-3.5 lg:pt-[22px]">
+          {/* Stays at the top as the products scroll; it covers the sheet's padding above it too. */}
+          <div className="min-w-0 space-y-3 lg:sticky lg:-top-[22px] lg:z-10 lg:-mt-[22px] lg:bg-panel lg:pb-3.5 lg:pt-[22px]">
             <ScanBox value={typed} onChange={setTyped} onScan={scan} hint={hint} boxRef={boxRef} off={(paying && !done) || viewing !== null} onBroken={(text) => setNotice({ tone: "bad", text })} readingRef={readingRef} />
             {loadError !== null && (
               <div className="flex flex-wrap items-center gap-3">
@@ -697,7 +748,7 @@ function Screen({ branchId }: { branchId: string }) {
             )}
           </div>
           {shop !== null && (
-            <div className={billOpen ? "hidden lg:contents" : "contents"}>
+            <div className={billOpen ? "hidden lg:block" : "block"}>
               <Tiles search={shown?.words ?? typedQty(search)?.words ?? search} showTiles={shop.showTiles} categories={shop.categories} currency={currency} counts={onBill(cart.lines)} first={next?.product ?? null} onPick={pick} />
             </div>
           )}
@@ -741,8 +792,10 @@ function Screen({ branchId }: { branchId: string }) {
             onChange={change}
             onRemove={remove}
             onScan={scan}
+            onTrouble={trouble}
             onHeld={() => setShowHeld(true)}
             onHold={hold}
+            canUdhaar={hasPermission(me.user, "credit.give")}
             onPay={pay}
             onBack={() => setBillOpen(false)}
           />
@@ -793,6 +846,7 @@ function Screen({ branchId }: { branchId: string }) {
         paying &&
         shop !== null && (
           <PaymentDialog
+            start={startWith}
             cart={cart}
             settings={shop.settings}
             units={shop.units}
@@ -802,6 +856,10 @@ function Screen({ branchId }: { branchId: string }) {
             refresh={async () => {
               await readShop();
               return reprice();
+            }}
+            onMissed={(code) => {
+              beep();
+              setUnknown((list) => [...list, `“${code}” was scanned while a bill was being saved, and not added. Scan it again.`]);
             }}
             onClose={() => setPaying(false)}
           />

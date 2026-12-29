@@ -52,6 +52,8 @@ import { gstin } from "@/shared/schemas.ts";
 import { CustomerField, type Account, type Customer } from "./CustomerField.tsx";
 
 export type PayProps = {
+  // The way the step starts with, as the bill's buttons chose it; "customer" opens the customer's phone field instead.
+  start?: Method | "customer";
   cart: Cart;
   settings: BillSettings;
   units: Unit[];
@@ -62,6 +64,8 @@ export type PayProps = {
   pointsOff: string | null;
   // Reads the settings and the bill's lines again, and says what changed.
   refresh: () => Promise<string[]>;
+  // An item scanned while the bill was on its way: this step may be gone before it could say so.
+  onMissed: (code: string) => void;
   onClose: () => void;
 };
 
@@ -96,7 +100,10 @@ const covered = () => {
   return !view || view.scale > 1.01 ? 0 : Math.max(0, Math.round(window.innerHeight - view.height - view.offsetTop));
 };
 
-export function PaymentDialog({ cart, settings, units, where, takenOff, pointsOff, refresh, onClose }: PayProps) {
+// The customer is named once there is a phone number and a name: udhaar needs both.
+const namedOf = (customer: Cart["customer"]) => !!customer && phoneOf(customer.phone) !== null && customer.name.trim() !== "";
+
+export function PaymentDialog({ start, cart, settings, units, where, takenOff, pointsOff, refresh, onMissed, onClose }: PayProps) {
   const { me, refresh: refreshSession } = useSession();
   const currency = me.shop.currency;
   const key = billKey(where);
@@ -104,7 +111,15 @@ export function PaymentDialog({ cart, settings, units, where, takenOff, pointsOf
   const pending = cart.pending;
   const busy = sending?.sending === true;
 
-  const [pay, setPay] = useState<Pay>(() => startPay(lastMethod()));
+  const mayStartUdhaar = start === "udhaar" && hasPermission(me.user, "credit.give");
+  const startNamed = namedOf(cart.customer);
+  const [pay, setPay] = useState<Pay>(() => {
+    if (start === undefined || start === "customer" || (start === "udhaar" && !mayStartUdhaar)) return startPay(lastMethod());
+    return startPay(start);
+  });
+  const [waitingUdhaar, setWaitingUdhaar] = useState(mayStartUdhaar && !startNamed);
+  // With no customer named yet, the step opens on the phone field.
+  const [focusPhone] = useState(() => (start === "customer" || start === "udhaar") && !startNamed);
   const [account, setAccount] = useState<Account | null>(null);
   const [again, setAgain] = useState(0);
   const [refusal, setRefusal] = useState<Refusal>(NOTHING);
@@ -118,6 +133,8 @@ export function PaymentDialog({ cart, settings, units, where, takenOff, pointsOf
   const [lostAsk, setLostAsk] = useState(false);
   const [removeAsk, setRemoveAsk] = useState(false);
   const [openedAt] = useState(() => Date.now());
+  // When the dialog opened, or the last refusal came (the total may have moved): a press on Save right after is too soon.
+  const [settledAt, setSettledAt] = useState(() => Date.now());
   const outside = useBills((s) => s.outside[key] ?? 0);
   const [openedOutside] = useState(outside);
   const moved = outside > openedOutside;
@@ -146,13 +163,23 @@ export function PaymentDialog({ cart, settings, units, where, takenOff, pointsOf
   if (!pending && (seen.total !== total || (seen.mine !== mine && seen.mine !== "server"))) {
     const moved = seen.total !== total && (seen.mine === mine || seen.mine === "server");
     setSeen({ total, was: moved ? seen.total : seen.total === total ? seen.was : null, mine });
-    if (moved) setPay(clearAmounts);
+    // The way the bill's button chose stays chosen, its amount the new total; a way picked here is chosen again.
+    const fromButton = start !== undefined && start !== "customer" && !pay.split && pay.methods.length === 1 && pay.methods[0] === start ? pay.methods[0] : null;
+    if (moved) setPay((p) => ({ ...clearAmounts(p), auto: fromButton }));
   }
 
   const customer = cart.customer;
   const kind = billKindOf(cart, settings);
   const phone = customer ? phoneOf(customer.phone) : null;
-  const named = phone !== null && customer!.name.trim() !== "";
+  const named = namedOf(customer);
+  // Udhaar waits for the customer: once named, it is chosen, unless another way was chosen meanwhile.
+  if (waitingUdhaar && named) {
+    setWaitingUdhaar(false);
+    setPay(chooseMethod(pay, "udhaar"));
+  }
+  useEffect(() => {
+    if (focusPhone) document.getElementById("pay-phone")?.focus();
+  }, [focusPhone]);
   const held = account && account.balance < 0n ? -account.balance : 0n;
   const caps = { credit: held };
   const now = amountsOf(pay, total, caps);
@@ -239,6 +266,8 @@ export function PaymentDialog({ cart, settings, units, where, takenOff, pointsOf
   const change = (next: (p: Pay) => Pay) => {
     setPay(next);
     setProblem(null);
+    // Another way chosen meanwhile: udhaar is not chosen by itself any more.
+    setWaitingUdhaar(false);
   };
   const setCustomer = (update: (c: Customer) => Customer) => {
     setProblem(null);
@@ -275,6 +304,8 @@ export function PaymentDialog({ cart, settings, units, where, takenOff, pointsOf
       (said) => {
         setReading(null);
         setChanges(said);
+        // The new prices show now: a press on Save is too soon for a moment after that too.
+        setSettledAt(Date.now());
       },
       (failure: unknown) => {
         const final = exchange !== null && failure instanceof ApiError && ["ALREADY_CANCELLED", "FORBIDDEN", "NOT_FOUND"].includes(failure.code);
@@ -284,6 +315,7 @@ export function PaymentDialog({ cart, settings, units, where, takenOff, pointsOf
   };
 
   const onRefused = useEffectEvent((failure: ApiError) => {
+    setSettledAt(Date.now());
     const d = (failure.details ?? {}) as { gone?: number[]; lines?: { line: number; message?: string }[]; products?: Missing[]; required?: string[]; asksPrice?: boolean };
     // The server numbers the lines of the request, which an exchange may split.
     const parts = billParts(cart, settings);
@@ -352,7 +384,7 @@ export function PaymentDialog({ cart, settings, units, where, takenOff, pointsOf
   // Nothing in this dialog takes a scan: its keys are dropped, and Enter never pays.
   useScanKeys({
     held: () => busy || !!pending || !document.activeElement?.matches("input, select, textarea"),
-    onScan: () => setProblem("A barcode was scanned and not added. Close the payment to add items."),
+    onScan: (code) => (busy ? onMissed(code) : setProblem("A barcode was scanned and not added. Close the payment to add items.")),
     onBroken: setProblem,
     onFieldEnter: (field) => {
       const fields = [...formRef.current!.querySelectorAll<HTMLElement>("input, select")];
@@ -781,10 +813,12 @@ export function PaymentDialog({ cart, settings, units, where, takenOff, pointsOf
 
         {overLimit !== null && problem !== overLimit && <p className={box}>{overLimit}</p>}
 
+        {waitingUdhaar && total !== 0n && <p role="status" className="text-[14px] font-medium text-ink">{"Udhaar needs the customer's phone number and name."}</p>}
         <CustomerField
           value={customer}
           onChange={setCustomer}
           onAccount={onAccount}
+          startOpen={focusPhone}
           rewards={rewards && rates && points()}
           account={account}
           kind={kind}
@@ -807,7 +841,7 @@ export function PaymentDialog({ cart, settings, units, where, takenOff, pointsOf
               {problem}
             </p>
           )}
-          <button ref={saveRef} type="button" aria-disabled={why() !== null} aria-label={saveLabel} onClick={(event) => !tooSoon(event, openedAt) && save()} className={`${primaryButton} min-h-14 w-full flex-wrap text-[18.5px] aria-disabled:opacity-60`}>
+          <button ref={saveRef} type="button" aria-disabled={why() !== null} aria-label={saveLabel} onClick={(event) => !tooSoon(event, settledAt) && save()} className={`${primaryButton} min-h-14 w-full flex-wrap text-[18.5px] aria-disabled:opacity-60`}>
             <span>{saveLabel}</span>
             <span aria-hidden className="num min-w-0 [overflow-wrap:anywhere]">
               {formatMoney(total) === "0.00" ? "" : `· ${text(total)}`}

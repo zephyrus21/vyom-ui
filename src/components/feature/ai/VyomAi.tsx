@@ -220,7 +220,7 @@ export function VyomAi() {
   const roundButton = "press flex h-11 w-11 items-center justify-center rounded-full bg-ink/5 text-ink";
 
   return (
-    <div className="fills-window flex min-h-0 flex-1 rounded-t-[22px] bg-panel ring-1 ring-line lg:overflow-hidden lg:rounded-[22px]">
+    <div className="fills-window flex min-h-0 flex-1 rounded-t-[22px] bg-panel ring-1 ring-line lg:overflow-hidden lg:rounded-none lg:rounded-b-[22px] lg:ring-0">
       <aside aria-label="Your chats" className="hidden w-[272px] shrink-0 flex-col border-r border-line bg-surface/60 p-3 lg:flex">
         <button type="button" onClick={() => open(null)} className={`${secondaryButton} mb-3 w-full bg-panel! ring-1 ring-line`}>
           <SquarePen size={17} aria-hidden /> New chat

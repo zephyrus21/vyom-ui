@@ -149,6 +149,12 @@ describe("refresh", () => {
     expect(refresh(cart, [bp(1, { name: "Hinge", gstRate: "18.00" }, { price: "45.00" })], { ...o, tax: true }).changes).toEqual(["Hinge: the GST rate was 5%, now 18%."]);
     expect(refresh(cart, [cart.lines[0]!.row], o).changes).toEqual([]);
   });
+  it("takes the bill's discount off when what is gone leaves it with no line", () => {
+    const cart = { ...add(EMPTY_CART, bp(1, { name: "Hinge" }, { price: "45.00" })), discount: { kind: "percent" as const, value: 10_00n } };
+    const next = refresh(cart, [], o);
+    expect(next.cart.lines).toEqual([]);
+    expect(next.cart.discount).toBeNull();
+  });
   it("takes off what is gone, or no longer sold in pieces", () => {
     let cart = add(add(EMPTY_CART, screw()), bp(2, { name: "Glue" }));
     cart = setLine(cart, cart.lines[0]!.key, { inPieces: true });

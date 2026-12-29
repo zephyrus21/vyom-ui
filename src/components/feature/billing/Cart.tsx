@@ -1,16 +1,25 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Banknote, CreditCard, NotebookPen, Smartphone, type LucideIcon } from "lucide-react";
 import { primaryButton, secondaryButton } from "@/components/feature/settings/Field.tsx";
 import { billKindOf, billParts, cartTotals, exchangeFigures, lineShown, loyaltyFigures, lineWarning, linePrice, qtyOf, setLine, signedMoneyText, taxOf, type BillSettings, type Cart as Bill, type CartLine as Line, type Unit } from "@/lib/cart.ts";
 import { OFFER_NAME } from "@/lib/loyalty.ts";
-import { shortfall } from "@/lib/payment.ts";
+import { shortfall, type Method } from "@/lib/payment.ts";
 import { CartLine, DiscountField } from "./CartLine.tsx";
 
 const alert = "rounded-xl border border-danger bg-danger-bg px-3 py-2 text-[14px] font-medium text-ink [overflow-wrap:anywhere]";
 const link = "min-h-11 text-base font-medium text-primary-ink";
 
 const KIND = { gst: "GST invoice", normal: "Normal bill", supply: "Bill of supply" } as const;
+
+// The ways of payment at the foot of a normal bill: the shop's colour, and udhaar in yellow.
+const WAYS: { method: Method; label: string; Icon: LucideIcon }[] = [
+  { method: "cash", label: "Cash", Icon: Banknote },
+  { method: "upi", label: "UPI", Icon: Smartphone },
+  { method: "card", label: "Card", Icon: CreditCard },
+];
+const quickWay = "press flex min-h-[72px] min-w-0 flex-col items-center justify-center gap-1 rounded-2xl px-1 text-[15px] font-semibold aria-disabled:opacity-45";
 
 // The total counts up or down to what it has become. It stands still while a scan is being read, and where motion is off.
 export function useCounted(value: bigint, reading: () => boolean): bigint {
@@ -54,9 +63,11 @@ export function Cart({
   onChange,
   onRemove,
   onScan,
+  onTrouble,
   onHeld,
   onHold,
   onPay,
+  canUdhaar,
   onBack,
 }: {
   cart: Bill;
@@ -77,9 +88,14 @@ export function Cart({
   onChange: (change: (cart: Bill) => Bill) => void;
   onRemove: (line: Line) => void;
   onScan: (code: string) => void;
+  // A discount box that can't be read, by its key ("bill" or "line:" and the line's key); null when it can again.
+  onTrouble: (key: string, problem: string | null) => void;
   onHeld: () => void;
   onHold: () => void;
-  onPay: () => void;
+  // What the bill's buttons chose: a way of payment, or the customer. Nothing for the split.
+  onPay: (how?: Method | "customer") => void;
+  // Whether this person may give udhaar: the button is there only then.
+  canUdhaar: boolean;
   onBack: () => void;
 }) {
   const totals = cartTotals(cart, settings);
@@ -117,6 +133,8 @@ export function Cart({
   if (totals.roundOff !== 0n) rows.push(["Round off", money(totals.roundOff)]);
   if (kind === "gst" && settings.pricesIncludeGst) rows.push(["GST included", money(tax)]);
   const empty = cart.lines.length === 0;
+  // A normal bill that is not sent yet: its ways of payment are its buttons.
+  const quick = !exchange && !locked;
   const offersDiscount = canDiscount && !empty;
   const notes: string[] = [];
   if (exchange) {
@@ -149,10 +167,15 @@ export function Cart({
         <h2 id="bill-title" className="text-2xl font-semibold text-ink">
           Bill
         </h2>
-        <div className="flex gap-4">
+        <div className="flex flex-wrap gap-4">
           <button type="button" onClick={onBack} className={`${link} lg:hidden`}>
             Products
           </button>
+          {!exchange && (
+            <button type="button" aria-disabled={empty} onClick={() => onPay("customer")} className={`${link} max-w-full [overflow-wrap:anywhere] aria-disabled:opacity-45`}>
+              {cart.customer?.name || "Add customer"}
+            </button>
+          )}
           {heldCount > 0 && !exchange && (
             <button type="button" aria-label={`${heldCount} held ${heldCount === 1 ? "bill" : "bills"}`} onClick={onHeld} className={link}>
               {`${heldCount} held`}
@@ -197,11 +220,13 @@ export function Cart({
                   onChange={(patch) => onChange((c) => setLine(c, line.key, patch))}
                   onRemove={() => onRemove(line)}
                   onScan={onScan}
+                  onTrouble={(problem) => onTrouble(`line:${line.key}`, problem)}
                 />
               ))}
             </ul>
           )}
-          {cart.customer?.name ? <p className="py-2 text-[15px] text-ink [overflow-wrap:anywhere]">{`Customer: ${cart.customer.name}`}</p> : null}
+          {/* The header shows the customer, except in an exchange, where it does not. */}
+          {exchange && cart.customer?.name ? <p className="py-2 text-[15px] text-ink [overflow-wrap:anywhere]">{`Customer: ${cart.customer.name}`}</p> : null}
         </fieldset>
       </div>
 
@@ -233,14 +258,13 @@ export function Cart({
             ))}
             <fieldset disabled={locked} className="ml-auto min-w-0">
               <DiscountField
-                // A held bill taken back brings its own discount.
-                key={cart.lines[0]!.key}
                 label="Discount on the bill"
                 text="Add discount"
                 currency={currency}
                 value={cart.discount}
                 onChange={(discount) => onChange((c) => ({ ...c, discount }))}
                 onScan={onScan}
+                onTrouble={(problem) => onTrouble("bill", problem)}
               />
             </fieldset>
           </div>
@@ -259,6 +283,22 @@ export function Cart({
             {text}
           </p>
         ))}
+        {quick && (
+          <div className={`grid gap-2 ${canUdhaar ? "grid-cols-4" : "grid-cols-3"}`}>
+            {WAYS.map(({ method, label, Icon }) => (
+              <button key={method} type="button" aria-disabled={empty || blocked} aria-label={`${label}, take ${money(totals.total)}`} onClick={() => onPay(method)} className={`${quickWay} bg-primary text-on-primary`}>
+                <Icon size={22} aria-hidden />
+                {label}
+              </button>
+            ))}
+            {canUdhaar && (
+              <button type="button" aria-disabled={empty || blocked} aria-label="Udhaar" onClick={() => onPay("udhaar")} className={`${quickWay} bg-warn-bg text-warn`}>
+                <NotebookPen size={22} aria-hidden />
+                Udhaar
+              </button>
+            )}
+          </div>
+        )}
         <div className="flex gap-2">
           {!exchange && (
             <button type="button" aria-disabled={empty || locked} onClick={onHold} className={`${secondaryButton} min-h-14 w-[104px] shrink-0 aria-disabled:opacity-45`}>
@@ -267,8 +307,13 @@ export function Cart({
           )}
           {/* An exchange with nothing going out has nothing to save. */}
           {!(exchange && empty) && (
-            <button type="button" aria-disabled={empty || blocked || short !== null || exchange?.stale} onClick={onPay} className={`${primaryButton} min-h-14 flex-1 text-[18px] aria-disabled:opacity-45`}>
-              {locked ? (exchange ? "Open exchange" : "Open payment") : exchange && exchange.toPay === 0n ? "Save exchange" : "Take payment"}
+            <button
+              type="button"
+              aria-disabled={empty || blocked || short !== null || exchange?.stale}
+              onClick={() => onPay()}
+              className={`${quick ? secondaryButton : primaryButton} min-h-14 flex-1 text-[18px] aria-disabled:opacity-45`}
+            >
+              {locked ? (exchange ? "Open exchange" : "Open payment") : exchange && exchange.toPay === 0n ? "Save exchange" : quick ? "Split or give change" : "Take payment"}
             </button>
           )}
         </div>

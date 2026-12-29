@@ -13,6 +13,8 @@ import { parseMoney } from "@/shared/decimal.ts";
 
 const BY = { cash: "in cash", upi: "by UPI", card: "by card" } as const;
 const some = (amount: string) => /[1-9]/.test(amount);
+// The names the way is paid by, as the bill's own buttons say them.
+const PAID: Record<string, string> = { cash: "cash", upi: "UPI", card: "card" };
 const strip = "num rounded-[26px] bg-ink px-4 py-4 text-panel";
 
 // The saved bill: what to hand back, what went on udhaar, printing, and the way to the next bill. After an exchange
@@ -22,6 +24,9 @@ export function BillDone({ bill, returned, held, stays, onClose }: { bill: BillD
   const change = bill.change === null ? 0n : parseMoney(bill.change);
   const udhaar = parseMoney(bill.udhaar);
   const balance = bill.balanceAfter;
+  // One way, in full: said under the total, so that a wrong tap is seen. A split or udhaar says its own.
+  const only = bill.payments.length === 1 ? bill.payments[0]! : null;
+  const paidBy = only !== null && parseMoney(only.amount) === parseMoney(bill.total) ? (PAID[only.method] ?? null) : null;
   const [openedAt] = useState(() => Date.now());
   return (
     <Modal title={returned ? "Exchange saved" : "Bill saved"} onClose={onClose} place="bill">
@@ -42,6 +47,7 @@ export function BillDone({ bill, returned, held, stays, onClose }: { bill: BillD
         )}
         <p className="num text-[15px] font-medium text-ink-muted">{bill.number}</p>
         <p className="num text-2xl font-bold text-ink">{`Total ${money(parseMoney(bill.total), cur)}`}</p>
+        {paidBy !== null && !returned && <p className="text-[16px] font-medium text-ink">{`Paid by ${paidBy}`}</p>}
         {returned && some(returned.kept) && <p className="num text-[16px] font-medium text-ink">{keptText(returned)}</p>}
         {returned && some(returned.lowered) && <p className="num text-[16px] font-medium text-ink">{`${money(parseMoney(returned.lowered), cur)} came off the old bill's udhaar.`}</p>}
         {udhaar > 0n && (

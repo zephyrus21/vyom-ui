@@ -13,7 +13,8 @@ import { Stock } from "./Stock.tsx";
 
 type Row = z.infer<typeof productRow>;
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }), usePathname: () => "/stock" }));
+const nav = vi.hoisted(() => ({ replace: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), replace: nav.replace }), usePathname: () => "/stock" }));
 
 const uid = (n: number, base = 0) => `00000000-0000-4000-8000-${String(base + n).padStart(12, "0")}`;
 const CAT_MEN = uid(1, 900_000);
@@ -1750,5 +1751,130 @@ describe("Stock screen: what stands where", () => {
     expect(rows(c)[0].closest('[class*="@container"]')).not.toBeNull();
     await openActions(c, "Product 1");
     expect(dialog(c).closest('[class*="@container"]')).toBeNull();
+  });
+});
+
+describe("Stock screen: the address opens a product", () => {
+  const detailUrl = `/api/products/${P.shoe}`;
+  const one = shoeDetail({ optionNames: [], variants: [{ ...shoeDetail().variants[0], optionValues: [] }] });
+  const open = (routes: Record<string, () => Response | Promise<Response>> = {}) => {
+    vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }));
+    const fetchMock = fakeApi({
+      list: () => page([plain(1, { id: P.shoe })]),
+      extra: { [`GET ${detailUrl}`]: () => json(200, one), [`GET ${detailUrl}/batches`]: () => json(200, { items: [] }), [`GET ${detailUrl}/history`]: () => json(200, { items: [], next: null }), ...routes },
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    mounted = mount(
+      <SessionProvider me={OWNER()}>
+        <Stock openId={P.shoe} />
+      </SessionProvider>,
+    );
+    return { c: mounted.container, fetchMock };
+  };
+
+  it("opens that product beside the list", async () => {
+    const { c, fetchMock } = open();
+    await settle();
+    await settle();
+    expect(callsTo(fetchMock, detailUrl).length).toBe(1);
+    expect(c.querySelector('[role="region"]')?.textContent).toContain(one.name);
+  });
+
+  it("takes the id out of the address when its detail closes", async () => {
+    const { c } = open();
+    await settle();
+    await settle();
+    await act(async () => button(c.querySelector<HTMLElement>('[role="region"]')!, "Close").click());
+    expect(nav.replace).toHaveBeenCalledWith("/stock", { scroll: false });
+  });
+
+  it("says when the product is not found, and the list stays usable", async () => {
+    const { c } = open({ [`GET ${detailUrl}`]: () => apiError(404, "NOT_FOUND", "That product is gone.") });
+    await settle();
+    await settle();
+    expect(c.querySelector('[role="region"]')?.textContent).toContain("That product is gone.");
+    expect(rows(c).length).toBe(1);
+  });
+});
+
+describe("Stock: the address, a row tap and the branch", () => {
+  const shoeUrl = `/api/products/${P.shoe}`;
+  const screwUrl = `/api/products/${P.screw}`;
+  const shoe = shoeDetail({ optionNames: [], variants: [{ ...shoeDetail().variants[0], optionValues: [] }] });
+  const screw = screwDetail({ optionNames: [], variants: [{ ...screwDetail().variants[0], optionValues: [] }] });
+  const mountAt = (openId: string | null, branch: string | null) => {
+    vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }));
+    const fetchMock = fakeApi({
+      list: () => page([plain(1, { id: P.shoe }), plain(2, { id: P.screw })]),
+      extra: {
+        [`GET ${shoeUrl}`]: () => json(200, shoe),
+        [`GET ${shoeUrl}/batches`]: () => json(200, { items: [] }),
+        [`GET ${shoeUrl}/history`]: () => json(200, { items: [], next: null }),
+        [`GET ${screwUrl}`]: () => json(200, screw),
+        [`GET ${screwUrl}/batches`]: () => json(200, { items: [] }),
+        [`GET ${screwUrl}/history`]: () => json(200, { items: [], next: null }),
+      },
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    useBranch.setState({ byShop: {}, activeBranchId: null });
+    if (branch !== null) useBranch.getState().setActive(OWNER().shop.id, branch);
+    const view = (id: string | null) => (
+      <SessionProvider me={OWNER()}>
+        <Stock openId={id} />
+      </SessionProvider>
+    );
+    mounted = mount(view(openId));
+    return { c: mounted.container, fetchMock, view };
+  };
+  const regionText = (c: ParentNode) => c.querySelector('[role="region"]')?.textContent ?? "";
+
+  beforeEach(() => nav.replace.mockClear());
+
+  it("opens the addressed product when the branch is chosen late, and keeps it open", async () => {
+    const { c } = mountAt(P.shoe, null);
+    await settle();
+    act(() => useBranch.getState().setActive(OWNER().shop.id, B1));
+    await settle();
+    await settle();
+    expect(regionText(c)).toContain(shoe.name);
+  });
+
+  it("opens the addressed product again when the same id is chosen after a row tap", async () => {
+    const { c, fetchMock, view } = mountAt(P.shoe, B1);
+    await settle();
+    await settle();
+    await act(async () => rows(c)[1].click());
+    await settle();
+    expect(nav.replace).toHaveBeenCalledWith("/stock", { scroll: false });
+    expect(regionText(c)).toContain(screw.name);
+    // The address is left: the row's product stays open, and the id can be chosen again.
+    mounted!.rerender(view(null));
+    await settle();
+    mounted!.rerender(view(P.shoe));
+    await settle();
+    await settle();
+    expect(regionText(c)).toContain(shoe.name);
+    expect(callsTo(fetchMock, shoeUrl).length).toBe(2);
+  });
+
+  it("closes the product when the address loses its id by Back", async () => {
+    const { c, view } = mountAt(P.shoe, B1);
+    await settle();
+    await settle();
+    expect(regionText(c)).toContain(shoe.name);
+    mounted!.rerender(view(null));
+    await settle();
+    expect(c.querySelector('[role="region"]')).toBeNull();
+  });
+
+  it("takes the id out of the address on a branch switch, and does not open the product again", async () => {
+    const { c } = mountAt(P.shoe, B1);
+    await settle();
+    await settle();
+    act(() => useBranch.getState().setActive(OWNER().shop.id, B2));
+    await settle();
+    await settle();
+    expect(nav.replace).toHaveBeenCalledWith("/stock", { scroll: false });
+    expect(c.querySelector('[role="region"]')).toBeNull();
   });
 });

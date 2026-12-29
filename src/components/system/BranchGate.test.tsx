@@ -87,3 +87,32 @@ describe("BranchGate", () => {
     view.unmount();
   });
 });
+
+describe("the notice's place", () => {
+  it("joins the top of the page from lg, as the sheets do, on every page but Billing", () => {
+    route.path = "/dashboard";
+    const view = mount(
+      <SessionProvider me={noBranch()}>
+        <BranchGate>
+          <Page />
+        </BranchGate>
+      </SessionProvider>,
+    );
+    const box = view.container.querySelector('[role="status"]')!.parentElement!;
+    expect(box.className).toContain("lg:rounded-none");
+    expect(box.className).not.toContain("border");
+    view.unmount();
+
+    route.path = "/billing";
+    const billing = mount(
+      <SessionProvider me={noBranch()}>
+        <BranchGate>
+          <Page />
+        </BranchGate>
+      </SessionProvider>,
+    );
+    expect(billing.container.querySelector('[role="status"]')!.className).toContain("border");
+    billing.unmount();
+    route.path = "/settings";
+  });
+});

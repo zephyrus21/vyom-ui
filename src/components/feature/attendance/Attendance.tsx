@@ -43,7 +43,7 @@ export function Attendance({ tabs }: { tabs?: ReactNode }) {
                 <ChevronLeft size={18} aria-hidden />
               </button>
               {/* The browser's own date field lies unseen over the words, and opens its calendar at a tap. */}
-              <div className="relative flex min-h-11 min-w-56 items-center justify-center rounded-full px-3 font-semibold text-ink focus-within:ring-2 focus-within:ring-ink hover:bg-ink/5">
+              <div className="relative flex min-h-11 min-w-0 flex-1 items-center justify-center text-center sm:min-w-56 sm:flex-none rounded-full px-3 font-semibold text-ink focus-within:ring-2 focus-within:ring-ink hover:bg-ink/5">
                 <span aria-hidden>{`${date === today ? "Today, " : ""}${weekday(date).slice(0, 3)} ${dayText(date)}`}</span>
                 <input
                   type="date"

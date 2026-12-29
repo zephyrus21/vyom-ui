@@ -34,7 +34,7 @@ function WayBox({ s, way, name, place, currency }: { s: Summary; way: Way; name:
     ["Given back for returns", "−", s.returnsGiven[way], false],
   ];
   return (
-    <section aria-label={name} className="min-w-0 rounded-[18px] bg-surface p-4">
+    <section aria-label={name} className="min-w-0">
       <h3 className="text-[15px] font-semibold text-ink">{name}</h3>
       <dl className="mt-1 text-[13px] text-ink-muted">
         {rows

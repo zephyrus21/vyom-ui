@@ -8,6 +8,7 @@ import { settingsBody, settingsResponse } from "@/shared/product-schemas.ts";
 import type { z } from "zod";
 import { changedFields, fieldErrors, useSavedForm, withoutKeys, type Errors } from "./form.ts";
 import { FieldNotes, fieldAria, inputClass, labelClass, primaryButton, secondaryButton } from "./Field.tsx";
+import { openSection } from "@/components/ui/Strip.tsx";
 
 type Settings = z.infer<typeof settingsResponse>;
 type SwitchKey = "usesOptions" | "usesExpiry" | "usesPacks" | "pricesIncludeGst" | "sellWithoutStock" | "showTiles" | "roundBills";
@@ -41,7 +42,7 @@ export function StockSettingsCard() {
   }, [load]);
 
   return (
-    <section aria-labelledby="stock-settings" className="min-w-0 rounded-[18px] border border-line p-4 sm:p-6">
+    <section aria-labelledby="stock-settings" className={openSection}>
       <h2 id="stock-settings" className="text-lg font-semibold text-ink">
         Stock settings
       </h2>

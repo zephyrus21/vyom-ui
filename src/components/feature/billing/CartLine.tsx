@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Minus, Plus, Trash2 } from "lucide-react";
 import { lineName, linePrice, lineUnit, priceProblem, qtyOf, qtyProblem, stepQty, type CartDiscount, type CartLine as Line, type Unit } from "@/lib/cart.ts";
 import { moneyText } from "@/lib/money.ts";
@@ -22,6 +22,7 @@ export function CartLine({
   onChange,
   onRemove,
   onScan,
+  onTrouble,
   swapped = 0n,
 }: {
   // How much of the line is a swap, in thousandths.
@@ -36,6 +37,8 @@ export function CartLine({
   onChange: (patch: Partial<Line>) => void;
   onRemove: () => void;
   onScan: (code: string) => void;
+  // Says when this line's discount box can't be read, and says so again (null) when it can or the box goes.
+  onTrouble: (problem: string | null) => void;
 }) {
   const name = lineName(line);
   const id = `line-${line.key}`;
@@ -120,7 +123,7 @@ export function CartLine({
             ))}
           </fieldset>
         )}
-        {canDiscount && !allSwapped && <DiscountField label={`Discount on ${name}`} currency={currency} value={line.discount} onChange={(discount) => onChange({ discount })} onScan={onScan} />}
+        {canDiscount && !allSwapped && <DiscountField label={`Discount on ${name}`} currency={currency} value={line.discount} onChange={(discount) => onChange({ discount })} onScan={onScan} onTrouble={onTrouble} />}
         <button type="button" aria-label={`Remove ${name}`} onClick={onRemove} className={`${square} ml-auto text-ink-muted hover:bg-ink/5`}>
           <Trash2 size={18} aria-hidden />
         </button>
@@ -158,6 +161,7 @@ export function DiscountField({
   value,
   onChange,
   onScan,
+  onTrouble,
 }: {
   // What the button that opens it says.
   text?: string;
@@ -166,6 +170,7 @@ export function DiscountField({
   value: CartDiscount;
   onChange: (next: CartDiscount) => void;
   onScan: (code: string) => void;
+  onTrouble: (problem: string | null) => void;
 }) {
   const [open, setOpen] = useState(value !== null);
   const [kind, setKind] = useState<"percent" | "amount">(value?.kind ?? "percent");
@@ -173,6 +178,16 @@ export function DiscountField({
   // While the box is being typed in, the text is left alone; it follows the stored discount again once the box is left.
   const [typing, setTyping] = useState(false);
   const error = read(kind, text).error;
+  // The latest callback, for the box leaving the screen: its trouble goes with it.
+  const reportTrouble = useRef(onTrouble);
+  useEffect(() => {
+    reportTrouble.current = onTrouble;
+  });
+  // Whatever the box shows, its reading is what is reported; a box that goes says so (null) when it leaves.
+  useEffect(() => {
+    reportTrouble.current(error);
+    return () => reportTrouble.current(null);
+  }, [error]);
   const change = (nextKind: "percent" | "amount", nextText: string) => {
     setKind(nextKind);
     setText(nextText);

@@ -12,6 +12,7 @@ import { shopPatchBody, type Shop } from "@/shared/schemas.ts";
 import { changedFields, fieldErrors, onRefused, type Errors, useSavedForm } from "./form.ts";
 import { dangerSubmit, FieldNotes, fieldAria, inputClass, labelClass, primaryButton, secondaryButton } from "./Field.tsx";
 import { useFocusAfterDialog } from "./focus.ts";
+import { openSection } from "@/components/ui/Strip.tsx";
 
 export function ShopProfileCard() {
   const session = useSession();
@@ -99,7 +100,7 @@ export function ShopProfileCard() {
   };
 
   return (
-    <section aria-labelledby="shop-profile" className="min-w-0 rounded-[18px] border border-line p-4 sm:p-6">
+    <section aria-labelledby="shop-profile" className={openSection}>
       <h2 id="shop-profile" ref={headingRef} tabIndex={-1} className="rounded text-lg font-semibold text-ink outline-none">
         Shop details
       </h2>

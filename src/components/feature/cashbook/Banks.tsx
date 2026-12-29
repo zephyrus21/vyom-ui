@@ -62,7 +62,7 @@ export function Banks({ closed, banks, onChanged }: { closed: boolean; banks: Re
   );
 
   return (
-    <section aria-label="Bank" className="min-w-0 space-y-3 p-4">
+    <section aria-label="Bank" className="min-w-0 space-y-3 py-4 lg:px-6 lg:first:pl-0 lg:last:pr-0">
       <h3 className="text-base font-semibold text-ink">Bank</h3>
       {error !== null && <RetryNotice message={error} onRetry={reload} />}
       {data === null && error === null && (

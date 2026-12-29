@@ -13,6 +13,8 @@ const COLORS = ["var(--color-chart-1)", "var(--color-chart-2)", "var(--color-cha
 export const partColor = (i: number) => COLORS[i] ?? REST;
 
 const tick = { fontSize: 12.5, fill: "var(--color-ink-muted)" };
+// On a coloured band (dark) the ink is the colour around it.
+const onDark = { ...tick, fill: "currentColor" };
 const cursor = { fill: "var(--color-ink)", opacity: 0.05 };
 
 /** "₹1.5L", for an axis. */
@@ -53,13 +55,15 @@ function Says({ active, payload }: { active?: boolean; payload?: readonly { payl
 }
 
 /** The same figures as text, a press away. Left out where the page has them in a table. */
-function Values({ data }: { data: { key: string; said: Said }[] }) {
+function Values({ data, dark = false }: { data: { key: string; said: Said }[]; dark?: boolean }) {
+  const muted = dark ? "text-current" : "text-ink-muted";
+  const ink = dark ? "text-current" : "text-ink";
   return (
     <details className="mt-2 text-sm">
-      <summary className="w-fit cursor-pointer py-1 text-ink-muted">Show the figures</summary>
+      <summary className={`w-fit cursor-pointer py-1 ${muted}`}>Show the figures</summary>
       <table className="mt-1 w-full">
         <thead>
-          <tr className="text-ink-muted">
+          <tr className={muted}>
             <td />
             {data[0]?.said.lines.map(([what]) => (
               <th key={what} scope="col" className="py-1 pl-3 text-right font-normal">{what}</th>
@@ -69,9 +73,9 @@ function Values({ data }: { data: { key: string; said: Said }[] }) {
         <tbody>
           {data.map(({ key, said }) => (
             <tr key={key} className="border-t border-line-soft">
-              <th scope="row" className="py-1.5 text-left font-normal text-ink-muted">{said.name}</th>
+              <th scope="row" className={`py-1.5 text-left font-normal ${muted}`}>{said.name}</th>
               {said.lines.map(([what, text]) => (
-                <td key={what} className="num py-1.5 pl-3 text-right font-semibold text-ink">{text}</td>
+                <td key={what} className={`num py-1.5 pl-3 text-right font-semibold ${ink}`}>{text}</td>
               ))}
             </tr>
           ))}
@@ -81,9 +85,9 @@ function Values({ data }: { data: { key: string; said: Said }[] }) {
   );
 }
 
-function Legend({ items }: { items: { name: string; color: string; dashed?: boolean }[] }) {
+function Legend({ items, dark = false }: { items: { name: string; color: string; dashed?: boolean }[]; dark?: boolean }) {
   return (
-    <ul className="mb-2 flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-ink-muted">
+    <ul className={`mb-2 flex flex-wrap gap-x-4 gap-y-1 text-[13px] ${dark ? "text-current" : "text-ink-muted"}`}>
       {items.map((i) => (
         <li key={i.name} className="flex items-center gap-1.5">
           <span aria-hidden className={`w-4 ${i.dashed ? "border-t-2 border-dashed" : "h-2 rounded-full"}`} style={i.dashed ? { borderColor: i.color } : { background: i.color }} />
@@ -132,24 +136,65 @@ export function Trend({ label, points, currency, what, before, table = false }: 
 }
 
 /** Columns side by side: one amount of each series for each name along the foot. */
-export function Columns({ label, items, series, currency, table = false }: { label: string; items: { key: string; short: string; name: string; values: string[] }[]; series: string[]; currency: string; table?: boolean }) {
-  const colors = series.length === 1 ? [MAIN] : COLORS;
-  const data = items.map((i) => ({ key: i.key, short: i.short, values: i.values.map(Number), said: { name: i.name, lines: i.values.map((v, n) => [series[n]!, money(v, currency)]) } as Said }));
+export function Columns({ label, items, series, currency, compare, full, labels = false, bare = false, colors: palette, height = 200, dark = false, table = false }: {
+  label: string;
+  items: { key: string; short: string; name: string; values: string[]; before?: string | null }[];
+  series: string[];
+  currency: string;
+  /** The figures before: in the tooltip and the table, never drawn. */
+  compare?: string;
+  /** The one column in full colour; the others are faded. */
+  full?: string;
+  /** Each column's amount above it: for one series. */
+  labels?: boolean;
+  colors?: string[];
+  height?: number;
+  dark?: boolean;
+  table?: boolean;
+  /** Wide and a week: broad bars, no axis or grid, each amount in full where it fits its bar (else short). */
+  bare?: boolean;
+}) {
+  const colors = palette ?? (series.length === 1 ? [bare ? "var(--color-primary)" : MAIN] : COLORS);
+  const data = items.map((i) => ({
+    key: i.key,
+    short: i.short,
+    values: i.values.map(Number),
+    said: { name: i.name, lines: [...i.values.map((v, n) => [series[n]!, money(v, currency)]), ...(compare && i.before != null ? [[compare, money(i.before, currency)]] : [])] } as Said,
+  }));
+  const ink = dark ? "currentColor" : "var(--color-ink)";
   return (
     <div role="group" aria-label={label}>
-      {series.length > 1 && <Legend items={series.map((name, n) => ({ name, color: colors[n]! }))} />}
-      <Box height={200}>
-        <BarChart title={label} data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }} barGap={2} barCategoryGap="24%">
-          <CartesianGrid vertical={false} stroke="var(--color-line-soft)" />
-          <XAxis dataKey="short" tick={tick} tickLine={false} axisLine={false} tickMargin={8} minTickGap={1} interval="preserveStartEnd" />
-          <YAxis width={52} tick={tick} tickLine={false} axisLine={false} tickCount={4} tickFormatter={(n: number) => axisText(n, currency)} />
+      {series.length > 1 && <Legend dark={dark} items={series.map((name, n) => ({ name, color: colors[n]! }))} />}
+      <Box height={height}>
+        <BarChart title={label} data={data} margin={{ top: labels ? 18 : 8, right: 8, bottom: 0, left: 0 }} barGap={2} barCategoryGap={bare ? "8%" : "24%"}>
+          {!bare && <CartesianGrid vertical={false} stroke={dark ? "currentColor" : "var(--color-line-soft)"} strokeOpacity={dark ? 0.25 : 1} />}
+          <XAxis dataKey="short" tick={dark ? onDark : tick} tickLine={false} axisLine={false} tickMargin={8} minTickGap={1} interval="preserveStartEnd" />
+          {bare ? <YAxis hide /> : <YAxis width={52} tick={dark ? onDark : tick} tickLine={false} axisLine={false} tickCount={4} tickFormatter={(n: number) => axisText(n, currency)} />}
           <Tooltip content={<Says />} cursor={cursor} />
           {series.map((name, n) => (
-            <Bar key={name} dataKey={(d: { values: number[] }) => d.values[n]!} name={name} fill={colors[n]} maxBarSize={24} radius={[4, 4, 0, 0]} />
+            <Bar
+              key={name}
+              dataKey={(d: { values: number[] }) => d.values[n]!}
+              name={name}
+              fill={colors[n]}
+              maxBarSize={bare ? 74 : 24}
+              radius={[4, 4, 0, 0]}
+              label={labels ? ({ x, y, width, height, index }: { x?: number | string; y?: number | string; width?: number | string; height?: number | string; index?: number }) => {
+                // A short form, so that the amounts of a week do not touch on a phone; the full ones are in the tooltip. A day below zero
+                // hangs from the zero line (its height is negative): its amount stands above that line, clear of the dates.
+                const value = data[index ?? 0]?.values[0] ?? 0;
+                // Bare: the full amount in semibold where its bar is wide enough for it, else the short form.
+                const whole = money(String(value), currency);
+                const text = bare && whole.length * 8.5 <= Number(width) ? whole : axisText(value, currency);
+                return <text x={Number(x) + Number(width) / 2} y={Number(y) + Math.min(0, Number(height)) - 6} textAnchor="middle" fontSize={bare ? 14 : 12} fontWeight={bare ? 600 : 400} fill={ink}>{text}</text>;
+              } : false}
+            >
+              {full !== undefined && data.map((d) => <Cell key={d.key} fill={d.key === full ? colors[n] : `color-mix(in oklab, ${colors[n]} 26%, white)`} />)}
+            </Bar>
           ))}
         </BarChart>
       </Box>
-      {!table && <Values data={data} />}
+      {!table && <Values data={data} dark={dark} />}
     </div>
   );
 }

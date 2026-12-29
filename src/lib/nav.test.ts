@@ -1,10 +1,29 @@
 import { describe, expect, it } from "vitest";
 import { ALL_PERMISSIONS, PRESET_ROLES, ROLE_PRESETS, type Access } from "@/shared/permissions.ts";
-import { navItems, landingPath, fitMenu } from "./nav.ts";
+import { navItems, landingPath, fitMenu, menuGroups } from "./nav.ts";
 
 const owner: Access = { role: "Owner", permissions: ALL_PERMISSIONS };
 const storekeeper: Access = { role: "Staff", permissions: ROLE_PRESETS.Storekeeper };
 const cashier: Access = { role: "Staff", permissions: ROLE_PRESETS.Cashier };
+
+describe("menuGroups", () => {
+  const shape = (who: Access) => menuGroups(navItems(who)).map((g) => [g.title, g.items.map((i) => i.key)]);
+  it("groups every entry for the Owner", () => {
+    expect(shape(owner)).toEqual([
+      [null, ["dashboard"]],
+      ["Sell", ["billing", "bills", "customers"]],
+      ["Goods", ["stock", "consumables", "assets", "purchases"]],
+      ["Money", ["cashbook", "expenses", "reports"]],
+      [null, ["staff", "settings"]],
+    ]);
+  });
+  it("leaves out empty groups", () => {
+    expect(shape({ role: "Staff", permissions: ["credit.receive"] })).toEqual([["Sell", ["customers"]], [null, ["settings"]]]);
+  });
+  it("loses no entry", () => {
+    expect(menuGroups(navItems(owner)).flatMap((g) => g.items)).toHaveLength(navItems(owner).length);
+  });
+});
 
 describe("navItems", () => {
   it("shows every entry to the Owner", () => {

@@ -11,6 +11,7 @@ import { useGet } from "@/lib/cashbook.ts";
 import { toast } from "@/lib/ui-store.ts";
 import { accountBody, type bankAccountsResponse } from "@/shared/cashbook-schemas.ts";
 import { secondaryButton } from "./Field.tsx";
+import { openSection } from "@/components/ui/Strip.tsx";
 
 type Answer = z.infer<typeof bankAccountsResponse>;
 type Account = Answer["accounts"][number];
@@ -55,7 +56,7 @@ export function BankAccountsCard() {
   };
 
   return (
-    <section aria-labelledby="banks-title" className="min-w-0 rounded-[18px] border border-line p-4 sm:p-6">
+    <section aria-labelledby="banks-title" className={openSection}>
       <h2 id="banks-title" className="text-lg font-semibold text-ink">
         Bank accounts
       </h2>

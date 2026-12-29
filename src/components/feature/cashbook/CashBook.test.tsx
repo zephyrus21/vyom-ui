@@ -119,7 +119,7 @@ const choose = (label: string, value: string) =>
 const text = () => document.body.textContent!;
 const has = (name: string) => [...document.querySelectorAll("button")].some((b) => b.textContent?.trim() === name);
 const part = (name: string) => document.querySelector(`section[aria-label="${name}"]`)?.textContent ?? null;
-const tiles = () => [...document.querySelectorAll("[data-tile]")].map((t) => [...t.children].map((c) => c.textContent).join(": "));
+const tiles = () => [...document.querySelectorAll("[data-figure]")].map((t) => [...t.children].map((c) => c.textContent).join(": "));
 
 const bank = { id: here.upiAccountId, name: "HDFC current", archived: false, balance: "80000.00", lastCheck: null };
 const figures = (sales: string, expenses: string) => ({ lines: [line], more: false, totalIn: "500.00", totalOut: "0.00", sales, expenses });
@@ -132,8 +132,8 @@ describe("the page", () => {
       "POST /cashbook/lines/search": figures("11000.00", "50.00"),
     });
     for (const name of ["Drawer", "Bank", "All lines", "Counts"]) expect(has(name), name).toBe(false);
-    expect(tiles()).toEqual(["Cash in hand: ₹7,900", "Bank balance: ₹80,000", "Money from sales · All time: ₹11,000", "Expenses · All time: ₹50"]);
-    expect(text()).toContain("Today · 25 Dec");
+    expect(tiles()).toEqual(["Cash in hand: ₹7,900", "Bank balance: ₹80,000", "Money from sales: ₹11,000: All time", "Expenses: ₹50: All time"]);
+    expect(text()).toContain("Today, 25 Dec");
     expect(part("Cash")).toContain("Expected in drawer₹7,900");
     expect(part("Cash")).toContain("Last counted₹12,350 · Thu 9:00 pm");
     expect(part("Cash")).toContain("Difference then− ₹50");
@@ -163,11 +163,11 @@ describe("the page", () => {
       "POST /cashbook/lines/search": ({ body }: Call) => json(200, body!.from === "2026-12-25" ? figures("200.00", "20.00") : figures("11000.00", "50.00")),
     });
     await choose("In or out", "out");
-    expect(tiles()).toContain("Money from sales · All time: ₹11,000");
+    expect(tiles()).toContain("Money from sales: ₹11,000: All time");
     await press("Filters (1)");
     await type("From", "2026-12-25");
     await type("To", "2026-12-25");
-    expect(tiles()).toEqual(["Cash in hand: ₹7,900", "Money from sales · Today: ₹200", "Expenses · Today: ₹20"]);
+    expect(tiles()).toEqual(["Cash in hand: ₹7,900", "Money from sales: ₹200: Today", "Expenses: ₹20: Today"]);
   });
 
   it("is a table with eight headings on a wide screen, each line with its balance", async () => {
@@ -497,5 +497,20 @@ describe("an asset sold", () => {
     await render(["cashbook.view"], answers);
     expect(text()).toContain("A-0008");
     expect([...document.querySelectorAll("a")].some((a) => a.textContent === "A-0008")).toBe(false);
+  });
+});
+
+describe("Today on a phone", () => {
+  it("parts it from the figures above by a thin line, as the other open sections are", async () => {
+    await render(["cashbook.view", "cashbook.entry", "cashbook.close", "cashbook.bank", "expense.view"], {
+      "GET /cashbook/banks": { accounts: [bank] },
+      "GET /cashbook/counts": { counts: [{ ...count, at: drawer.since }], more: false },
+      "POST /cashbook/lines/search": figures("11000.00", "50.00"),
+    });
+    const today = [...document.querySelectorAll("h2")].find((h) => h.textContent?.startsWith("Today"))!.parentElement!;
+    expect(today.className).toContain("max-lg:border-t");
+    expect(today.className).toContain("max-lg:pt-6");
+    // A first child (no figures above) keeps its line too: the first-child rule of the other sections does not apply.
+    expect(today.className).not.toContain("first:border-t-0");
   });
 });

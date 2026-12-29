@@ -79,7 +79,7 @@ const type = async (label: string, value: string) => {
   await settle();
 };
 const customer = async (phone = "9876543210") => {
-  await click("Take payment");
+  await click("Split or give change");
   await click(has("Add customer") ? "Add customer" : "Add customer or udhaar");
   await type("Phone number", phone);
 };
@@ -221,7 +221,7 @@ describe("a held bill", () => {
     await click("Use all");
     view!.unmount();
     await open(ON, ["bill.create", "bill.print"]);
-    await click("Take payment");
+    await click("Split or give change");
     expect(page() + said()).toContain("The points were taken off: you can't use points.");
     expect(said()).not.toContain("Points used");
   });
@@ -271,7 +271,7 @@ describe("points that can no longer be used", () => {
     await click("1 held bill");
     await click("Take back");
     expect(page()).toContain(TAKEN);
-    await click("Take payment");
+    await click("Split or give change");
     expect(said()).toContain(TAKEN);
     await click("Save bill");
     expect(posts().at(-1)!.body).not.toHaveProperty("points");
@@ -299,7 +299,7 @@ describe("a held bill taken back", () => {
     await click("1 held bill");
     await click("Take back");
     expect(page()).not.toContain("Birthday offer");
-    await click("Take payment");
+    await click("Split or give change");
     expect(said()).not.toMatch(/Birthday offer|Has 250/);
   });
 
@@ -361,13 +361,13 @@ describe("a held bill taken back while the number can't be read", () => {
   it("has its points again once the payment reads the same number", async () => {
     await takeBackOffline();
     extra = {};
-    await click("Take payment");
+    await click("Split or give change");
     await paysWithPoints();
   });
 
   it("has them after Look again", async () => {
     await takeBackOffline();
-    await click("Take payment");
+    await click("Split or give change");
     extra = {};
     await click("Look again");
     await paysWithPoints();

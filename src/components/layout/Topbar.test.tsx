@@ -3,10 +3,11 @@ import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SessionProvider } from "@/components/system/SessionProvider.tsx";
 import { useBranch } from "@/lib/branch-store.ts";
-import { B1, B2, branchRow, button, json, makeMe, mount } from "@/test/dom.tsx";
+import { B1, B2, branchRow, button, json, makeMe, mount, typeInto } from "@/test/dom.tsx";
 import { Topbar } from "./Topbar.tsx";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }), usePathname: () => "/dashboard" }));
+const nav = vi.hoisted(() => ({ path: "/dashboard" }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }), usePathname: () => nav.path }));
 
 let mounted: ReturnType<typeof mount> | undefined;
 beforeEach(() => {
@@ -112,5 +113,105 @@ describe("Topbar and Vyom AI", () => {
       mounted.unmount();
     }
     mounted = undefined;
+  });
+});
+
+describe("Topbar search and the top of the page", () => {
+  const field = () => document.querySelector<HTMLInputElement>('input[role="combobox"]');
+  const key = (init: KeyboardEventInit) => act(() => window.dispatchEvent(new KeyboardEvent("keydown", { cancelable: true, ...init })));
+  // Wide: the layout's min-width query matches; a phone: it does not.
+  const screen = (wide: boolean) =>
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: wide && query === "(min-width: 1024px)", media: query, addEventListener() {}, removeEventListener() {} }));
+
+  beforeEach(() => {
+    nav.path = "/dashboard";
+    vi.stubGlobal("fetch", vi.fn());
+  });
+
+  it("has the search and New bill in the white part, from the wide layout", () => {
+    screen(true);
+    mounted = mount(<SessionProvider me={makeMe()}><Topbar /></SessionProvider>);
+    expect(field()).not.toBeNull();
+    expect(document.querySelector('a[href="/billing"]')?.textContent).toContain("New bill");
+  });
+
+  it("keeps the bar on Billing, without a search", () => {
+    screen(true);
+    nav.path = "/billing";
+    mounted = mount(<SessionProvider me={makeMe()}><Topbar /></SessionProvider>);
+    expect(field()).toBeNull();
+    expect(document.querySelector('a[href="/billing"]')).toBeNull();
+  });
+
+  it("has no search without any of its three rights", () => {
+    screen(true);
+    mounted = mount(<SessionProvider me={makeMe({ role: "Staff", permissions: ["reports.view"] })}><Topbar /></SessionProvider>);
+    expect(field()).toBeNull();
+  });
+
+  it("has New bill for whoever may bill, without a right to search too", () => {
+    screen(true);
+    mounted = mount(<SessionProvider me={makeMe({ role: "Staff", permissions: ["bill.create"] })}><Topbar /></SessionProvider>);
+    expect(field()).toBeNull();
+    expect(document.querySelector('a[href="/billing"]')?.textContent).toContain("New bill");
+  });
+
+  it("has New bill only with bill.create", () => {
+    screen(true);
+    mounted = mount(<SessionProvider me={makeMe({ role: "Staff", permissions: ["bill.history"] })}><Topbar /></SessionProvider>);
+    expect(document.querySelector('a[href="/billing"]')).toBeNull();
+    expect(field()).not.toBeNull();
+  });
+
+  it("Ctrl K focuses the field from the wide layout", () => {
+    screen(true);
+    mounted = mount(<SessionProvider me={makeMe()}><Topbar /></SessionProvider>);
+    key({ key: "k", ctrlKey: true });
+    expect(document.activeElement).toBe(field());
+  });
+
+  it("Cmd K opens the find dialog on a phone", () => {
+    screen(false);
+    mounted = mount(<SessionProvider me={makeMe()}><Topbar /></SessionProvider>);
+    key({ key: "k", metaKey: true });
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Find anything");
+  });
+
+  it("Ctrl K does nothing on Billing, and not while another dialog is open", () => {
+    screen(false);
+    nav.path = "/billing";
+    mounted = mount(<SessionProvider me={makeMe()}><Topbar /></SessionProvider>);
+    key({ key: "k", ctrlKey: true });
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    nav.path = "/dashboard";
+    mounted.unmount();
+    mounted = mount(<SessionProvider me={makeMe()}><Topbar /></SessionProvider>);
+    openStatus(mounted.container);
+    key({ key: "k", ctrlKey: true });
+    expect(document.querySelectorAll('[role="dialog"]').length).toBe(1);
+    expect(document.body.textContent).not.toContain("Find anything");
+  });
+});
+
+describe("Topbar: the search of the branch, and the height of the bar", () => {
+  const field = () => document.querySelector<HTMLInputElement>('input[role="combobox"]');
+  beforeEach(() => {
+    nav.path = "/dashboard";
+    vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(min-width: 1024px)", media: query, addEventListener() {}, removeEventListener() {} }));
+  });
+
+  it("empties the search when the branch changes, so the old branch's answers are not shown", () => {
+    mounted = mount(<SessionProvider me={makeMe()}><Topbar /></SessionProvider>);
+    act(() => typeInto(field()!, "ab"));
+    expect(field()!.value).toBe("ab");
+    act(() => useBranch.getState().setActive(makeMe().shop.id, B2));
+    expect(field()!.value).toBe("");
+  });
+
+  it.each(["/dashboard", "/billing"])("gives the bar its height from lg on %s", (path) => {
+    nav.path = path;
+    mounted = mount(<SessionProvider me={makeMe()}><Topbar /></SessionProvider>);
+    expect(document.querySelector("header")!.className).toContain("lg:h-[var(--bar)]");
   });
 });

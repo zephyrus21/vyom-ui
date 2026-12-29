@@ -3,12 +3,13 @@
 import { useSession } from "@/components/system/SessionProvider.tsx";
 import { roleLabel } from "@/shared/permissions.ts";
 import { ChangePasswordForm } from "./ChangePasswordForm.tsx";
+import { openSection } from "@/components/ui/Strip.tsx";
 
 export function MyAccount() {
   const { me } = useSession();
   return (
     <div className="grid items-start gap-5 xl:grid-cols-2">
-      <section aria-labelledby="my-account" className="min-w-0 rounded-[18px] border border-line p-4 sm:p-6">
+      <section aria-labelledby="my-account" className={openSection}>
         <h2 id="my-account" className="text-lg font-semibold text-ink">
           My account
         </h2>
@@ -23,7 +24,7 @@ export function MyAccount() {
           <dd className="text-ink [overflow-wrap:anywhere]">{me.shop.name}</dd>
         </dl>
       </section>
-      <section aria-labelledby="change-password" className="min-w-0 rounded-[18px] border border-line p-4 sm:p-6">
+      <section aria-labelledby="change-password" className={openSection}>
         <h2 id="change-password" className="text-lg font-semibold text-ink">
           Change password
         </h2>

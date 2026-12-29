@@ -60,7 +60,7 @@ export function QuickReceive({ onDone }: { onDone: () => void }) {
   const found = looked?.found ?? null;
 
   return (
-    <section aria-labelledby="quick-title" className="max-w-[560px] space-y-3 rounded-[22px] bg-surface p-5">
+    <section aria-labelledby="quick-title" className="max-w-[560px] space-y-3">
       <h2 id="quick-title" ref={heading} tabIndex={-1} className="text-xl font-semibold text-ink focus:outline-none">
         Receive a payment
       </h2>

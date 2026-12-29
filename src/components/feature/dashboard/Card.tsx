@@ -8,12 +8,14 @@ import type { Card, DashboardResponse } from "@/shared/dashboard-schemas.ts";
 import type { useCard } from "./useCard.ts";
 
 /** A card's frame: its heading, and its answer, its loading or its failure with a way to try again. */
-export function Frame<C extends Card>({ name, title, link, plain = false, answer, children }: {
+export function Frame<C extends Card>({ name, title, link, plain = false, quiet = false, answer, children }: {
   name: C;
   title: string;
   link?: { href: string; label: string };
   /** No border: what is inside has its own tiles. */
   plain?: boolean;
+  /** Only for screen readers: the title is said, not drawn. */
+  quiet?: boolean;
   answer: ReturnType<typeof useCard<C>>;
   children: (data: DashboardResponse<C>) => ReactNode;
 }) {
@@ -26,8 +28,11 @@ export function Frame<C extends Card>({ name, title, link, plain = false, answer
       tabIndex={-1}
       aria-label={title}
       aria-busy={stale}
-      className={`min-w-0 ${plain ? "" : "rounded-[18px] border border-line p-4"} ${name === "figures" || name === "days" ? "lg:col-span-2" : ""}`}
+      className={`min-w-0 ${plain ? "" : "rounded-[18px] border border-line p-4 lg:border-0 lg:p-0"}`}
     >
+      {quiet ? (
+        <h2 className="sr-only">{title}</h2>
+      ) : (
       <div className="mb-2 flex min-h-11 flex-wrap items-center justify-between gap-x-3">
         <h2 className="min-w-0 text-lg font-semibold text-ink [overflow-wrap:anywhere]">{title}</h2>
         {link && (
@@ -36,6 +41,7 @@ export function Frame<C extends Card>({ name, title, link, plain = false, answer
           </Link>
         )}
       </div>
+      )}
       {error !== null ? (
         <div className="space-y-2">
           <p role="alert" className="text-sm font-medium text-ink [overflow-wrap:anywhere]">{`This could not be loaded. ${error}`}</p>

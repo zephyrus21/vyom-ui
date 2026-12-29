@@ -9,6 +9,7 @@ import { DEFAULT_THEME, THEME_PRESETS, themeTokens, type Theme } from "@/shared/
 import type { Shop } from "@/shared/schemas.ts";
 import { changedFields, onRefused, useSavedForm } from "./form.ts";
 import { labelClass, primaryButton, secondaryButton } from "./Field.tsx";
+import { openSection } from "@/components/ui/Strip.tsx";
 
 const TOKEN_PROPERTIES = Object.keys(themeTokens(DEFAULT_THEME)).map((name) => `--color-${name}`);
 
@@ -74,7 +75,7 @@ export function ThemeCard() {
   const isPicked = (theme: Theme) => theme.primary === primary;
 
   return (
-    <section aria-labelledby="theme" className="min-w-0 rounded-[18px] border border-line p-4 sm:p-6">
+    <section aria-labelledby="theme" className={openSection}>
       <h2 id="theme" className="text-lg font-semibold text-ink">
         Colours
       </h2>

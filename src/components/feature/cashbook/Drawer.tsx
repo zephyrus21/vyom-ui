@@ -62,7 +62,7 @@ export function Drawer({
   );
 
   return (
-    <section aria-label="Cash" className="min-w-0 space-y-3 p-4">
+    <section aria-label="Cash" className="min-w-0 space-y-3 py-4 lg:px-6 lg:first:pl-0 lg:last:pr-0">
       <h3 className="min-w-0 text-base font-semibold text-ink [overflow-wrap:anywhere]">
         Cash
         {branch && <span className="ml-2 text-sm font-medium text-ink-muted">{`Drawer · ${branch.name}`}</span>}

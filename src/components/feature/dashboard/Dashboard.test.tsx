@@ -1,6 +1,9 @@
 // @vitest-environment jsdom
 import { act } from "react";
+import { hydrateRoot, type Root } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { SessionProvider } from "@/components/system/SessionProvider.tsx";
 import DashboardPage from "@/app/(app)/dashboard/page.tsx";
 import { useBranch } from "@/lib/branch-store.ts";
 import { ALL_PERMISSIONS } from "@/shared/permissions.ts";
@@ -44,6 +47,16 @@ const answers: { [C in Card]: DashboardResponse<C> } = {
   assets: { withPeople: 4, away: 1, serviceDue: 3 },
 };
 
+const todayAnswer: DashboardResponse<"today"> = {
+  sales: "1200.00",
+  before: "1000.00",
+  hours: [
+    { hour: 9, sales: "300.00", before: "200.00" },
+    { hour: 10, sales: "0.00", before: "400.00" },
+    { hour: 11, sales: "900.00", before: "400.00" },
+  ],
+};
+
 let view: ReturnType<typeof renderStock> | undefined;
 let sent: ReturnType<typeof server>["sent"] = [];
 beforeEach(() => {
@@ -60,6 +73,7 @@ afterEach(() => {
 async function show(routes: Record<string, Reply> = {}, me = makeMe()) {
   const api = server({
     ...Object.fromEntries(CARDS.map((card) => [`GET /dashboard/${card}`, json(200, answers[card])])),
+    "GET /dashboard/today": json(200, todayAnswer),
     "PUT /me/dashboard": (init) => json(200, JSON.parse(init.body as string)),
     ...routes,
   });
@@ -68,8 +82,15 @@ async function show(routes: Record<string, Reply> = {}, me = makeMe()) {
   view = renderStock(<DashboardPage />, me);
   await settle();
 }
-const card = (name: Card) => document.querySelector<HTMLElement>(`[data-card="${name}"]`)!;
-const shown = () => [...document.querySelectorAll<HTMLElement>("[data-card]")].map((el) => el.dataset.card);
+const card = (name: string) => document.querySelector<HTMLElement>(`[data-card="${name}"]`)!;
+// The cards, in the order drawn. "today" is the band on a phone, not a card: it can't be hidden or ordered.
+const shown = () => [...document.querySelectorAll<HTMLElement>("[data-card]")].map((el) => el.dataset.card ?? "").filter((name) => name !== "today");
+const rowsOf = (el: ParentNode) => [...el.querySelectorAll("tr")].map((row) => row.textContent);
+const wideScreen = () => vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }));
+const linksOf = (name: string) => [...card(name).querySelectorAll("a")].map((a) => a.getAttribute("href"));
+const figuresStrip = () => [...card("figures").querySelectorAll("[data-figure]")].map((el) => el.getAttribute("data-figure"));
+const figureOf = (label: string) => card("figures").querySelector(`[data-figure="${label}"]`)!.textContent;
+const columnOf = (side: "left" | "right") => [...document.querySelectorAll<HTMLElement>(`[data-column="${side}"] [data-card]`)].map((el) => el.dataset.card);
 const press = async (name: string, within: ParentNode = document.body) => {
   await act(async () => {
     const found = button(within, name);
@@ -86,14 +107,15 @@ const choose = async (label: string, value: string) => {
   });
   await settle();
 };
-const asked = (name: Card) => sent.filter((s) => s.path.startsWith(`/dashboard/${name}?`)).map((s) => s.path.split("?")[1]);
+const asked = (name: string) => sent.filter((s) => s.path.startsWith(`/dashboard/${name}?`)).map((s) => s.path.split("?")[1]);
 
 describe("Dashboard", () => {
   it("asks only for the cards the person has the right to", async () => {
     await show({}, makeMe({ role: "Staff", permissions: ["dashboard.view", "bill.history"] }));
     // No line of "Needs attention" is theirs, so that card could only claim what it cannot know.
-    expect(shown()).toEqual(["figures", "days", "best", "categories", "bills"]);
-    expect(sent.map((s) => s.path.split("?")[0])).toEqual(["/dashboard/figures", "/dashboard/days", "/dashboard/best", "/dashboard/categories", "/dashboard/bills"]);
+    expect(shown()).toEqual(["figures", "days", "bills", "best", "categories"]);
+    // The band asks for today on a phone; the figures are asked for by the page, so the order of the requests is not the cards'.
+    expect(sent.map((s) => s.path.split("?")[0]).sort()).toEqual(["/dashboard/best", "/dashboard/bills", "/dashboard/categories", "/dashboard/days", "/dashboard/figures", "/dashboard/today"]);
   });
 
   it("is refused without dashboard.view", async () => {
@@ -251,16 +273,16 @@ describe("Dashboard", () => {
     await show();
     await press("My cards");
     await press("Hide Really earned", dialog());
-    expect(shown().slice(0, 2)).toEqual(["figures", "attention"]);
-    // Past the hidden card first, as the list shows it, then past the figures.
-    await press("Move Needs attention up", dialog());
+    // On a phone To do comes first, whatever the order.
+    expect(shown().slice(0, 2)).toEqual(["attention", "figures"]);
+    // The default order has To do right after the figures: one move takes it past them.
     await press("Move Needs attention up", dialog());
     expect(shown().slice(0, 2)).toEqual(["attention", "figures"]);
     expect(document.activeElement!.getAttribute("aria-label")).toBe("Move Needs attention up");
-    expect(saved().at(-1)).toEqual({ hidden: ["earned"], order: ["attention", "figures", "earned", ...CARDS.slice(3)] });
+    expect(saved().at(-1)).toEqual({ hidden: ["earned"], order: ["attention", "figures", ...CARDS.slice(2)] });
     expect(button(dialog(), "Move Needs attention up").getAttribute("aria-disabled")).toBe("true");
     await press("Show Really earned", dialog());
-    expect(shown().slice(0, 3)).toEqual(["attention", "figures", "earned"]);
+    expect(shown().slice(0, 3)).toEqual(["attention", "figures", "days"]);
   });
 
   it("puts the cards back when saving fails, and offers Try again", async () => {
@@ -308,7 +330,8 @@ describe("consumables and assets", () => {
 
   it("come at the end of an order saved before them", async () => {
     await show({}, { ...makeMe(), dashboard: { hidden: [], order: ["dues", "figures", "attendance"] } });
-    expect(shown().slice(0, 3)).toEqual(["dues", "figures", "attendance"]);
+    // To do first on a phone, then the order saved.
+    expect(shown().slice(0, 4)).toEqual(["attention", "dues", "figures", "attendance"]);
     expect(shown().slice(-2)).toEqual(["consumables", "assets"]);
   });
 
@@ -390,5 +413,484 @@ describe("consumables and assets", () => {
     view!.unmount();
     await show({ "GET /dashboard/earned": earned({ assetsBought: "0.00", assetsSold: "0.00" }) });
     expect(card("earned").textContent).not.toContain("Not counted:");
+  });
+});
+
+describe("on a phone", () => {
+  it("opens with Sold today: the amount, the change from last Monday by now, and the hours", async () => {
+    await show();
+    const band = card("today");
+    expect(band.textContent).toContain("Sold today");
+    expect(band.textContent).toContain("₹1,200");
+    expect(band.textContent).toContain("₹200 more");
+    expect(band.textContent).toContain("than last Monday by now");
+    expect(rowsOf(band)).toEqual(["TodayLast Monday", "9 am₹300₹200", "10 am₹0₹400", "11 am₹900₹400"]);
+  });
+
+  it("claims no comparison where nothing was sold last Monday", async () => {
+    await show({ "GET /dashboard/today": json(200, { sales: "1200.00", before: null, hours: [{ hour: 9, sales: "1200.00", before: "0.00" }] }) });
+    expect(card("today").textContent).toContain("₹1,200");
+    expect(card("today").textContent).not.toContain("than last");
+  });
+
+  it("draws no chart of hours when nothing was sold", async () => {
+    await show({ "GET /dashboard/today": json(200, { sales: "0.00", before: null, hours: [] }) });
+    expect(card("today").textContent).toContain("Sold today");
+    expect(card("today").querySelector('[role="group"]')).toBeNull();
+  });
+
+  it("leaves the cards standing when Sold today fails, and tries again there", async () => {
+    let fail = true;
+    await show({ "GET /dashboard/today": () => (fail ? apiError(500, "INTERNAL", "Broken.") : json(200, todayAnswer)) });
+    expect(card("today").querySelector('[role="alert"]')!.textContent).toBe("This could not be loaded. Broken.");
+    expect(card("figures").textContent).toContain("₹99,500");
+    fail = false;
+    await press("Try again", card("today"));
+    expect(card("today").textContent).toContain("₹1,200");
+    expect(asked("today")).toHaveLength(2);
+  });
+
+  it("puts To do first, then the person's order, with My cards after To do and the heading for screen readers only", async () => {
+    await show();
+    expect(shown().slice(0, 3)).toEqual(["attention", "figures", "days"]);
+    expect(card("attention").compareDocumentPosition(button(document.body, "My cards")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(document.querySelector("h1")!.textContent).toBe("Dashboard");
+    expect(document.querySelector("h1")!.className).toContain("sr-only");
+    expect(card("attention").getAttribute("aria-label")).toBe("To do");
+  });
+
+  it("keeps To do hidden when it is hidden", async () => {
+    await show({}, makeMe({ dashboard: { hidden: ["attention"], order: [...CARDS] } }));
+    expect(shown()[0]).toBe("figures");
+    expect(shown()).not.toContain("attention");
+  });
+});
+
+describe("from 1024 px", () => {
+  beforeEach(() => wideScreen());
+
+  it("has no band and asks nothing for today", async () => {
+    await show();
+    expect(document.querySelector('[data-card="today"]')).toBeNull();
+    expect(sent.some((s) => s.path.startsWith("/dashboard/today"))).toBe(false);
+  });
+
+  it("puts the figures on top as a strip of four, then two columns, each in the person's order", async () => {
+    await show();
+    expect(figuresStrip()).toEqual(["Sales", "Bills", "In the drawer", "Owed to you"]);
+    expect(columnOf("left")).toEqual(["days", "bills", "earned", "categories"]);
+    expect(columnOf("right")).toEqual(["attention", "best", "money", "dues", "attendance", "consumables", "assets"]);
+    expect(shown()).not.toContain("udhaar"); // the strip says what it says
+    expect(card("attention").getAttribute("aria-label")).toBe("Needs attention");
+  });
+
+  it("leaves out a figure without its right, and asks nothing for it", async () => {
+    await show({}, makeMe({ role: "Staff", permissions: ["dashboard.view", "bill.history", "customers.view"] }));
+    expect(figuresStrip()).toEqual(["Sales", "Bills", "Owed to you"]);
+    expect(sent.some((s) => s.path.startsWith("/dashboard/money"))).toBe(false);
+  });
+
+  it("leaves out the drawer figure when its card is hidden, and asks nothing for it", async () => {
+    await show({}, makeMe({ dashboard: { hidden: ["money"], order: [...CARDS] } }));
+    expect(figuresStrip()).toEqual(["Sales", "Bills", "Owed to you"]);
+    expect(sent.some((s) => s.path.startsWith("/dashboard/money"))).toBe(false);
+  });
+
+  it("draws Udhaar as a card again when the figures are hidden, and there is no strip", async () => {
+    await show({}, makeMe({ dashboard: { hidden: ["figures"], order: [...CARDS] } }));
+    expect(document.querySelector('[data-figure]')).toBeNull();
+    expect(shown()).toContain("udhaar");
+    expect(sent.some((s) => s.path.startsWith("/dashboard/figures"))).toBe(false);
+  });
+
+  it("sums the drawers, and says Not counted yet only when none is counted", async () => {
+    await show({ "GET /dashboard/money": json(200, { drawers: [{ branchId: B1, branchName: "Main", balance: "7900.00" }, { branchId: B2, branchName: "Annex", balance: "100.00" }], banks: [] }) });
+    expect(figureOf("In the drawer")).toContain("₹8,000");
+    view!.unmount();
+    await show({ "GET /dashboard/money": json(200, { drawers: [{ branchId: B1, branchName: "Main", balance: "7900.00" }, { branchId: B2, branchName: "Annex", balance: null }], banks: [] }) });
+    expect(figureOf("In the drawer")).toContain("₹7,900");
+    expect(figureOf("In the drawer")).toContain("Annex not counted yet");
+    expect(figureOf("In the drawer")).not.toContain("Not counted yet");
+    view!.unmount();
+    await show({ "GET /dashboard/money": json(200, { drawers: [{ branchId: B1, branchName: "Main", balance: null }], banks: [] }) });
+    expect(figureOf("In the drawer")).toContain("Not counted yet");
+  });
+
+  it("opens each figure on its page where the person may, and says the same words as before", async () => {
+    await show();
+    expect(linksOf("figures")).toEqual(expect.arrayContaining(["/bills", "/cashbook", "/customers"]));
+    expect(figureOf("Bills")).toContain("on average");
+    expect(figureOf("Owed to you")).toContain("Owed by 2 customers, in the whole shop.");
+    const text = card("figures").textContent!;
+    expect(text).toContain("Up 25% from ₹79,600");
+    expect(text).toContain("Compared with yesterday.");
+    expect(text).toContain("Sales with a known cost ₹95,300, less their cost ₹62,000.");
+    expect(text).toContain("₹4,200 of sales have no known cost, so the profit leaves them out.");
+  });
+
+  it("leaves New bill to the top of the page, which has it there", async () => {
+    await show();
+    expect(document.querySelector('a[href="/billing"]')).toBeNull();
+  });
+});
+
+describe("needs attention", () => {
+  const lines = {
+    lines: [
+      { kind: "low_stock", count: 2, branchId: null, branchName: null, names: ["Milk bread", "Rusk"] },
+      { kind: "drawer", count: 1, branchId: null, branchName: null, amount: "8000.00" },
+      { kind: "supplier_overdue", count: 3, branchId: null, branchName: null, amount: "42000.00" },
+    ],
+    owing: { customerId: "c1", name: "Ramesh Patel", amount: "4200.00", days: 34 },
+  };
+
+  it("says what each line is about and what to do, the first one filled", async () => {
+    await show({ "GET /dashboard/attention": json(200, lines) });
+    const rows = [...card("attention").querySelectorAll("li")];
+    expect(rows).toHaveLength(4);
+    expect(rows[0]!.textContent).toContain("Milk bread, Rusk");
+    expect(rows[0]!.textContent).toContain("Order");
+    expect(rows[1]!.textContent).toContain("Should hold ₹8,000");
+    expect(rows[1]!.textContent).toContain("Count");
+    expect(rows[2]!.textContent).toContain("₹42,000 to pay");
+    expect(rows[2]!.textContent).toContain("Pay");
+    expect(rows[3]!.textContent).toContain("Ramesh Patel owes ₹4,200");
+    expect(rows[3]!.textContent).toContain("Oldest debt is 34 days old");
+    expect(rows[3]!.textContent).toContain("Remind");
+    expect(rows[3]!.querySelector("a")!.getAttribute("href")).toBe("/customers?id=c1");
+    expect(rows[0]!.querySelector(".bg-primary")).not.toBeNull();
+    expect(rows[1]!.querySelector(".bg-primary")).toBeNull();
+  });
+
+  it("leaves out an amount and a name without their rights, and any word or link without the page's right", async () => {
+    await show({ "GET /dashboard/attention": json(200, lines) }, makeMe({ role: "Staff", permissions: ["dashboard.view", "cashbook.close"] }));
+    const text = card("attention").textContent!;
+    expect(text).not.toContain("Milk bread");
+    expect(text).not.toContain("Should hold");
+    expect(text).not.toContain("Ramesh");
+    expect(linksOf("attention")).toEqual(["/cashbook"]);
+    expect(text).toContain("Count");
+  });
+
+  it("offers Remind only with customers.view", async () => {
+    // Staff: an Owner has every right.
+    await show({ "GET /dashboard/attention": json(200, lines) }, makeMe({ role: "Staff", permissions: ALL_PERMISSIONS.filter((k) => k !== "customers.view") }));
+    expect(card("attention").textContent).not.toContain("Ramesh");
+  });
+});
+
+describe("the days chart", () => {
+  // jsdom has no animation frames: they are run here, so that the bars are drawn.
+  beforeEach(() => {
+    vi.stubGlobal("requestAnimationFrame", (cb: (t: number) => void) => setTimeout(() => cb(performance.now()), 16));
+    vi.stubGlobal("cancelAnimationFrame", (id: number) => clearTimeout(id));
+  });
+  const drawn = () => act(() => new Promise((done) => setTimeout(done, 1000)));
+
+  it("draws 7 days or fewer as columns, today's in full colour, with the amount above each", async () => {
+    await show();
+    await drawn();
+    const fills = [...card("days").querySelectorAll("path.recharts-rectangle")].map((p) => p.getAttribute("fill"));
+    expect(fills).toEqual(["color-mix(in oklab, var(--color-primary-ink) 26%, white)", "var(--color-primary-ink)"]);
+    expect([...card("days").querySelectorAll("text")].map((t) => t.textContent)).toEqual(expect.arrayContaining(["₹100", "₹200"]));
+  });
+
+  it("draws more than 7 days as the line, as before", async () => {
+    const eight = Array.from({ length: 8 }, (_, i) => ({ from: `2026-12-${21 + i}`, to: `2026-12-${21 + i}`, sales: "10.00", before: null }));
+    await show({ "GET /dashboard/days": json(200, { unit: "day", items: eight }) });
+    await drawn();
+    expect(card("days").querySelector(".recharts-area")).not.toBeNull();
+    expect(card("days").querySelector("path.recharts-rectangle")).toBeNull();
+  });
+});
+
+describe("from 1024 px after a server render", () => {
+  it("asks each card once, and nothing for today", async () => {
+    wideScreen();
+    const api = server({
+      ...Object.fromEntries(CARDS.map((card) => [`GET /dashboard/${card}`, json(200, answers[card])])),
+      "GET /dashboard/today": json(200, todayAnswer),
+    });
+    sent = api.sent;
+    vi.stubGlobal("fetch", api.fetchMock);
+    const me = makeMe();
+    const page = () => (
+      <SessionProvider me={me}>
+        <DashboardPage />
+      </SessionProvider>
+    );
+    const host = document.createElement("div");
+    host.innerHTML = renderToString(page());
+    document.body.append(host);
+    let root!: Root;
+    await act(async () => {
+      root = hydrateRoot(host, page());
+    });
+    await settle();
+    const paths = sent.map((s) => s.path.split("?")[0]);
+    expect(paths).not.toContain("/dashboard/today");
+    expect(paths).toContain("/dashboard/figures");
+    expect(new Set(paths).size).toBe(paths.length); // no card asked twice
+    act(() => root.unmount());
+    host.remove();
+  });
+});
+
+describe("the layout from 1024 px", () => {
+  beforeEach(() => wideScreen());
+
+  it("puts the period and the branch in the title's row, beside My cards", async () => {
+    await show();
+    const row = document.querySelector("h1")!.parentElement!;
+    expect(row.contains(button(document.body, "Month"))).toBe(true);
+    expect(row.contains(button(document.body, "My cards"))).toBe(true);
+    expect(row.querySelector('select[aria-label="Branch"]')).not.toBeNull();
+  });
+
+  it("draws no box around a card: the space between them parts them", async () => {
+    await show();
+    for (const name of shown().filter((n) => n !== "figures" && n !== "attention")) expect(card(name).className, name).toContain("lg:border-0");
+  });
+
+  it("draws the strip's lines straight, and says Items sold and Profit on goods in a line under it", async () => {
+    await show();
+    for (const label of ["Sales", "Bills", "In the drawer", "Owed to you"]) expect(card("figures").querySelector(`[data-figure="${label}"]`)!.className, label).not.toContain("rounded");
+    expect(card("figures").querySelector(".bg-surface")).toBeNull(); // no grey boxes for items and profit
+    expect(card("figures").textContent).toContain("Items sold 120.5, before: 0.");
+    expect(card("figures").textContent).toContain("Profit on goods ₹33,300.");
+  });
+
+  it("says a negative drawer as an amount below zero", async () => {
+    await show({ "GET /dashboard/money": json(200, { drawers: [{ branchId: B1, branchName: "Main", balance: "-50.00" }], banks: [] }) });
+    expect(figureOf("In the drawer")).toContain("−₹50");
+  });
+
+  it("names what more than three low products are, with the rest counted", async () => {
+    await show({ "GET /dashboard/attention": json(200, { lines: [{ kind: "low_stock", count: 5, branchId: null, branchName: null, names: ["Milk bread", "Rusk", "Cold coffee"] }] }) });
+    expect(card("attention").textContent).toContain("Milk bread, Rusk, Cold coffee and 2 more");
+  });
+
+  it("draws Udhaar in the strip's place only with the figures' data, and as a card when the figures failed", async () => {
+    let fail = true;
+    await show({ "GET /dashboard/figures": () => (fail ? apiError(500, "INTERNAL", "Broken.") : json(200, figures)) });
+    expect(card("figures").querySelector('[role="alert"]')).not.toBeNull();
+    expect(card("udhaar").textContent).toContain("₹750");
+  });
+
+  it("says the drawer could not be loaded, with Try again on its card", async () => {
+    let fail = true;
+    await show({ "GET /dashboard/money": () => (fail ? apiError(500, "INTERNAL", "Broken.") : json(200, answers.money)) });
+    expect(figureOf("In the drawer")).toContain("Could not be loaded");
+    expect(figureOf("In the drawer")).not.toContain("₹");
+    fail = false;
+    await press("Try again", card("money"));
+    expect(figureOf("In the drawer")).toContain("₹7,900");
+  });
+
+  it("draws the Udhaar card when its answer failed, with Try again, and drops it once the strip has its figure", async () => {
+    let fail = true;
+    await show({ "GET /dashboard/udhaar": () => (fail ? apiError(500, "INTERNAL", "Broken.") : json(200, answers.udhaar)) });
+    expect(card("udhaar").querySelector('[role="alert"]')).not.toBeNull();
+    expect(figureOf("Owed to you")).toContain("Could not be loaded");
+    fail = false;
+    await press("Try again", card("udhaar"));
+    expect(figureOf("Owed to you")).toContain("₹750");
+    expect(document.querySelector('[data-card="udhaar"]')).toBeNull();
+  });
+
+  it("shows the drawer as pending, not the old branch's amount, while the new branch's is asked for", async () => {
+    await show({ "GET /dashboard/money": (_init, url) => (url.searchParams.get("branch") ? new Promise<Response>(() => {}) : json(200, answers.money)) });
+    expect(figureOf("In the drawer")).toContain("₹7,900");
+    await choose("Branch", B2);
+    expect(card("figures").querySelector('[data-figure="In the drawer"] [role="img"]')).not.toBeNull();
+    expect(figureOf("In the drawer")).not.toContain("₹7,900");
+  });
+
+  it("offers To do and Remind to someone with only customers.view", async () => {
+    await show(
+      { "GET /dashboard/attention": json(200, { lines: [], owing: { customerId: "c1", name: "Ramesh Patel", amount: "4200.00", days: 34 } }) },
+      makeMe({ role: "Staff", permissions: ["dashboard.view", "customers.view"] }),
+    );
+    expect(card("attention").textContent).toContain("Ramesh Patel owes ₹4,200");
+    expect(card("attention").textContent).toContain("Remind");
+  });
+});
+
+describe("the band", () => {
+  it("keeps the focus on the band while Try again loads", async () => {
+    let fail = true;
+    await show({ "GET /dashboard/today": () => (fail ? apiError(500, "INTERNAL", "Broken.") : json(200, todayAnswer)) });
+    fail = false;
+    await press("Try again", card("today"));
+    expect(document.activeElement).toBe(card("today"));
+  });
+
+  it("is dimmed and busy while the new branch's day is asked for", async () => {
+    await show({ "GET /dashboard/today": (_init, url) => (url.searchParams.get("branch") ? new Promise<Response>(() => {}) : json(200, todayAnswer)) });
+    await choose("Branch", B2);
+    expect(card("today").getAttribute("aria-busy")).toBe("true");
+    expect(card("today").querySelector(".opacity-60")).not.toBeNull();
+  });
+
+  it("is left out when the API has no today, rather than a failure with a Try again", async () => {
+    await show({ "GET /dashboard/today": () => apiError(404, "NOT_FOUND", "Not found.") });
+    expect(document.querySelector('[data-card="today"]')).toBeNull();
+    expect(card("figures")).not.toBeNull();
+  });
+
+  it("draws the faded hours at half strength, and the band's ink on the band", async () => {
+    vi.stubGlobal("requestAnimationFrame", (cb: (t: number) => void) => setTimeout(() => cb(performance.now()), 16));
+    vi.stubGlobal("cancelAnimationFrame", (id: number) => clearTimeout(id));
+    await show();
+    await act(() => new Promise((done) => setTimeout(done, 1000)));
+    const fills = [...card("today").querySelectorAll("path.recharts-rectangle")].map((p) => p.getAttribute("fill"));
+    expect(fills).toContain("color-mix(in srgb, currentColor 50%, transparent)");
+    expect(card("today").className).toContain("[&_:focus-visible]:outline-on-primary");
+  });
+});
+
+describe("the week's columns from 1024 px", () => {
+  it("have the full amounts and the weekdays, today by its name", async () => {
+    wideScreen();
+    vi.stubGlobal("requestAnimationFrame", (cb: (t: number) => void) => setTimeout(() => cb(performance.now()), 16));
+    vi.stubGlobal("cancelAnimationFrame", (id: number) => clearTimeout(id));
+    await show({ "GET /dashboard/days": json(200, { ...answers.days, items: answers.days.items.map((d) => ({ ...d, sales: "12450.00" })) }) });
+    await act(() => new Promise((done) => setTimeout(done, 1000)));
+    expect([...card("days").querySelectorAll("svg text")].map((t) => t.textContent)).toEqual(["Sun", "Today", "₹12,450", "₹12,450"]);
+  });
+});
+
+describe("the latest bills", () => {
+  const bill = (paidBy: string[], udhaar: string) => ({
+    id: "11111111-1111-4111-8111-111111111111",
+    number: "0131",
+    kind: "normal",
+    date: "2026-12-28",
+    at: "2026-12-28T05:00:00Z",
+    branchId: B1,
+    branchName: "Main",
+    customerName: "Asha",
+    customerPhone: "",
+    total: "500.00",
+    udhaar,
+    cancelled: false,
+    staffName: "Staff",
+    paidBy,
+  });
+
+  it("names the ways each bill was paid for screen readers, with an icon for each but credit and exchange", async () => {
+    await show({ "GET /dashboard/bills": json(200, { items: [bill(["cash", "upi"], "0.00"), bill(["credit"], "0.00")] }) });
+    expect(card("bills").textContent).toContain("Paid by Cash and UPI");
+    expect(card("bills").textContent).toContain("Paid by Credit used");
+    expect(card("bills").querySelectorAll("svg[aria-hidden]").length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("strikes out the amount of a cancelled bill", async () => {
+    await show({ "GET /dashboard/bills": json(200, { items: [{ ...bill(["cash"], "0.00"), cancelled: true }] }) });
+    expect(card("bills").querySelector(".line-through")?.textContent).toBe("₹500");
+  });
+
+  it("marks udhaar in yellow, and says it only where some was owed", async () => {
+    await show({ "GET /dashboard/bills": json(200, { items: [bill(["udhaar"], "300.00"), bill(["cash"], "0.00")] }) });
+    expect(card("bills").textContent).toContain("Paid by Udhaar");
+    expect(card("bills").querySelector(".bg-warn-bg")).not.toBeNull();
+    view!.unmount();
+    await show({ "GET /dashboard/bills": json(200, { items: [bill(["udhaar"], "0.00")] }) });
+    expect(card("bills").textContent).not.toContain("Paid by Udhaar");
+  });
+});
+
+describe("a day with more returns than sales", () => {
+  it("has its amount above the zero line, not in the bar", async () => {
+    vi.stubGlobal("requestAnimationFrame", (cb: (t: number) => void) => setTimeout(() => cb(performance.now()), 16));
+    vi.stubGlobal("cancelAnimationFrame", (id: number) => clearTimeout(id));
+    await show({ "GET /dashboard/days": json(200, { ...answers.days, items: answers.days.items.map((d, i) => (i === 1 ? { ...d, sales: "-900.00" } : d)) }) });
+    await act(() => new Promise((done) => setTimeout(done, 1000)));
+    const label = [...card("days").querySelectorAll("svg text")].find((t) => t.textContent === "−₹900" && t.getAttribute("text-anchor") === "middle")!;
+    const zero = [...card("days").querySelectorAll("svg text")].find((t) => t.textContent === "₹0")!;
+    expect(Number(label.getAttribute("y"))).toBeLessThan(Number(zero.getAttribute("y")));
+  });
+});
+
+describe("the drawer line", () => {
+  it("says the drawer is not counted, and for more than a day, unless its amount is known", async () => {
+    await show({ "GET /dashboard/attention": json(200, { lines: [{ kind: "drawer", count: 1, branchId: null, branchName: null }] }) });
+    const row = card("attention").querySelector("li")!;
+    expect(row.textContent).toContain("The cash drawer is not counted");
+    expect(row.textContent).toContain("For more than a day");
+    view!.unmount();
+    await show({ "GET /dashboard/attention": json(200, { lines: [{ kind: "drawer", count: 1, branchId: null, branchName: null, amount: "3240.00" }] }) });
+    const known = card("attention").querySelector("li")!;
+    expect(known.textContent).toContain("Should hold ₹3,240");
+    expect(known.textContent).not.toContain("For more than a day");
+  });
+});
+
+describe("the phone", () => {
+  it("opens New bill beside My cards for whoever may bill", async () => {
+    await show();
+    expect([...document.querySelectorAll("a")].find((a) => a.textContent === "New bill")!.getAttribute("href")).toBe("/billing");
+    expect(document.querySelector('a[href="/billing"] svg')).not.toBeNull();
+    expect(document.querySelector('a[href="/billing"]')!.className).toContain("bg-primary");
+    view!.unmount();
+    await show({}, makeMe({ role: "Staff", permissions: ["dashboard.view"] }));
+    expect([...document.querySelectorAll("a")].some((a) => a.textContent === "New bill")).toBe(false);
+  });
+
+  it("draws To do with no box, and the other cards keep theirs", async () => {
+    await show();
+    expect(card("attention").className).not.toContain("border-line");
+    expect(card("days").className).toContain("border-line");
+  });
+
+  it("keeps To do hidden when it is hidden, even ahead of the others in the order", async () => {
+    await show({}, makeMe({ dashboard: { hidden: ["attention"], order: ["days", ...CARDS.filter((c) => c !== "days")] } }));
+    expect(shown()[0]).toBe("days");
+    expect(shown()).not.toContain("attention");
+  });
+});
+
+describe("the wide page, as concept B", () => {
+  beforeEach(() => wideScreen());
+  const billRow = { id: "11111111-1111-4111-8111-111111111111", number: "0131", kind: "normal", date: "2026-12-28", at: "2026-12-28T05:00:00Z", branchId: B1, branchName: "Main", customerName: "Asha", customerPhone: "", total: "500.00", udhaar: "0.00", cancelled: false, staffName: "Staff", paidBy: ["cash"] };
+
+  it("says Today for screen readers only, when today and all branches are shown", async () => {
+    await show();
+    expect(card("figures").querySelector("h2")!.className).toContain("sr-only");
+  });
+
+  it("keeps a title drawn when another period is chosen", async () => {
+    await show();
+    await press("Month");
+    expect(card("figures").querySelector("h2")!.className).not.toContain("sr-only");
+  });
+
+  it("keeps the workings shut in a details, with the warnings outside it", async () => {
+    await show({ "GET /dashboard/figures": json(200, { ...figures, before: null }) });
+    const details = card("figures").querySelector("details")!;
+    expect(details.open).toBe(false);
+    expect(details.textContent).toContain("Without the GST charged");
+    expect(details.textContent).toContain("Without cancelled bills");
+    expect(details.textContent).not.toContain("Nothing to compare with");
+    expect(card("figures").textContent).toContain("Nothing to compare with");
+  });
+
+  it("says each bill with its icon and word, the udhaar in warn colours, and no paid-by names for screen readers", async () => {
+    await show({ "GET /dashboard/bills": json(200, { items: [{ ...billRow, paidBy: ["upi", "udhaar"], udhaar: "300.00" }] }) });
+    expect(card("bills").textContent).toContain("UPI");
+    expect(card("bills").textContent).toContain("Udhaar");
+    expect(card("bills").querySelector(".bg-warn-bg")).not.toBeNull();
+    expect(card("bills").querySelector(".sr-only")).toBeNull();
+  });
+
+  it("draws Needs attention rows with no icon box", async () => {
+    await show();
+    expect(card("attention").querySelector(".bg-surface")).toBeNull();
+    expect(card("attention").querySelector("a, li > div")!.className).toContain("min-h-[70px]");
+  });
+
+  it("draws best sellers as plain rows, with no bars", async () => {
+    await show();
+    expect(card("best").querySelector(".bg-primary-ink")).toBeNull();
   });
 });

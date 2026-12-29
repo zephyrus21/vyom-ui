@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { ClipboardCheck, Ellipsis, Loader2, PackageMinus, PackagePlus, Plus, Upload } from "lucide-react";
+import { useRouter } from "next/navigation";
 import type { z } from "zod";
 import { useSession } from "@/components/system/SessionProvider.tsx";
 import { pill } from "@/components/feature/customers/PagedList.tsx";
@@ -120,8 +121,11 @@ function foundText(row: ProductListRow, code: string): string {
 // The stock screen: search and filters, and the products of the active branch, 50 at a time. With `own` (the page's
 // address) it is the consumables screen: the same list of what is for own use, used and counted instead of sold.
 // Each load carries the key it answers; only the newest load's answer is kept, and a branch change clears the rows.
-export function Stock({ initialStatus = null, own }: { initialStatus?: "low" | "expiring" | null; own?: string }) {
+export function Stock({ initialStatus = null, own, openId = null }: { initialStatus?: "low" | "expiring" | null; own?: string; openId?: string | null }) {
   const { me } = useSession();
+  const router = useRouter();
+  // The address without its id: the list with the status it had.
+  const plainAddress = initialStatus ? `/stock?status=${initialStatus}` : "/stock";
   const branchId = useBranch((state) => state.activeBranchId);
   const branch = me.branches.find((item) => item.id === branchId);
   const closed = branch !== undefined && !branch.isOpen && me.user.role !== "Owner";
@@ -162,12 +166,40 @@ export function Stock({ initialStatus = null, own }: { initialStatus?: "low" | "
   const [detailId, setDetailId] = useState<string | null>(null);
   // Counts the presses on the product that is already open.
   const [again, setAgain] = useState(0);
-  // Another branch: the detail closes, and is gone before anything could take the focus.
+  // Another branch: the detail closes, and is gone before anything could take the focus. A first branch (none before) closes nothing.
   const [detailBranch, setDetailBranch] = useState(branchId);
+  // A switch between branches moves the address out (below), so the product is not opened again.
+  // The id the address held at the switch: it is taken out, and not opened. Forgotten once the address moves on.
+  const [ignoredId, setIgnoredId] = useState<string | null>(null);
   if (detailBranch !== branchId) {
     setDetailBranch(branchId);
-    setDetailId(null);
+    if (detailBranch !== null) {
+      setDetailId(null);
+      if (openId !== null) setIgnoredId(openId);
+    }
   }
+  if (ignoredId !== null && openId !== ignoredId) setIgnoredId(null);
+  // The address (`?id=`, from the search) opens that product as its row does; again, the same one moves the focus to it.
+  // Without a branch it waits for one. Its id leaving by Back closes it; a row tap takes the id out and keeps its product.
+  const [seenId, setSeenId] = useState<string | null>(null);
+  const [kept, setKept] = useState(false);
+  const wanted = branchId === null ? null : openId;
+  if (wanted !== seenId) {
+    setSeenId(wanted);
+    if (wanted !== null) {
+      if (!isOwn) {
+        setDetailId(wanted);
+        setAgain((n) => n + 1);
+      }
+    } else if (kept) {
+      setKept(false);
+    } else if (seenId !== null) {
+      setDetailId(null);
+    }
+  }
+  useEffect(() => {
+    if (ignoredId !== null && openId === ignoredId) router.replace(plainAddress, { scroll: false });
+  }, [ignoredId, openId, plainAddress, router]);
   // From 640 px the category box stands beside the pills; on a phone it is behind "Filters".
   const roomy = useMedia("(min-width: 640px)");
   const [deleting, setDeleting] = useState<ProductListRow | null>(null);
@@ -442,8 +474,18 @@ export function Stock({ initialStatus = null, own }: { initialStatus?: "low" | "
   useEffect(() => {
     if (again > 0) document.querySelector<HTMLElement>('[role="region"] h2')?.focus({ preventScroll: true });
   }, [again]);
-  const showDetail = (id: string) => (id === detailId ? setAgain((n) => n + 1) : setDetailId(id));
+  const showDetail = (id: string) => {
+    // A row takes the id out of the address; the product it opens stays.
+    if (openId !== null) {
+      setKept(true);
+      router.replace(plainAddress, { scroll: false });
+    }
+    if (id === detailId) setAgain((n) => n + 1);
+    else setDetailId(id);
+  };
   const closeDetail = () => {
+    // An id from the address leaves it with the detail.
+    if (openId !== null) router.replace(plainAddress, { scroll: false });
     // Its row may have gone with a search, a filter or a reload; then there is no button to give the focus back to.
     if (document.getElementById(`product-${detailId}`) === null) searchRef.current?.focus({ preventScroll: true });
     setDetailId(null);

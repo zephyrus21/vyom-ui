@@ -85,7 +85,11 @@ export function stepQty(qty: string, by: 1 | -1): string {
 }
 
 export const setLine = (c: Cart, key: string, patch: Partial<CartLine>): Cart => ({ ...c, lines: c.lines.map((l) => (l.key === key ? { ...l, ...patch } : l)) });
-export const removeLine = (c: Cart, key: string): Cart => ({ ...c, lines: c.lines.filter((l) => l.key !== key) });
+// A bill with no line left has no discount: the next bill starts at full price.
+export const removeLine = (c: Cart, key: string): Cart => {
+  const lines = c.lines.filter((l) => l.key !== key);
+  return { ...c, lines, discount: lines.length === 0 ? null : c.discount };
+};
 export const restoreLine = (c: Cart, line: CartLine, index: number): Cart =>
   c.lines.length >= MAX_BILL_LINES || c.lines.some((l) => l.key === line.key) ? c : { ...c, lines: [...c.lines.slice(0, index), line, ...c.lines.slice(index)] };
 
@@ -359,7 +363,8 @@ export function refresh(c: Cart, rows: BillingProduct[], o: { currency: string; 
     }
     return [next];
   });
-  return { cart: { ...c, lines }, changes: [...changes] };
+  // As removeLine: a bill with no line left has no discount.
+  return { cart: { ...c, lines, discount: lines.length === 0 ? null : c.discount }, changes: [...changes] };
 }
 
 // What a line shows as its amount (after its own discount), and the whole tax of a bill.

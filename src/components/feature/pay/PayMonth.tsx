@@ -9,6 +9,7 @@ import { useFocusAfterDialog } from "@/components/feature/settings/focus.ts";
 import { RetryNotice } from "@/components/feature/stock/RetryNotice.tsx";
 import { useSession } from "@/components/system/SessionProvider.tsx";
 import { Page } from "@/components/ui/Page.tsx";
+import { figureBox, figureLabel, figureValue, stripOf } from "@/components/ui/Strip.tsx";
 import { useGet } from "@/lib/cashbook.ts";
 import { money } from "@/lib/receipt-text.ts";
 import { hasPermission } from "@/shared/permissions.ts";
@@ -100,11 +101,11 @@ export function PayMonth({ tabs }: { tabs?: ReactNode }) {
         )}
         {data !== null && (
           <>
-            <dl aria-label="Totals" className="grid grid-cols-2 gap-3 rounded-[18px] bg-surface p-4 lg:grid-cols-4">
+            <dl aria-label="Totals" className={stripOf()}>
               {FIGURES.map(([key, label]) => (
-                <div key={key} className="min-w-0">
-                  <dt className="text-[13px] font-medium text-ink-muted">{label}</dt>
-                  <dd className="num text-[19px] font-bold whitespace-nowrap text-ink">{m(data.totals[key])}</dd>
+                <div key={key} className={figureBox}>
+                  <dt className={figureLabel}>{label}</dt>
+                  <dd className={figureValue}>{m(data.totals[key])}</dd>
                 </div>
               ))}
             </dl>

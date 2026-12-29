@@ -10,8 +10,14 @@ const format = (day: string, options: Intl.DateTimeFormatOptions) => new Intl.Da
 export const monthText = (month: string) => format(`${month.slice(0, 7)}-01`, { month: "long", year: "numeric" });
 /** "1 Dec" */
 export const shortDay = (day: string) => format(day, { day: "numeric", month: "short" });
+/** "Wed" */
+export const shortWeekday = (day: string) => format(day, { weekday: "short" });
 /** "Tuesday 1 December" */
 export const fullDay = (day: string) => `${format(day, { weekday: "long" })} ${format(day, { day: "numeric", month: "long" })}`;
+/** "Tuesday" */
+export const weekday = (day: string) => format(day, { weekday: "long" });
+/** 9 → "9 am", 13 → "1 pm" */
+export const hourText = (hour: number) => `${hour % 12 || 12} ${hour < 12 ? "am" : "pm"}`;
 export const shortMonth = (day: string) => format(day, { month: "short", year: "numeric" });
 
 /** The day `n` days before. */
@@ -40,6 +46,10 @@ export const allBranches = (role: string) => (role === "Owner" ? "All branches" 
 
 const COUNT = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 3 });
 export const countText = (n: number | string) => COUNT.format(n as number);
+
+/** Who owes udhaar: the same words on the card and in the strip. */
+export const udhaarWords = (customers: number) =>
+  customers === 0 ? "No customer owes udhaar." : `Owed by ${customers === 1 ? "1 customer" : `${countText(customers)} customers`}, in the whole shop.`;
 
 export const isZero = (amount: string) => !/[1-9]/.test(amount);
 export const negated = (amount: string) => formatSignedMoney(-paiseOf(amount));

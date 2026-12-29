@@ -6,7 +6,7 @@ import { B1, down, id, makeMe, renderStock, settle, stockRoutes, server, choice 
 import type { Reply } from "@/test/products.tsx";
 import { todayIn } from "@/shared/stock-rules.ts";
 import { ROLE_PRESETS } from "@/shared/permissions.ts";
-import { TopMenu } from "@/components/layout/TopMenu.tsx";
+import { SideMenu } from "@/components/layout/SideMenu.tsx";
 import { useUnpricedStore, purchasesChanged } from "@/components/feature/purchases/unpriced.ts";
 import { previewPayment } from "@/lib/supplier.ts";
 import { Suppliers } from "./Suppliers.tsx";
@@ -254,7 +254,7 @@ describe("a new supplier after a lost answer", () => {
 });
 
 describe("the number waiting for prices in the menu", () => {
-  const menu = async (me: ReturnType<typeof owner>, routes: Record<string, Reply> = {}) => show(routes, me, <TopMenu />);
+  const menu = async (me: ReturnType<typeof owner>, routes: Record<string, Reply> = {}) => show(routes, me, <SideMenu />);
   const read = () => document.querySelector('[aria-label$="waiting for prices"]')?.getAttribute("aria-label");
 
   it("is shown only with items.cost, and asked again after a purchase changed", async () => {

@@ -53,6 +53,8 @@ describe("loyalty off", () => {
     await page(OFF, { stored: customer({ months: [] }) }); // a chart's own styles say "pointer"
     expect(document.body.innerHTML).not.toMatch(WORDS);
     expect(sentTo("GET", `/customers/${C1}/points`)).toEqual([]);
+    await press(button(document.body, "Details"));
+    expect(document.body.innerHTML).not.toMatch(WORDS);
     await press(button(document.body, "Edit"));
     expect(dialog().innerHTML).not.toMatch(WORDS);
     await press(button(dialog(), "Cancel"));
@@ -90,6 +92,7 @@ describe("the dates", () => {
 
   it("of a stored customer are shown, and clearing one sends null", async () => {
     await page({ [`PATCH /customers/${C1}`]: nothing() });
+    await press(button(document.body, "Details"));
     expect(text()).toContain("24 December");
     await press(button(document.body, "Edit"));
     expect([select("Birthday day").value, select("Birthday month").value]).toEqual(["24", "12"]);
@@ -104,11 +107,13 @@ describe("the points account", () => {
   const entry = (n: number, o: Record<string, unknown>) => ({ id: `e${n}`, type: "earn", points: 10, balance: 10, at: "2026-12-20T05:00:00.000000Z", branchName: "Main", actorName: "Ravi", billId: null, billNumber: "MN/N2627/0004", returnNumber: null, ...o });
   it("lists what moved, with the balance after each", async () => {
     await page({ [`GET /customers/${C1}/points`]: answer({ points: 120, next: null, items: [entry(2, { type: "return", points: -4, balance: 120, returnNumber: "MN/NC2627/0001" }), entry(1, { balance: 124, points: 124 })] }) });
+    await press(button(document.body, "Points"));
     for (const part of ["120 points", "Goods returned", "−4", "Earned on a bill", "+124", "MN/N2627/0004", "MN/NC2627/0001"]) expect(text()).toContain(part);
   });
 
   it("is named as lost when the customer is deleted", async () => {
     await page({ [`GET /customers/${C1}/points`]: answer({ points: 120, next: null, items: [] }) });
+    await press(button(document.body, "Details"));
     await press(button(document.body, "Delete"));
     expect(dialog().textContent).toContain("Their 120 points will be lost.");
   });

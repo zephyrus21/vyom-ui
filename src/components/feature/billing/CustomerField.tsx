@@ -35,12 +35,15 @@ export function CustomerField({
   required,
   again,
   fixed = false,
+  startOpen = false,
   rewards,
 }: {
   // Points and offer, under what the account says.
   rewards?: ReactNode;
   // An exchange of an account's bill: the new bill is that customer's.
   fixed?: boolean;
+  // Opened at once, as when the payment step is started to name the customer.
+  startOpen?: boolean;
   value: CartCustomer;
   onChange: (change: (customer: Customer) => Customer) => void;
   onAccount: (account: Account | null) => void;
@@ -55,7 +58,7 @@ export function CustomerField({
   again: number;
 }) {
   const customer = value ?? BLANK;
-  const [open, setOpen] = useState(value !== null);
+  const [open, setOpen] = useState(value !== null || startOpen);
   // The answer to the last read, and which read it answered.
   const [looked, setLooked] = useState<{ ask: string; status: "found" | "new" | "failed" } | null>(null);
   const [retry, setRetry] = useState(0);

@@ -66,7 +66,7 @@ export function WeekBars({ week, today, chosen, currency, onChoose }: { week: Re
             aria-label={name}
             title={name}
             onClick={() => onChoose(d.date)}
-            className="group flex h-16 min-w-11 flex-1 flex-col items-center gap-1 rounded-lg text-sm text-ink-muted aria-pressed:font-semibold aria-pressed:text-ink sm:w-[46px] sm:flex-none"
+            className="group flex h-16 min-w-0 flex-1 flex-col items-center gap-1 rounded-lg text-sm text-ink-muted aria-pressed:font-semibold aria-pressed:text-ink sm:w-[46px] sm:flex-none"
           >
             <span className="flex w-full flex-1 items-end">
               <span

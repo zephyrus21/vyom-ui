@@ -195,6 +195,12 @@
 .on-frame:focus-visible {
   outline-color: var(--color-on-primary);
 }
+/* On the white part of the top bar (wide screens) the ring is the usual one. */
+@media (min-width: 1024px) {
+  .bar-sheet .on-frame:focus-visible {
+    outline-color: var(--color-primary-ink);
+  }
+}
 /* A detail beside its list has a second fill, so its fields are white. A dialog opened from it is white itself. */
 [data-beside] input:not([type="radio"], [type="checkbox"], [role="dialog"] *),
 [data-beside] textarea:not([role="dialog"] *) {

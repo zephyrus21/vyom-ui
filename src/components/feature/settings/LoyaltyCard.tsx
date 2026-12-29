@@ -14,6 +14,7 @@ import { pointsEarned } from "@/shared/loyalty.ts";
 import { settingsBody, settingsResponse } from "@/shared/product-schemas.ts";
 import { changedFields, fieldErrors, useSavedForm, withoutKeys, type Errors } from "./form.ts";
 import { FieldNotes, fieldAria, inputClass, labelClass, primaryButton, secondaryButton } from "./Field.tsx";
+import { openSection } from "@/components/ui/Strip.tsx";
 
 type Settings = z.infer<typeof settingsResponse>;
 const NUMBERS = ["earnPoints", "pointsPerRupee", "minPoints"] as const;
@@ -48,7 +49,7 @@ export function LoyaltyCard() {
   }, [load]);
 
   return (
-    <section aria-labelledby="loyalty-title" className="min-w-0 rounded-[18px] border border-line p-4 sm:p-6">
+    <section aria-labelledby="loyalty-title" className={openSection}>
       <h2 id="loyalty-title" className="text-lg font-semibold text-ink">
         Loyalty
       </h2>

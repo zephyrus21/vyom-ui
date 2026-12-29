@@ -198,6 +198,7 @@ describe("the list", () => {
     await show();
     await press(document.getElementById(`c-${C1}`)!);
     expect(window.location.search).toBe(`?id=${C1}`);
+    await press(button(document.body, "Details"));
     expect(text()).toContain("12 Market Road");
     await press(button(document.body, "All customers"));
     expect(window.location.search).toBe("");
@@ -230,12 +231,12 @@ describe("a customer", () => {
       await customerPage({ [`GET /customers/${C1}/entries`]: answer({ items, next: null }) });
       return [...document.querySelectorAll("[data-entry]")].map((li) => li.textContent!);
     };
-    let [undone, paid] = await lines([undo("500.00"), PAYMENT]);
+    let [paid, undone] = await lines([undo("500.00"), PAYMENT]);
     expect(undone).toContain("Undone: payment of ₹500, 20 Dec");
     expect(paid).toContain("Undone");
     expect(paid).not.toContain("Partly undone");
     screen!.unmount();
-    [undone, paid] = await lines([undo("200.00"), PAYMENT]);
+    [paid, undone] = await lines([undo("200.00"), PAYMENT]);
     expect(paid).toContain("Partly undone");
     screen!.unmount();
     [undone] = await lines([undo("500.00")]);
@@ -251,27 +252,31 @@ describe("a customer", () => {
     ];
     await customerPage({ [`GET /customers/${C1}/entries`]: answer({ items, next: null }) });
     const shown = [...document.querySelectorAll("[data-entry]")].map((e) => e.textContent!);
-    expect(shown[0]).toContain("Money handed back");
+    expect(shown[2]).toContain("Money handed back");
     expect(shown[1]).toContain("Used for exchange");
-    expect(shown[2]).toContain("Goods returned");
-    expect(shown[2]).toContain("MN/N2627/0004");
+    expect(shown[0]).toContain("Goods returned");
+    expect(shown[0]).toContain("MN/N2627/0004");
   });
 
-  it("shows the account newest first, in plain words, with balances, who and where", async () => {
+  it("shows the account oldest first, with the debt-adding entries at the right, in plain words, with balances, who and where", async () => {
     await customerPage({
       [`GET /customers/${C1}/entries`]: answer({ items: [entry(3, { type: "write_off", amount: "-100.00", balance: "1400.00", note: "Old friend" }), PAYMENT, SALE], next: null }),
     });
-    const lines = [...document.querySelectorAll("[data-entry]")].map((li) => li.textContent!);
-    expect(lines.map((l) => l.slice(0, 6))).toEqual(["Let go", "Paymen", "Bill o"]);
-    expect(lines[0]).toContain("−₹100");
-    expect(lines[0]).toContain("Old friend");
-    expect(lines[0]).toContain("Owes ₹1,400");
+    const items = [...document.querySelectorAll<HTMLElement>("[data-entry]")];
+    const lines = items.map((li) => li.textContent!);
+    expect(lines.map((l) => l.slice(0, 6))).toEqual(["Bill o", "Paymen", "Let go"]);
+    expect(items.map((li) => li.dataset.side)).toEqual(["gave", "got", "got"]);
+    expect(items[0].classList.contains("ml-auto")).toBe(true);
+    expect(items[1].classList.contains("mr-auto")).toBe(true);
+    expect(lines[2]).toContain("−₹100");
+    expect(lines[2]).toContain("Old friend");
+    expect(lines[2]).toContain("Owes ₹1,400");
     expect(lines[1]).toContain("UPI");
     expect(lines[1]).toContain("MN/R2627/0001");
-    expect(lines[2]).toContain("+₹2,000");
-    expect(lines[2]).toContain("20 Dec 2026");
-    expect(lines[2]).toContain("Ravi");
-    expect(lines[2]).toContain("Main");
+    expect(lines[0]).toContain("+₹2,000");
+    expect(lines[0]).toContain("20 Dec 2026");
+    expect(lines[0]).toContain("Ravi");
+    expect(lines[0]).toContain("Main");
   });
 
   it("says what the shop holds, never a negative debt, and hands back only then", async () => {
@@ -291,14 +296,16 @@ describe("a customer", () => {
     await customerPage({ [`GET /customers/${C1}/entries`]: answer({ items: [PAYMENT, { ...SALE, billId: null }], next: null }) }, { permissions: ["customers.view"] });
     for (const name of ["Receive udhaar", "Let go", "Old balance", "Limit", "Undo", "Edit", "Delete", "Print a copy", "MN/N2627/0004"]) expect(has(name), name).toBe(false);
     expect(sentTo("POST", "/bills/search")).toEqual([]);
-    expect(document.querySelector("#bills-title")).toBeNull();
+    expect(document.querySelector('[aria-label="Customer"]')!.textContent).not.toContain("Bills");
     screen!.unmount();
     await customerPage({}, { permissions: ["customers.view", "credit.manage"] });
     expect(has("Undo")).toBe(true);
     expect(has("Print a copy")).toBe(false);
     screen!.unmount();
     await customerPage();
-    for (const name of ["Receive udhaar", "Let go", "Old balance", "Limit", "Undo", "Edit", "Delete", "Print a copy"]) expect(has(name), name).toBe(true);
+    for (const name of ["Receive udhaar", "Let go", "Old balance", "Undo", "Print a copy"]) expect(has(name), name).toBe(true);
+    await press(button(document.body, "Details"));
+    for (const name of ["Limit", "Edit", "Delete"]) expect(has(name), name).toBe(true);
     expect(sentTo("POST", "/bills/search")[0].body).toEqual({ customerId: C1 });
   });
 
@@ -310,7 +317,7 @@ describe("a customer", () => {
     });
     expect(text()).toContain("AN/N2627/0009");
     expect(has("AN/N2627/0009")).toBe(false);
-    await press(button(document.querySelector("[data-entry]")!, "MN/N2627/0004"));
+    await press(button(document.querySelectorAll("[data-entry]")[1]!, "MN/N2627/0004"));
     expect(sentTo("GET", `/bills/${BILL}`)).toHaveLength(1);
     expect(dialog().textContent).toContain("MN/N2627/0004");
   });
@@ -321,6 +328,92 @@ describe("a customer", () => {
     });
     await press(button(document.body, "Show older entries"));
     expect(document.querySelectorAll("[data-entry]")).toHaveLength(2);
+  });
+
+  const tabLabels = () => [...document.querySelectorAll<HTMLButtonElement>('[aria-label="Customer"] button')].map((b) => b.textContent);
+  const tabPressed = (name: string) => [...document.querySelectorAll<HTMLButtonElement>('[aria-label="Customer"] button')].find((b) => b.textContent === name)!.getAttribute("aria-pressed");
+
+  it("has the four tabs for the Owner with loyalty on, with Account chosen", async () => {
+    await customerPage({}, { stored: customer({ loyalty: { points: 120, birthday: null, anniversary: null, offer: null } }), role: "Owner" });
+    expect(tabLabels()).toEqual(["Account", "Bills", "Points", "Details"]);
+    expect(tabPressed("Account")).toBe("true");
+  });
+
+  it("has no Bills without bill.history, and no Points without loyalty", async () => {
+    await customerPage({}, { permissions: ["customers.view", "credit.manage"] });
+    expect(tabLabels()).toEqual(["Account", "Details"]);
+    screen!.unmount();
+    await customerPage();
+    expect(tabLabels()).toEqual(["Account", "Bills", "Details"]);
+  });
+
+  it("shows no foot when it would hold nothing, and labels the account as a region", async () => {
+    await customerPage({}, { permissions: ["customers.view"], stored: customer({ balance: "0.00" }) });
+    const account = document.querySelector<HTMLElement>('[aria-labelledby="customer-tab-account"]')!;
+    expect(account.getAttribute("role")).toBe("region");
+    expect(account.nextElementSibling).toBeNull();
+  });
+
+  it("shows Account when a reload finds the chosen tab no longer offered", async () => {
+    let reads = 0;
+    await customerPage({
+      [`GET /customers/${C1}`]: () => answer(++reads === 1 ? customer({ loyalty: { points: 120, birthday: null, anniversary: null, offer: null } }) : customer()),
+      [`POST ${PAY}`]: answer(receipt()),
+    });
+    await press(button(document.body, "Receive udhaar"));
+    // The Points tab is pressed while the payment is open; the payment's reload then finds loyalty off.
+    await press(button(document.body, "Points"));
+    await press(button(dialog(), "Receive"));
+    expect([...document.querySelectorAll('[aria-label="Customer"] button')].map((b) => b.textContent)).toEqual(["Account", "Bills", "Details"]);
+    expect(document.querySelector('[aria-label="Customer"] button[aria-pressed="true"]')!.textContent).toBe("Account");
+  });
+
+  it("keeps Details chosen after a Limit is saved from it", async () => {
+    await customerPage({ [`PUT /customers/${C1}/limit`]: nothing() });
+    await press(button(document.body, "Details"));
+    await press(button(document.body, "Limit"));
+    await press(button(dialog(), "Continue"));
+    await press(button(dialog(), "Remove the limit"));
+    expect(document.querySelector('[aria-label="Customer"] button[aria-pressed="true"]')!.textContent).toBe("Details");
+  });
+
+  it("puts the older entries above the first, and the list stays at the newest", async () => {
+    await customerPage({
+      [`GET /customers/${C1}/entries`]: (_init, url) => answer(url.searchParams.get("before") ? { items: [SALE], next: null } : { items: [PAYMENT], next: PAYMENT.id }),
+    });
+    await press(button(document.body, "Show older entries"));
+    expect([...document.querySelectorAll("[data-entry]")].map((li) => li.textContent!.slice(0, 6))).toEqual(["Bill o", "Paymen"]);
+  });
+
+  it("offers a WhatsApp reminder only while money is owed", async () => {
+    await customerPage();
+    const remind = () => [...document.querySelectorAll<HTMLAnchorElement>("a")].find((a) => a.textContent === "Remind on WhatsApp");
+    const link = remind()!;
+    expect(link.getAttribute("href")).toContain("https://wa.me/919876543210?text=");
+    expect(decodeURIComponent(link.getAttribute("href")!)).toContain("₹1,500 is due");
+    expect(link.target).toBe("_blank");
+    expect(link.rel).toContain("noopener");
+    screen!.unmount();
+    await customerPage({}, { stored: customer({ balance: "-200.00" }) });
+    expect(remind()).toBeUndefined();
+  });
+
+  it("keeps Receive udhaar, Let go and Old balance on Account, and Edit, Limit and Delete on Details", async () => {
+    await customerPage();
+    for (const name of ["Receive udhaar", "Let go", "Old balance"]) expect(has(name), name).toBe(true);
+    for (const name of ["Edit", "Limit", "Delete"]) expect(has(name), name).toBe(false);
+    await press(button(document.body, "Details"));
+    for (const name of ["Edit", "Limit", "Delete"]) expect(has(name), name).toBe(true);
+    expect(has("Receive udhaar")).toBe(false);
+  });
+
+  it("keeps the chosen tab after a payment", async () => {
+    await customerPage({ [`POST ${PAY}`]: answer(receipt()) });
+    await press(button(document.body, "Account"));
+    await press(button(document.body, "Receive udhaar"));
+    await press(button(dialog(), "Receive"));
+    expect(tabPressed("Account")).toBe("true");
+    expect(sentTo("GET", `/customers/${C1}`)).toHaveLength(2);
   });
 
   it("prints a copy of a payment, marked when it was undone", async () => {
@@ -547,7 +640,9 @@ describe("udhaar actions", () => {
 
   it("sets a limit or none, after a confirmation, and says it only stops new udhaar", async () => {
     const path = `/customers/${C1}/limit`;
-    await act_("Limit", { [`PUT ${path}`]: nothing() });
+    await customerPage({ [`PUT ${path}`]: nothing() });
+    await press(button(document.body, "Details"));
+    await press(button(document.body, "Limit"));
     expect(dialog().textContent).toContain("only stops new udhaar");
     await act(async () => document.getElementById("limit-some")!.click());
     await type(input("Limit amount"), "5000");
@@ -562,7 +657,9 @@ describe("udhaar actions", () => {
   });
 
   it("can be closed after the connection drops while saving a limit", async () => {
-    await act_("Limit", { [`PUT /customers/${C1}/limit`]: down });
+    await customerPage({ [`PUT /customers/${C1}/limit`]: down });
+    await press(button(document.body, "Details"));
+    await press(button(document.body, "Limit"));
     await press(button(dialog(), "Continue"));
     await press(button(dialog(), "Remove the limit"));
     expect(dialog().textContent).toContain("may or may not have been saved");
@@ -574,6 +671,7 @@ describe("udhaar actions", () => {
 describe("editing and deleting", () => {
   it("sends nothing when nothing was changed", async () => {
     await customerPage();
+    await press(button(document.body, "Details"));
     await press(button(document.body, "Edit"));
     await press(button(dialog(), "Save"));
     expect(document.querySelector('[role="dialog"]')).toBeNull();
@@ -591,6 +689,7 @@ describe("editing and deleting", () => {
         return refused(409, "CUSTOMER_CHANGED", ERROR_MESSAGES.CUSTOMER_CHANGED);
       },
     });
+    await press(button(document.body, "Details"));
     await press(button(document.body, "Edit"));
     await type(input("Name"), "Nimmi Stores");
     await press(button(dialog(), "Save"));
@@ -607,6 +706,7 @@ describe("editing and deleting", () => {
   it("explains a delete, is refused with a balance, and goes back to the list after one", async () => {
     let calls = 0;
     await customerPage({ [`DELETE /customers/${C1}`]: () => (++calls === 1 ? refused(409, "HAS_BALANCE", ERROR_MESSAGES.HAS_BALANCE) : nothing()) });
+    await press(button(document.body, "Details"));
     await press(button(document.body, "Delete"));
     expect(dialog().textContent).toContain("Bills keep the name");
     expect(dialog().textContent).toContain("can't be undone");
@@ -620,6 +720,7 @@ describe("editing and deleting", () => {
   it("counts a delete whose answer was lost as done when the repeat finds nothing", async () => {
     let calls = 0;
     await customerPage({ [`DELETE /customers/${C1}`]: () => (++calls === 1 ? down() : refused(404, "NOT_FOUND", ERROR_MESSAGES.NOT_FOUND)) });
+    await press(button(document.body, "Details"));
     await press(button(document.body, "Delete"));
     await press(button(dialog(), "Delete customer"));
     expect(dialog().textContent).toContain("may or may not have been saved");
@@ -629,6 +730,7 @@ describe("editing and deleting", () => {
 
   it("shows NOT_FOUND as an error when the first try gets it", async () => {
     await customerPage({ [`DELETE /customers/${C1}`]: refused(404, "NOT_FOUND", ERROR_MESSAGES.NOT_FOUND) });
+    await press(button(document.body, "Details"));
     await press(button(document.body, "Delete"));
     await press(button(dialog(), "Delete customer"));
     expect(dialog().textContent).toContain(ERROR_MESSAGES.NOT_FOUND);
@@ -687,5 +789,19 @@ describe("where a customer opens", () => {
     expect(list().className).toContain("max-lg:hidden");
     await press(button(document.body, "All customers"));
     expect(list().className).not.toContain("max-lg:hidden");
+  });
+});
+
+describe("the tabs of a customer, reviewed", () => {
+  it("shows Receive udhaar and no Bills tab to someone with customers.view and credit.receive only", async () => {
+    await customerPage({}, { permissions: ["customers.view", "credit.receive"] });
+    expect(has("Receive udhaar")).toBe(true);
+    expect(document.querySelector('[aria-label="Customer"]')!.textContent).not.toContain("Bills");
+  });
+
+  it("keeps the account's list in a column that is laid out from its newest end", async () => {
+    await customerPage({ [`GET /customers/${C1}/entries`]: answer({ items: [PAYMENT], next: PAYMENT.id }) });
+    const region = document.querySelector<HTMLElement>('[role="region"][aria-labelledby="customer-tab-account"]')!;
+    expect(region.className).toContain("flex-col-reverse");
   });
 });

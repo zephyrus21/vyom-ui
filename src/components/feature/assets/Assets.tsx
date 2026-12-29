@@ -9,6 +9,7 @@ import { inputClass, labelClass, primaryButton, secondaryButton, selectClass } f
 import { useSession } from "@/components/system/SessionProvider.tsx";
 import { Filters } from "@/components/ui/Filters.tsx";
 import { Page } from "@/components/ui/Page.tsx";
+import { Strip, StripFigure } from "@/components/ui/Strip.tsx";
 import { api, messageOf } from "@/lib/api.ts";
 import { useGet } from "@/lib/cashbook.ts";
 import { dayText, money } from "@/lib/receipt-text.ts";
@@ -164,19 +165,7 @@ export function Assets() {
 
   const tile = (label: string, count: number, patch: Partial<Record<Filter, string>>) => {
     const on = Object.entries(patch).every(([k, v]) => filters[k as Filter] === v || (v === "" && filters[k as Filter] === ""));
-    return (
-      <button
-        key={label}
-        type="button"
-        aria-pressed={on}
-        onClick={() => set(on ? { state: "", due: "" } : patch)}
-        // The number is read after its words, and seen above them.
-        className="flex min-h-[76px] min-w-0 flex-col-reverse justify-end rounded-[18px] bg-ink/5 px-3 py-3 text-left aria-pressed:bg-tint sm:px-4 aria-pressed:ring-2 aria-pressed:ring-inset aria-pressed:ring-primary-ink"
-      >
-        <span className="text-[13px] font-medium text-ink-muted">{label}</span>
-        <span className="num text-[28px] leading-none font-bold text-ink">{count}</span>
-      </button>
-    );
+    return <StripFigure key={label} label={label} value={count} pressed={on} onClick={() => set(on ? { state: "", due: "" } : patch)} />;
   };
 
   return (
@@ -209,15 +198,15 @@ export function Assets() {
         )
       }
     >
-      <div className="min-w-0 space-y-3">
+      <div className="min-w-0 space-y-5">
         {tiles && (
-          <div className="grid grid-cols-3 gap-2 lg:grid-cols-5">
+          <Strip cols="grid-cols-3">
             {tile("In the shop", tiles.shop, { state: "shop", due: "" })}
             {tile("With people", tiles.person, { state: "person", due: "" })}
             {tile("Away for repair", tiles.repair, { state: "repair", due: "" })}
             {tile("Service due", tiles.serviceDue, { due: "service", state: "" })}
             {tile("Warranty ends soon", tiles.warrantyEnds, { due: "warranty", state: "" })}
-          </div>
+          </Strip>
         )}
         <Filters
           id="assets"

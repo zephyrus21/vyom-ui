@@ -92,6 +92,7 @@ export function Customers() {
           </button>
         )
       }
+      wideDetail
       detail={openId !== null && <CustomerPage key={openId} id={openId} onBack={() => router.push("/customers", { scroll: false })} onOpen={open} onChanged={changed} />}
     >
       {/* Kept while a customer is open, so the search and the place in the list are still there on the way back. */}

@@ -39,6 +39,14 @@ describe("the list", () => {
     await press("Clear filters");
     expect(window.location.search).toBe("");
   });
+  it("shows the chosen figure as pressed, and pressing it again clears the filter", async () => {
+    await show(<Assets />);
+    await press("In the shop5");
+    expect(button(document.body, "In the shop5").getAttribute("aria-pressed")).toBe("true");
+    await press("In the shop5");
+    expect(button(document.body, "In the shop5").getAttribute("aria-pressed")).toBe("false");
+    expect(window.location.search).toBe("");
+  });
   it("starts from the address", async () => {
     window.history.pushState(null, "", `/assets?state=repair&category=${CAT}&person=${RAVI}&branch=${B2}&due=away`);
     await show(<Assets />);

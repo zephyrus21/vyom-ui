@@ -2,14 +2,17 @@
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import BillsPage from "@/app/(app)/bills/page.tsx";
-import { apiError, button, field, typeInto } from "@/test/dom.tsx";
+import { apiError, button, field, mount, typeInto } from "@/test/dom.tsx";
+import { SessionProvider } from "@/components/system/SessionProvider.tsx";
+import { useBranch } from "@/lib/branch-store.ts";
 import { makeBill } from "@/test/bill-detail.ts";
 import { returnState } from "@/test/returns.ts";
 import { billId, found, preview, row, summary, type Summary } from "@/test/bills.ts";
 import type { Reply } from "@/test/products.tsx";
 import { B1, B2, held, key, makeMe, pick, renderStock, scan, server, settle, switchBranch } from "@/test/stock.tsx";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }), usePathname: () => "/bills" }));
+const nav = vi.hoisted(() => ({ query: "", replace: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), replace: nav.replace }), usePathname: () => "/bills", useSearchParams: () => new URLSearchParams(nav.query) }));
 vi.mock("@/components/feature/returns/ReturnView.tsx", () => ({
   ReturnView: ({ returnId, onClose, onOpenBill, place }: { returnId: string; onClose: () => void; onOpenBill?: (id: string) => void; place?: string }) => (
     <div role={place === "beside" && window.matchMedia?.("(min-width: 1024px)").matches ? "region" : "dialog"}>
@@ -586,5 +589,101 @@ describe("when something fails or changes", () => {
     const before = lists();
     await click(document.querySelector<HTMLElement>('[role="dialog"] button[type="submit"]')!);
     expect(lists()).toBe(before + 1);
+  });
+});
+
+describe("the address opens a bill", () => {
+  const opened = () => sent.filter((s) => s.path === `/bills/${billId(7)}`);
+  beforeEach(() => {
+    nav.query = `id=${billId(7)}`;
+    nav.replace.mockClear();
+  });
+  afterEach(() => {
+    nav.query = "";
+  });
+
+  it("opens that bill, as a row does", async () => {
+    await show({ "GET /bills/:id": Response.json(makeBill({ id: billId(7), branchId: B1 })) });
+    expect(opened().length).toBe(1);
+  });
+
+  it("says when the bill is not found, and the list stays usable", async () => {
+    await show({ "GET /bills/:id": apiError(404, "NOT_FOUND", "That bill is gone.") });
+    expect(text()).toContain("That bill is gone.");
+    expect(rowButton(1)).toBeTruthy();
+  });
+
+  it("takes the id out of the address when the bill closes", async () => {
+    await show({ "GET /bills/:id": Response.json(makeBill({ id: billId(7), branchId: B1 })) });
+    await click(button(document.body, "Close"));
+    expect(nav.replace).toHaveBeenCalledWith("/bills", { scroll: false });
+  });
+});
+
+describe("the address and the branch", () => {
+  const opened = () => sent.filter((s) => s.path === `/bills/${billId(7)}`);
+  const closeShown = () => [...document.querySelectorAll("button")].some((b) => b.textContent?.trim() === "Close" || b.getAttribute("aria-label") === "Close");
+  const reRender = (me = makeMe()) => view!.rerender(<SessionProvider me={me}><BillsPage /></SessionProvider>);
+  beforeEach(() => {
+    nav.query = `id=${billId(7)}`;
+    nav.replace.mockClear();
+  });
+  afterEach(() => {
+    nav.query = "";
+  });
+  const bill7: Reply = () => Response.json(makeBill({ id: billId(7), branchId: B1 }));
+
+  it("opens the addressed bill when the branch is chosen late", async () => {
+    const api = server({ "GET /bills/summary": Response.json(summary({ taken: "9100.00" })), "GET /bills/week": week, "POST /bills/search": Response.json(found([row(1)])), "GET /bills/:id": bill7 });
+    sent = api.sent;
+    vi.stubGlobal("fetch", api.fetchMock);
+    useBranch.setState({ byShop: {}, activeBranchId: null });
+    view = mount(<SessionProvider me={makeMe()}><BillsPage /></SessionProvider>);
+    await settle();
+    act(() => useBranch.getState().setActive(makeMe().shop.id, B1));
+    await settle();
+    await settle();
+    expect(opened().length).toBe(1);
+  });
+
+  it("opens the addressed bill again when the same id is chosen after a row tap", async () => {
+    await show({ "GET /bills/:id": bill7 });
+    expect(opened().length).toBe(1);
+    await click(rowButton(1));
+    expect(nav.replace).toHaveBeenCalledWith("/bills", { scroll: false });
+    nav.query = "";
+    reRender();
+    await settle();
+    nav.query = `id=${billId(7)}`;
+    reRender();
+    await settle();
+    expect(opened().length).toBe(2);
+  });
+
+  it("takes the id out of the address when a receipt's scan opens another bill", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(min-width: 1024px)", addEventListener: () => {}, removeEventListener: () => {} }));
+    await show({ "GET /bills/:id": bill7, "GET /bills/by-number": Response.json({ id: billId(1) }) });
+    scan("MN/N26270001");
+    await settle();
+    expect(nav.replace).toHaveBeenCalledWith("/bills", { scroll: false });
+  });
+
+  it("closes the bill when the address loses its id by Back", async () => {
+    await show({ "GET /bills/:id": bill7 });
+    expect(closeShown()).toBe(true);
+    nav.query = "";
+    reRender();
+    await settle();
+    expect(closeShown()).toBe(false);
+  });
+
+  it("takes the id out of the address on a branch switch, and does not open the bill again", async () => {
+    await show({ "GET /bills/:id": bill7 });
+    expect(opened().length).toBe(1);
+    act(() => switchBranch(B2, makeMe().shop.id));
+    await settle();
+    await settle();
+    expect(nav.replace).toHaveBeenCalledWith("/bills", { scroll: false });
+    expect(opened().length).toBe(1);
   });
 });

@@ -18,7 +18,7 @@ export function useUnpriced(): number {
   return useUnpricedStore((s) => (s.of === branch ? s.count : 0));
 }
 
-/** Loads it when the app opens, the branch changes and after a change. No polling. Used once, by the top menu. */
+/** Loads it when the app opens, the branch changes and after a change. No polling. Used once, by the side menu. */
 export function useUnpricedWatch(): void {
   const { me } = useSession();
   const branch = useBranch((s) => s.activeBranchId);

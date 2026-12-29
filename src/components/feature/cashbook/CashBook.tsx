@@ -9,6 +9,7 @@ import type { z } from "zod";
 import { paiseOf } from "@/components/feature/customers/PaymentForm.tsx";
 import { primaryButton, secondaryButton } from "@/components/feature/settings/Field.tsx";
 import { Page } from "@/components/ui/Page.tsx";
+import { Strip, StripFigure } from "@/components/ui/Strip.tsx";
 import { useSession } from "@/components/system/SessionProvider.tsx";
 import { useBranch } from "@/lib/branch-store.ts";
 import { balanceText, periodText, useGet, useHere } from "@/lib/cashbook.ts";
@@ -31,16 +32,6 @@ const RIGHTS: PermissionKey[] = ["cashbook.view", "cashbook.entry", "cashbook.cl
 export const opensCashBook = (who: Access) => RIGHTS.some((key) => hasPermission(who, key));
 
 type Dialog = { kind: "count" } | { kind: "counts" } | { kind: "money" } | { kind: "move" } | { kind: "undo"; line: CashLineRow };
-
-// A figure of the whole page. Its amount is large, and on two lines before it would be cut.
-function Tile({ label, value, tone = "text-ink", dim = false }: { label: string; value: string; tone?: string; dim?: boolean }) {
-  return (
-    <div data-tile className={`flex min-w-0 flex-col justify-between rounded-[18px] bg-surface px-3 py-3 ${dim ? "opacity-60" : ""}`}>
-      <p className="text-sm font-medium text-ink-muted">{label}</p>
-      <p className={`num mt-1 text-[17px] font-bold [overflow-wrap:anywhere] sm:text-2xl ${tone}`}>{value}</p>
-    </div>
-  );
-}
 
 export function CashBook() {
   const { me } = useSession();
@@ -94,7 +85,7 @@ export function CashBook() {
 
   const today = todayIn(timezone);
   const shown = figures?.branch === activeBranchId ? figures : null;
-  const period = shown ? ` · ${periodText(shown.from, shown.to, today)}` : "";
+  const span = shown ? periodText(shown.from, shown.to, today) : false;
   const waiting = (error: string | null) => (error === null ? "Loading…" : "—");
   const inHand = drawer.data === null ? waiting(drawer.error) : drawer.data.counted ? balanceText(drawer.data.balance, currency) : "Not counted yet";
   const inBank = banks.data === null ? waiting(banks.error) : balanceText(formatSignedMoney(banks.data.accounts.reduce((sum, a) => sum + paiseOf(a.balance), 0n)), currency);
@@ -132,7 +123,7 @@ export function CashBook() {
         )
       }
     >
-      <div className="min-w-0 space-y-4">
+      <div className="min-w-0 space-y-6">
         {closed && <p className="text-[14px] font-semibold text-ink">This branch is closed. Only the Owner can record anything here.</p>}
         {belowZero && (
           <p ref={notice} tabIndex={-1} role="alert" className="rounded-2xl bg-warn-bg px-3.5 py-2.5 text-[14px] font-semibold text-ink">
@@ -140,17 +131,18 @@ export function CashBook() {
           </p>
         )}
         {(views || can("cashbook.bank")) && (
-          <div className="grid grid-cols-2 gap-2 lg:grid-cols-4 lg:gap-3">
-            {views && <Tile label="Cash in hand" value={inHand} dim={drawer.error !== null} />}
-            {can("cashbook.bank") && <Tile label="Bank balance" value={inBank} dim={banks.error !== null} />}
-            {views && <Tile label={`Money from sales${period}`} value={figure(shown?.sales)} dim={shown?.stale} />}
-            {views && <Tile label={`Expenses${period}`} value={figure(shown?.expenses)} dim={shown?.stale} />}
-          </div>
+          <Strip>
+            {views && <StripFigure label="Cash in hand" value={inHand} words={drawer.data === null || !drawer.data.counted} dim={drawer.error !== null} />}
+            {can("cashbook.bank") && <StripFigure label="Bank balance" value={inBank} dim={banks.error !== null} />}
+            {views && <StripFigure label="Money from sales" value={figure(shown?.sales)} under={[span]} dim={shown?.stale} />}
+            {views && <StripFigure label="Expenses" value={figure(shown?.expenses)} under={[span]} dim={shown?.stale} />}
+          </Strip>
         )}
         {(cash || can("cashbook.bank")) && (
-          <div className="rounded-[18px] border border-line">
-            <h2 className="border-b border-line-soft px-4 py-3 text-lg font-semibold text-ink">{`Today · ${dayText(today).replace(/ \d{4}$/, "")}`}</h2>
-            <div className={`grid divide-y divide-line-soft ${cash && can("cashbook.bank") ? `${(banks.data?.accounts.length ?? 0) > 1 ? "lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]" : "lg:grid-cols-2"} lg:divide-x lg:divide-y-0` : ""}`}>
+          // A thin line parts it on a phone, as openSection does; openSection's first-child rule would hide it here.
+          <div className="max-lg:border-t max-lg:border-line-soft max-lg:pt-6">
+            <h2 className="text-lg font-semibold text-ink">{`Today, ${dayText(today).replace(/ \d{4}$/, "")}`}</h2>
+            <div className={`mt-3 grid divide-y divide-line-soft ${cash && can("cashbook.bank") ? `${(banks.data?.accounts.length ?? 0) > 1 ? "lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]" : "lg:grid-cols-2"} lg:divide-x lg:divide-y-0` : ""}`}>
               {cash && (
                 <Drawer
                   here={here}

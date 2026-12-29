@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
+import { useRouter, useSearchParams } from "next/navigation";
 import type { z } from "zod";
 import { useSession } from "@/components/system/SessionProvider.tsx";
 import { inputClass, labelClass, secondaryButton, selectClass } from "@/components/feature/settings/Field.tsx";
@@ -56,11 +57,26 @@ function bodyOf(what: What, search: string, f: Chosen): BillSearchBody {
 // The bills of the active branch and what was taken in a day. Another branch starts the screen afresh.
 export function Bills() {
   const branchId = useBranch((state) => state.activeBranchId);
-  return <BranchBills key={branchId} />;
+  const router = useRouter();
+  const linked = useSearchParams().get("id");
+  // A switch from one branch to another moves the address out, and the bill it names is not opened again. From no
+  // branch, the address waits for the first one.
+  const [before, setBefore] = useState(branchId);
+  // The id the address held at the switch: it is taken out, and not opened. Forgotten once the address moves on.
+  const [ignored, setIgnored] = useState<string | null>(null);
+  if (branchId !== before) {
+    setBefore(branchId);
+    if (before !== null && linked !== null) setIgnored(linked);
+  }
+  if (ignored !== null && linked !== ignored) setIgnored(null);
+  useEffect(() => {
+    if (ignored !== null && linked === ignored) router.replace("/bills", { scroll: false });
+  }, [ignored, linked, router]);
+  return <BranchBills key={branchId} quiet={ignored !== null || branchId === null} />;
 }
 
 // Each search carries the body it answers; only the newest one's answer is kept.
-function BranchBills() {
+function BranchBills({ quiet }: { quiet: boolean }) {
   const { me } = useSession();
   const { currency, timezone } = me.shop;
   const [typed, setTyped] = useState("");
@@ -83,6 +99,33 @@ function BranchBills() {
   const moreInFlight = useRef(false);
   const listRef = useRef<HTMLUListElement>(null);
   const focusRow = useRef<number | null>(null);
+  const router = useRouter();
+  // `?id=`, from the search: that bill opens as a row does. Only an id is ever sent.
+  const linked = useSearchParams().get("id");
+  const linkedId = linked !== null && /^[0-9a-f-]{36}$/i.test(linked) ? linked : null;
+  const [seenLink, setSeenLink] = useState<string | null>(null);
+  // A row tap took the id out of the address: the bill it opened stays.
+  const [kept, setKept] = useState(false);
+  if (linkedId !== seenLink) {
+    setSeenLink(linkedId);
+    if (linkedId !== null) {
+      if (!quiet) {
+        setViewing(linkedId);
+        setSlip(null);
+        setPresses((n) => n + 1);
+      }
+    } else if (kept) {
+      setKept(false);
+    } else if (seenLink !== null) {
+      // The id went away by Back: the bill closes, as a list's does.
+      setViewing(null);
+    }
+  }
+  const closeBill = () => {
+    setViewing(null);
+    // An id from the address leaves it with the bill.
+    if (linkedId !== null) router.replace("/bills", { scroll: false });
+  };
 
   const today = todayIn(timezone);
   // The list's dates choose the day of the totals too: one day alone is that day, anything else today.
@@ -188,6 +231,17 @@ function BranchBills() {
     notFoundRef.current?.scrollIntoView?.({ block: "center" });
   }, [notFound]);
 
+  // Whatever else is opened takes the id out of the address, so the same id chosen in the search opens again.
+  const leaveAddress = () => {
+    if (linkedId === null) return;
+    setKept(true);
+    router.replace("/bills", { scroll: false });
+  };
+  const openOther = (id: string) => {
+    setViewing(id);
+    leaveAddress();
+  };
+
   // A receipt's barcode, or a whole bill number and Enter, opens that bill.
   const openByNumber = (code: string) => {
     setNotFound(null);
@@ -196,7 +250,7 @@ function BranchBills() {
         setTyped("");
         setSearch("");
         setSlip(null);
-        setViewing(answer.id);
+        openOther(answer.id);
         // Also when it is already the one shown: its panel may be on a return's slip.
         setPresses((n) => n + 1);
       },
@@ -256,7 +310,7 @@ function BranchBills() {
   // Placed beside the list here rather than by Page, to lie below the day's figure as drawn.
   const detail =
     viewing !== null ? (
-      <BillView key={`${viewing} ${presses}`} billId={viewing} place="beside" onOpenBill={setViewing} onClose={() => setViewing(null)} onChanged={(bill) => changed(bill.id, bill.cancelled !== null)} />
+      <BillView key={`${viewing} ${presses}`} billId={viewing} place="beside" onOpenBill={openOther} onClose={closeBill} onChanged={(bill) => changed(bill.id, bill.cancelled !== null)} />
     ) : slip !== null ? (
       <ReturnView
         key={slip}
@@ -403,6 +457,7 @@ function BranchBills() {
                             setViewing(what === "bills" ? row.id : null);
                             setSlip(what === "bills" ? null : row.id);
                             setPresses((n) => n + 1);
+                            leaveAddress();
                           }}
                           className="block min-h-11 w-full rounded-[14px] px-3 py-3 text-left hover:bg-surface aria-[current=true]:bg-tint"
                         >

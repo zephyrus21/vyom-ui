@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Loader2 } from "lucide-react";
+import { LayoutGrid, List, Loader2 } from "lucide-react";
 import type { z } from "zod";
 import { secondaryButton } from "@/components/feature/settings/Field.tsx";
 import { ProductThumb } from "@/components/ui/ProductThumb.tsx";
@@ -13,9 +13,26 @@ import type { BillingProduct, billingProductsResponse } from "@/shared/billing-s
 type Page = z.infer<typeof billingProductsResponse>;
 type Loaded = { key: string; total: number; items: BillingProduct[] };
 
-// A category in the list at the left, or in the line under the search on a phone.
+// A category: its own colour, the chosen one outlined; "All" is black when chosen.
 const chip =
-  "flex min-h-11 max-w-[70vw] shrink-0 items-center gap-2.5 rounded-xl px-3 text-left text-base text-ink-muted [overflow-wrap:anywhere] aria-pressed:bg-ink/5 aria-pressed:font-semibold aria-pressed:text-ink lg:w-full lg:max-w-none";
+  "flex min-h-11 max-w-full shrink-0 items-center rounded-full px-4 text-[15px] font-medium text-ink [overflow-wrap:anywhere] ring-1 ring-inset ring-ink/10 aria-pressed:ring-2 aria-pressed:ring-ink";
+// The choice of the two views, remembered on this device as the last way of paying is.
+const VIEW_KEY = "vyom-products-view";
+type View = "tiles" | "list";
+function readView(): View {
+  try {
+    return localStorage.getItem(VIEW_KEY) === "list" ? "list" : "tiles";
+  } catch {
+    return "tiles";
+  }
+}
+function writeView(view: View): void {
+  try {
+    localStorage.setItem(VIEW_KEY, view);
+  } catch {
+    // Not remembered: tiles next time.
+  }
+}
 
 // The products to tap, 48 at a time: by category, or those matching what is typed. A shop can hide the tiles; then only
 // what is typed finds products.
@@ -39,6 +56,11 @@ export function Tiles({
   onPick: (row: BillingProduct) => void;
 }) {
   const [categoryId, setCategoryId] = useState("");
+  const [view, setView] = useState<View>(readView);
+  const choose = (next: View) => {
+    setView(next);
+    writeView(next);
+  };
   const [attempt, setAttempt] = useState(0);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [failure, setFailure] = useState<{ key: string; message: string } | null>(null);
@@ -86,22 +108,37 @@ export function Tiles({
   const stale = loaded !== null && loaded.key !== key;
   const rows = first === null ? (loaded?.items ?? []) : [first, ...(loaded?.items ?? []).filter((r) => r.id !== first.id)];
 
-  // Two items of a two-column grid that Billing lays out: the categories, and the products beside them.
+  // The categories, then the products: one column, as Billing lays them out.
   return (
-    <>
-      {showTiles && categories.length > 0 && (
-        <div role="group" aria-label="Category" className="-mx-3.5 flex gap-1 overflow-x-auto px-3.5 py-2 lg:sticky lg:top-0 lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:mx-0 lg:mr-3.5 lg:w-[138px] lg:max-h-[calc(100dvh-var(--bar)-var(--edge)-44px)] lg:flex-col lg:self-start lg:overflow-y-auto lg:p-1 min-[1181px]:w-[176px]">
-          {[{ id: "", name: "All" }, ...categories].map((c) => (
-            <button key={c.id} type="button" aria-pressed={categoryId === c.id} onClick={() => setCategoryId(c.id)} className={chip}>
-              {c.id !== "" && <span aria-hidden className={`${toneOf(c.id, categories)} h-2.5 w-2.5 shrink-0 rounded-full bg-[oklch(from_currentColor_.74_.11_h)]`} />}
-              <span className="min-w-0">{c.name}</span>
+    <div className="min-w-0 space-y-3">
+      <div className="-mx-3.5 flex items-center gap-2 px-3.5 py-1 lg:mx-0 lg:px-0">
+        {showTiles && categories.length > 0 && (
+          <div role="group" aria-label="Category" className="flex min-w-0 flex-1 gap-2 overflow-x-auto py-1 lg:max-h-[10.5rem] lg:flex-wrap lg:overflow-y-auto">
+            {[{ id: "", name: "All" }, ...categories].map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                aria-pressed={categoryId === c.id}
+                onClick={() => setCategoryId(c.id)}
+                className={`${c.id === "" ? "bg-panel aria-pressed:bg-ink aria-pressed:text-panel" : toneOf(c.id, categories)} ${chip}`}
+              >
+                {c.name}
+              </button>
+            ))}
+          </div>
+        )}
+        <div role="group" aria-label="View" className="ml-auto flex shrink-0 gap-1 rounded-full bg-ink/5 p-1">
+          {([["tiles", "Tiles", LayoutGrid], ["list", "List", List]] as const).map(([value, label, Icon]) => (
+            // Icons only below a phone's sm width, so the row keeps its categories in view; the name is still read out.
+            <button key={value} type="button" aria-pressed={view === value} onClick={() => choose(value)} className="flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-full px-2.5 text-[15px] font-medium text-ink sm:px-3 aria-pressed:bg-panel aria-pressed:shadow-card">
+              <Icon size={18} aria-hidden />
+              <span className="sr-only sm:not-sr-only">{label}</span>
             </button>
           ))}
         </div>
-      )}
+      </div>
 
-      {/* Below the scan box, which lies over the top of this cell. */}
-      <div className="min-w-0 space-y-3 pt-4 lg:col-start-2 lg:row-start-2 lg:pt-[74px]">
+      <div className="min-w-0 space-y-3">
         {!wanted && <p className="text-[15px] text-ink-muted">Scan a barcode, or type a name to find a product.</p>}
         {error !== null && (
           <div className="flex flex-wrap items-center gap-3">
@@ -122,19 +159,39 @@ export function Tiles({
         {wanted && loaded !== null && (
           <div aria-busy={stale} className={`space-y-3 ${stale ? "opacity-60" : ""}`}>
             {rows.length === 0 && <p className="text-[15px] text-ink-muted">{search ? "No products match." : "No products yet."}</p>}
-            <ul className="grid grid-cols-[repeat(auto-fill,minmax(104px,1fr))] gap-2 lg:grid-cols-[repeat(auto-fill,minmax(128px,1fr))] lg:gap-2.5 min-[1181px]:grid-cols-[repeat(auto-fill,minmax(142px,1fr))]">
+            <ul className={view === "list" ? "divide-y divide-line-soft" : "grid grid-cols-[repeat(auto-fill,minmax(104px,1fr))] gap-2 lg:grid-cols-[repeat(auto-fill,minmax(128px,1fr))] lg:gap-2.5 min-[1181px]:grid-cols-[repeat(auto-fill,minmax(142px,1fr))]"}>
               {rows.map((row) => {
                 const price = row.asksPrice ? null : priceRange(row.variants.map((v) => v.price), currency);
                 const count = counts[row.id];
                 const photo = row.photoVersion !== null;
                 const tone = toneOf(row.categoryId, categories);
+                const label = `Add ${row.name}, ${price ?? "price asked"}${count ? `, ${count} on the bill` : ""}`;
+                if (view === "list")
+                  return (
+                    <li key={row.id} className="min-w-0">
+                      <button
+                        type="button"
+                        aria-label={label}
+                        onClick={(event) => {
+                          event.currentTarget.focus();
+                          onPick(row);
+                        }}
+                        className={`flex min-h-12 w-full items-center gap-3 rounded-2xl px-2 py-2 text-left hover:bg-ink/5 ${first?.id === row.id ? "ring-[3px] ring-inset ring-ink" : ""}`}
+                      >
+                        {photo ? <ProductThumb productId={row.id} name={row.name} photoVersion={row.photoVersion} size={34} tone={tone} /> : <span aria-hidden className={`${tone} h-3.5 w-3.5 shrink-0 rounded-full`} />}
+                        <span className="min-w-0 flex-1 text-[16px] font-semibold [overflow-wrap:anywhere]">{row.name}</span>
+                        <span className="num min-w-0 shrink-0 text-right text-[16px] font-bold">{price === null ? "Price asked" : `${price} / ${row.unitName}`}</span>
+                        {count && <em className="num grid h-[30px] min-w-[30px] shrink-0 place-items-center rounded-full bg-ink px-2 text-base font-bold not-italic text-panel">{count}</em>}
+                      </button>
+                    </li>
+                  );
                 // A long price is written smaller; it breaks only at the spaces of a range.
                 const long = Math.max(...(price ?? "").split(" ").map((part) => part.length));
                 return (
                   <li key={row.id} className="min-w-0">
                     <button
                       type="button"
-                      aria-label={`Add ${row.name}, ${price ?? "price asked"}${count ? `, ${count} on the bill` : ""}`}
+                      aria-label={label}
                       onClick={(event) => {
                         // So that the option chooser gives the focus back to this tile.
                         event.currentTarget.focus();
@@ -173,6 +230,6 @@ export function Tiles({
           </div>
         )}
       </div>
-    </>
+    </div>
   );
 }

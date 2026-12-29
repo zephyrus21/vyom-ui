@@ -2,7 +2,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { BottomNav } from "@/components/layout/BottomNav.tsx";
 import { Topbar } from "@/components/layout/Topbar.tsx";
-import { TopMenu } from "@/components/layout/TopMenu.tsx";
+import { SideMenu } from "@/components/layout/SideMenu.tsx";
 import { BranchGate } from "@/components/system/BranchGate.tsx";
 import { SessionNotice } from "@/components/system/SessionNotice.tsx";
 import { SessionProvider } from "@/components/system/SessionProvider.tsx";
@@ -27,11 +27,14 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     <SessionProvider me={me}>
       {/* The frame in the shop's colour. The pages bring their own white sheets. */}
       <div className="app-frame flex min-h-dvh flex-col bg-primary">
-        <Topbar menu={<TopMenu />} />
-        {/* A paragraph straight on the frame is BranchGate's notice. */}
-        <main className="flex min-h-0 min-w-0 flex-1 flex-col lg:px-[var(--edge)] lg:pb-[var(--edge)] [&>p]:m-2.5 lg:[&>p]:mx-0 lg:[&>p]:mt-0">
-          <BranchGate>{children}</BranchGate>
-        </main>
+        <Topbar />
+        <div className="flex min-h-0 flex-1">
+          <SideMenu />
+          {/* A paragraph straight on the frame is BranchGate's notice. */}
+          <main className="flex min-h-0 min-w-0 flex-1 flex-col lg:pb-[var(--edge)] lg:pr-[var(--edge)] [&>p]:m-2.5 lg:[&>p]:mt-0 lg:[&>p]:mr-0 lg:[&>p]:ml-[var(--edge)]">
+            <BranchGate>{children}</BranchGate>
+          </main>
+        </div>
         <BottomNav />
       </div>
     </SessionProvider>

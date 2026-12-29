@@ -15,7 +15,7 @@ export function staffTabs(who: Access): StaffTab[] {
 // Dashboard leads the menu. Settings is open to everyone signed in. Billing needs bill.create and comes next;
 // then Bills (bill.history), Stock (stock.view), Consumables (consumables.view), Assets (assets.view),
 // Purchases (suppliers.view) and Customers (to see them, or to receive udhaar). Staff shows when one of its tabs does.
-// Reports stands after the daily work, so that on a computer it is under "More" and not one of those.
+// Reports stands after the daily work, so that on a phone it is under "More" and not one of those.
 export function navItems(who: Access): NavItem[] {
   const items: NavItem[] = [];
   if (hasPermission(who, "dashboard.view")) items.push({ key: "dashboard", href: "/dashboard", label: "Dashboard" });
@@ -40,6 +40,21 @@ export function navItems(who: Access): NavItem[] {
   if (staffTabs(who).length > 0) items.push({ key: "staff", href: "/staff", label: "Staff" });
   items.push({ key: "settings", href: "/settings", label: "Settings" });
   return items;
+}
+
+export type MenuGroup = { title: string | null; items: NavItem[] };
+
+// The side menu's groups, by key. An entry not listed here would vanish from it: the test "loses no entry" guards that.
+const MENU_GROUPS: [string | null, string[]][] = [
+  [null, ["dashboard"]],
+  ["Sell", ["billing", "bills", "customers"]],
+  ["Goods", ["stock", "consumables", "assets", "purchases"]],
+  ["Money", ["cashbook", "expenses", "reports"]],
+  [null, ["staff", "settings"]],
+];
+
+export function menuGroups(items: NavItem[]): MenuGroup[] {
+  return MENU_GROUPS.map(([title, keys]) => ({ title, items: items.filter((item) => keys.includes(item.key)) })).filter((group) => group.items.length > 0);
 }
 
 // A menu has room for so many places: with more entries, one place less, and "More" for the rest.

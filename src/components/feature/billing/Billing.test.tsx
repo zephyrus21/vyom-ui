@@ -86,7 +86,8 @@ async function open(o: { extra?: Record<string, Reply>; settings?: Partial<typeo
 }
 const text = () => view!.container.textContent ?? "";
 const click = async (name: string) => {
-  act(() => button(view!.container, name).click());
+  // A payment step on top is where its buttons are: the bill's buttons behind it have the same names.
+  act(() => button(view!.container.querySelector('[role="dialog"]') ?? view!.container, name).click());
   await settle();
 };
 const box = (label: string) => field(view!.container, label) as HTMLInputElement;
@@ -243,6 +244,263 @@ const typed = (label: string, value: string) => {
   spaced(value, 200);
 };
 
+describe("one tap, the bill's refusals and Undo", () => {
+  const paid = (sent: { method: string; path: string }[]) => sent.filter((s) => s.method === "POST" && s.path === "/bills");
+  // The bill's Cash button, whatever the total is.
+  const cashTap = () => act(() => view!.container.querySelector<HTMLButtonElement>('button[aria-label^="Cash, take"]')!.click());
+
+  it("an unreadable bill discount refuses every way of paying, and names what to mend", async () => {
+    const { sent } = await open({ permissions: ["bill.create", "bill.discount"] });
+    await scanned("HINGE");
+    await click("Add discount on the bill");
+    typeInto(box("Discount on the bill"), "10x");
+    await settle();
+    cashTap();
+    await settle();
+    expect(text()).toContain("Check the discount on the bill:");
+    expect(paid(sent)).toHaveLength(0);
+    typeInto(box("Discount on the bill"), "");
+    await settle();
+    await settle();
+    cashTap();
+    await settle();
+    expect(paid(sent)).toHaveLength(1);
+  });
+
+  it("an unreadable line discount refuses, and goes when its line is removed", async () => {
+    const { sent } = await open({ permissions: ["bill.create", "bill.discount"] });
+    await scanned("HINGE");
+    await click("Discount on Hinge");
+    typeInto(box("Discount on Hinge"), "abc");
+    await settle();
+    cashTap();
+    await settle();
+    expect(text()).toContain("Check the discount on Hinge:");
+    expect(paid(sent)).toHaveLength(0);
+    await click("Remove Hinge");
+    await scanned("SCREW");
+    expect(text()).not.toContain("Check the discount on Hinge:");
+    cashTap();
+    await settle();
+    expect(paid(sent)).toHaveLength(1);
+  });
+
+  it("a bad quantity refuses a one-tap payment, and sends nothing", async () => {
+    const { sent } = await open();
+    await scanned("SCREW");
+    act(() => choice(view!.container, "pcs").click());
+    typeInto(box("Quantity of Wood screw"), "1.5");
+    cashTap();
+    await settle();
+    expect(text()).toContain("Check the quantity of Wood screw.");
+    expect(paid(sent)).toHaveLength(0);
+  });
+
+  it("a missing price refuses a one-tap payment, and sends nothing", async () => {
+    const { sent } = await open();
+    await scanned("FIX");
+    cashTap();
+    await settle();
+    expect(text()).toContain("Enter the price of Repair.");
+    expect(paid(sent)).toHaveLength(0);
+  });
+
+  it("Undo brings the bill's discount back only with the only line, and says when it cannot", async () => {
+    await open({ permissions: ["bill.create", "bill.discount"] });
+    await scanned("HINGE");
+    await click("Add discount on the bill");
+    typeInto(box("Discount on the bill"), "10");
+    await settle();
+    await click("Remove Hinge");
+    // Another item is added before Undo: the line comes back, and the discount that went with it is not back.
+    await scanned("SCREW");
+    await click("Undo");
+    expect(lines()).toHaveLength(2);
+    expect(text()).toContain("The bill's discount is not back: it went with the only line.");
+  });
+
+  it("a box that reads a valid discount again stops refusing, when another tab set the discount", async () => {
+    const { sent } = await open({ permissions: ["bill.create", "bill.discount"] });
+    await scanned("HINGE");
+    await click("Add discount on the bill");
+    typeInto(box("Discount on the bill"), "10x");
+    await settle();
+    cashTap();
+    await settle();
+    expect(paid(sent)).toHaveLength(0);
+    // The box is left, then another tab gives the bill 5%: the box shows it, and the bill can be paid.
+    act(() => box("Discount on the bill").blur());
+    const [key] = Object.keys(useBills.getState().bills);
+    const cart = useBills.getState().bills[key]!;
+    act(() => useBills.setState((s) => ({ bills: { ...s.bills, [key]: { ...cart, discount: { kind: "percent", value: parseMoney("5") } } } })));
+    await settle();
+    cashTap();
+    await settle();
+    expect(paid(sent)).toHaveLength(1);
+  });
+
+  it("an unreadable bill discount is forgotten when its bill is emptied", async () => {
+    const { sent } = await open({ permissions: ["bill.create", "bill.discount"] });
+    await scanned("HINGE");
+    await click("Add discount on the bill");
+    typeInto(box("Discount on the bill"), "10x");
+    await settle();
+    await click("Remove Hinge");
+    await scanned("SCREW");
+    cashTap();
+    await settle();
+    expect(paid(sent)).toHaveLength(1);
+  });
+
+  it("an unreadable bill discount left with its box gone does not stop a held bill being taken back", async () => {
+    await open({ permissions: ["bill.create", "bill.discount"] });
+    await scanned("HINGE");
+    await click("Hold");
+    await scanned("SCREW");
+    await click("Add discount on the bill");
+    typeInto(box("Discount on the bill"), "10x");
+    await settle();
+    await click("Remove Wood screw");
+    await click("1 held bill");
+    await click("Take back");
+    expect(lines()).toEqual(["Hinge"]);
+    expect(text()).not.toContain("Check the discount on the bill");
+  });
+
+  it("an unreadable bill discount, typed as 10%, stays in its box when the first line is removed", async () => {
+    const { sent } = await open({ permissions: ["bill.create", "bill.discount"] });
+    await scanned("HINGE");
+    await scanned("SCREW");
+    await click("Add discount on the bill");
+    typeInto(box("Discount on the bill"), "10%");
+    await settle();
+    await click("Remove Hinge");
+    expect(box("Discount on the bill").value).toBe("10%");
+    cashTap();
+    await settle();
+    expect(paid(sent)).toHaveLength(0);
+    expect(text()).toContain("Check the discount on the bill:");
+  });
+
+  it("Hold refuses while the bill discount can't be read, and holds nothing", async () => {
+    await open({ permissions: ["bill.create", "bill.discount"] });
+    await scanned("HINGE");
+    await click("Add discount on the bill");
+    typeInto(box("Discount on the bill"), "10%");
+    await settle();
+    await click("Hold");
+    expect(text()).toContain("Check the discount on the bill:");
+    expect(lines()).toEqual(["Hinge"]);
+  });
+
+  it("Undo of a line on a discounted bill with other lines says nothing, and the discount still applies", async () => {
+    await open({ permissions: ["bill.create", "bill.discount"] });
+    await scanned("HINGE");
+    await scanned("SCREW");
+    await click("Add discount on the bill");
+    typeInto(box("Discount on the bill"), "10");
+    await settle();
+    await click("Remove Wood screw");
+    await click("Undo");
+    expect(lines()).toHaveLength(2);
+    expect(text()).not.toContain("is not back");
+    expect(box("Discount on the bill").value).toBe("10");
+  });
+
+  it("Undo keeps the bill's discount as it is now when other lines are on the bill", async () => {
+    await open({ permissions: ["bill.create", "bill.discount"] });
+    await scanned("HINGE");
+    await scanned("SCREW");
+    await click("Add discount on the bill");
+    typeInto(box("Discount on the bill"), "10");
+    await settle();
+    await click("Remove Wood screw");
+    typeInto(box("Discount on the bill"), "5");
+    await settle();
+    await click("Undo");
+    expect(lines()).toHaveLength(2);
+    expect(box("Discount on the bill").value).toBe("5");
+  });
+
+  it("Undo goes when the bill is held, and when a held bill is taken back", async () => {
+    await open();
+    await scanned("HINGE");
+    await scanned("SCREW");
+    await click("Remove Wood screw");
+    expect(button(view!.container, "Undo")).toBeDefined();
+    await click("Hold");
+    expect([...view!.container.querySelectorAll("button")].some((b) => b.textContent === "Undo")).toBe(false);
+    await scanned("SCREW");
+    await click("Remove Wood screw");
+    await click("1 held bill");
+    await click("Take back");
+    expect([...view!.container.querySelectorAll("button")].some((b) => b.textContent === "Undo")).toBe(false);
+  });
+});
+
+describe("the products' views and categories", () => {
+  const tiles = () => view!.container.querySelector("ul.grid");
+  const rows = () => view!.container.querySelector("ul.divide-y");
+
+  it("lists the products when List is chosen, and keeps that on this device", async () => {
+    await open();
+    expect(tiles()).not.toBeNull();
+    await click("List");
+    expect(rows()).not.toBeNull();
+    await click("Add Hinge, ₹45");
+    expect(lines()).toEqual(["Hinge"]);
+    view!.unmount();
+    await open();
+    expect(rows()).not.toBeNull();
+  });
+
+  it("shows the list though this device keeps no memory of the choice", async () => {
+    // Only the choice of view is refused: the rest of the screen keeps its own storage.
+    const getItem = Storage.prototype.getItem;
+    const setItem = Storage.prototype.setItem;
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(function (this: Storage, key: string) {
+      if (key === "vyom-products-view") throw new Error("denied");
+      return getItem.call(this, key);
+    });
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key: string, value: string) {
+      if (key === "vyom-products-view") throw new Error("denied");
+      return setItem.call(this, key, value);
+    });
+    await open();
+    await click("List");
+    expect(rows()).not.toBeNull();
+    await click("Add Hinge, ₹45");
+    expect(lines()).toEqual(["Hinge"]);
+  });
+
+  it("has the view and category buttons at least 44 px, and the view's names read out below a phone's width", async () => {
+    await open({ extra: { "GET /lists": json(200, { ...LISTS, categories: [{ id: "c1", name: "Hinges", productCount: 1 }] }) } });
+    const group = view!.container.querySelector('[role="group"][aria-label="View"]')!;
+    for (const name of ["Tiles", "List"]) {
+      const button_ = button(group, name);
+      expect(button_.className).toContain("min-h-11");
+      expect(button_.className).toContain("min-w-11");
+      expect(button_.querySelector(".sr-only")?.textContent).toBe(name);
+    }
+    const categories = view!.container.querySelector('[role="group"][aria-label="Category"]')!;
+    for (const chip of categories.querySelectorAll("button")) expect(chip.className).toContain("shrink-0");
+  });
+
+  it("has the categories under the search: All black when chosen, each in its own colour", async () => {
+    const { sent } = await open({
+      extra: { "GET /lists": json(200, { ...LISTS, categories: [{ id: "c1", name: "Hinges", productCount: 1 }, { id: "c2", name: "Screws", productCount: 1 }] }) },
+    });
+    const group = () => view!.container.querySelector('[role="group"][aria-label="Category"]')!;
+    expect(button(group(), "All").getAttribute("aria-pressed")).toBe("true");
+    expect(button(group(), "Hinges").className).toContain("tone-0");
+    expect(button(group(), "Screws").className).toContain("tone-1");
+    await click("Screws");
+    expect(button(group(), "Screws").getAttribute("aria-pressed")).toBe("true");
+    expect(button(group(), "All").getAttribute("aria-pressed")).toBe("false");
+    expect(sent.at(-1)!.path).toContain("categoryId=c2");
+  });
+});
+
 describe("a scan while a number box on the bill has the focus", () => {
   const settled = async (code: string) => {
     scan(code);
@@ -361,7 +619,7 @@ describe("a scan with a pause in it", () => {
   };
   const inPayment = async () => {
     const opened = await onBill("HINGE");
-    await click("Take payment");
+    await click("Split or give change");
     return opened;
   };
   const BOXES: Record<string, { value: string; ready: () => Promise<{ sent: { path: string }[] }>; label: string; paying?: boolean }> = {
@@ -578,7 +836,7 @@ describe("the bill's lines", () => {
     expect(total()).toBe("₹60");
     typeInto(box("Quantity of Wood screw"), "1.5");
     expect(text()).toContain("Enter a whole number, such as 2. “pcs” can't be split.");
-    await click("Take payment");
+    await click("Split or give change");
     expect(view!.container.querySelector('[role="dialog"]')).toBeNull();
     expect(text()).toContain("Check the quantity of Wood screw.");
   });
@@ -609,10 +867,34 @@ describe("the bill's lines", () => {
   it("takes a typed price for a product that asks for one", async () => {
     await open();
     await scanned("FIX");
-    await click("Take payment");
+    await click("Split or give change");
     expect(text()).toContain("Enter the price of Repair.");
     typeInto(box("Price of Repair"), "150");
     expect(total()).toBe("₹150");
+  });
+
+  it("a removed only line takes the bill's discount off, for the next bill", async () => {
+    await open({ permissions: ["bill.create", "bill.discount"] });
+    await scanned("HINGE");
+    await click("Add discount on the bill");
+    typeInto(box("Discount on the bill"), "10");
+    await settle();
+    expect(total()).toBe("₹41");
+    await click("Remove Hinge");
+    await scanned("HINGE");
+    expect(total()).toBe("₹45");
+  });
+
+  it("Undo brings the bill's discount back with the only line", async () => {
+    await open({ permissions: ["bill.create", "bill.discount"] });
+    await scanned("HINGE");
+    await click("Add discount on the bill");
+    typeInto(box("Discount on the bill"), "10");
+    await settle();
+    await click("Remove Hinge");
+    await click("Undo");
+    expect(lines()).toEqual(["Hinge"]);
+    expect(total()).toBe("₹41");
   });
 
   it("offers discounts only with bill.discount", async () => {
@@ -627,9 +909,11 @@ describe("the bill's lines", () => {
     await scanned("HINGE");
     await click("Discount on Hinge");
     typeInto(box("Discount on Hinge"), "10");
+    await settle();
     expect(total()).toBe("₹41");
     await click("Add discount on the bill");
     typeInto(box("Discount on the bill"), "101");
+    await settle();
     expect(text()).toContain("A discount can be up to 100 percent.");
   });
 
@@ -638,6 +922,7 @@ describe("the bill's lines", () => {
     await scanned("HINGE");
     await click("Discount on Hinge");
     typeInto(box("Discount on Hinge"), "10");
+    await settle();
     act(() => box("Discount on Hinge").blur());
     const elsewhere = async (percent: string) => {
       const [key] = Object.keys(useBills.getState().bills);
@@ -649,6 +934,7 @@ describe("the bill's lines", () => {
     expect(box("Discount on Hinge").value).toBe("20");
     act(() => box("Discount on Hinge").focus());
     typeInto(box("Discount on Hinge"), "15");
+    await settle();
     await elsewhere("30");
     expect(box("Discount on Hinge").value).toBe("15");
     act(() => box("Discount on Hinge").blur());
@@ -661,7 +947,7 @@ describe("kinds of bill", () => {
   it("says nothing about GST for a shop without a GSTIN", async () => {
     await open();
     await scanned("HINGE");
-    await click("Take payment");
+    await click("Split or give change");
     expect(text()).not.toMatch(/GST|HSN|Tax/i);
   });
 
@@ -711,6 +997,38 @@ describe("keeping the bill", () => {
     switchBranch(B1, me.shop.id);
     await settle();
     expect(lines()).toEqual(["Hinge"]);
+  });
+
+  it("hold waits while a scan is still being looked up", async () => {
+    const slow = held();
+    let n = 0;
+    await open({ extra: { "GET /billing/scan": (init, url) => (n++ === 1 ? slow.answer : (scanRoute as Exclude<Reply, Response>)(init, url)) } });
+    await scanned("HINGE");
+    scan("SCREW");
+    await settle();
+    await click("Hold");
+    expect(text()).toContain("A scanned item is still being looked up. Try again in a moment.");
+    expect(lines()).toEqual(["Hinge"]);
+    await slow.release(json(200, { product: screw, variantId: vid(1) }));
+    await settle();
+    expect(lines()).toEqual(["Hinge", "Wood screw"]);
+  });
+
+  it("take waits while a scan is still being looked up", async () => {
+    const slow = held();
+    let n = 0;
+    await open({ extra: { "GET /billing/scan": (init, url) => (n++ === 1 ? slow.answer : (scanRoute as Exclude<Reply, Response>)(init, url)) } });
+    await scanned("HINGE");
+    await click("Hold");
+    scan("SCREW");
+    await settle();
+    await click("1 held bill");
+    await click("Take back");
+    expect(text()).toContain("A scanned item is still being looked up. Try again in a moment.");
+    expect(lines()).toEqual([]);
+    await slow.release(json(200, { product: screw, variantId: vid(1) }));
+    await settle();
+    expect(lines()).toEqual(["Wood screw"]);
   });
 
   it("holds a bill and takes it back, holding the one on screen instead", async () => {
@@ -767,15 +1085,28 @@ describe("keeping the bill", () => {
 describe("payment", () => {
   it("opens the payment dialog for a bill with items, and gives the focus back", async () => {
     await open();
-    expect(button(view!.container, "Take payment").getAttribute("aria-disabled")).toBe("true");
+    expect(button(view!.container, "Split or give change").getAttribute("aria-disabled")).toBe("true");
     await scanned("HINGE");
-    const pay = button(view!.container, "Take payment");
+    const pay = button(view!.container, "Split or give change");
     act(() => pay.focus());
-    await click("Take payment");
+    await click("Split or give change");
     expect(view!.container.querySelector('[role="dialog"]')!.textContent).toContain("How is it paid?");
     key("Escape");
     await settle();
     expect(document.activeElement).toBe(pay);
+  });
+
+  it("takes no one-tap payment in a branch closed to this person, and says why", async () => {
+    const me = makeMe({ role: "Staff", permissions: ["bill.create"], branches: [{ id: B1, name: "Main", code: "MN", isOpen: false }] });
+    const api = server(routes());
+    vi.stubGlobal("fetch", api.fetchMock);
+    view = renderStock(<Billing />, me);
+    await settle();
+    await scanned("HINGE");
+    act(() => button(view!.container, "Cash, take ₹45").click());
+    await settle();
+    expect(api.sent.filter((s) => s.method === "POST" && s.path === "/bills")).toHaveLength(0);
+    expect(text()).toContain("This branch is closed.");
   });
 
   it("is not offered in a branch closed to this person", async () => {
@@ -786,7 +1117,7 @@ describe("payment", () => {
     await settle();
     expect(text()).toContain("This branch is closed. Ask the owner to open it before you make a bill.");
     await scanned("HINGE");
-    await click("Take payment");
+    await click("Split or give change");
     expect(view!.container.querySelector('[role="dialog"]')).toBeNull();
   });
 });
@@ -875,7 +1206,7 @@ describe("words typed fast into the payment", () => {
   const inCustomer = async () => {
     await open({ extra: longRoute, branches: [branchRow({ id: B1, name: "Main", code: "MN", gstin: "29ABCDE1234F1Z5", gstStateCode: "29" })] });
     await scanned("HINGE");
-    await click("Take payment");
+    await click("Split or give change");
     await click("Add customer or udhaar");
   };
 
@@ -938,11 +1269,11 @@ describe("the new look", () => {
     expect(tile("Shoe").classList).not.toContain("ring-ink");
   });
 
-  it("has Hold and Take payment at the foot of the bill, both off while it is empty", async () => {
+  it("has Hold and Split or give change at the foot of the bill, both off while it is empty", async () => {
     await open();
     const bill = view!.container.querySelector('section[aria-labelledby="bill-title"]')!;
     const total = bill.querySelector('[data-testid="total"]')!;
-    for (const name of ["Hold", "Take payment"]) {
+    for (const name of ["Hold", "Split or give change"]) {
       const found = button(bill, name);
       expect(found.getAttribute("aria-disabled")).toBe("true");
       expect(total.compareDocumentPosition(found) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
