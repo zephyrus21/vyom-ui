@@ -1,7 +1,7 @@
 "use client";
 
 import { Plus } from "lucide-react";
-import { FieldNotes, inputClass, labelClass, secondaryButton } from "@/components/feature/settings/Field.tsx";
+import { partTitle, FieldNotes, inputClass, secondaryButton } from "@/components/feature/settings/Field.tsx";
 import type { DetailLine } from "@/lib/product-form.ts";
 
 export const MAX_DETAILS = 10;
@@ -25,7 +25,7 @@ export function DetailLines({
   const patch = (i: number, p: Partial<DetailLine>) => onChange(details.map((d, j) => (j === i ? { ...d, ...p } : d)));
   return (
     <fieldset className="min-w-0 space-y-3">
-      <legend className={labelClass}>Extra details</legend>
+      <legend className={`mb-2 ${partTitle}`}>Extra details</legend>
       <datalist id="detail-labels">
         {labels.map((label) => (
           <option key={label} value={label} />

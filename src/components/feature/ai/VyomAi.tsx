@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { ArrowUp, BellRing, ChartColumn, HandCoins, History, Loader2, MessageSquareText, PackageSearch, Search, Sparkles, Square, SquarePen, Trash2, type LucideIcon } from "lucide-react";
 import type { z } from "zod";
-import { primaryButton, secondaryButton } from "@/components/feature/settings/Field.tsx";
+import { dangerSubmit, primaryButton, secondaryButton } from "@/components/feature/settings/Field.tsx";
 import { useSession } from "@/components/system/SessionProvider.tsx";
 import { Modal } from "@/components/ui/Modal.tsx";
 import { useWide } from "@/components/ui/Page.tsx";
@@ -217,7 +217,7 @@ export function VyomAi() {
 
   const chats = list.data?.chats ?? [];
   const empty = messages.length === 0 && !loading;
-  const roundButton = "flex h-11 w-11 items-center justify-center rounded-full bg-ink/5 text-ink";
+  const roundButton = "press flex h-11 w-11 items-center justify-center rounded-full bg-ink/5 text-ink";
 
   return (
     <div className="fills-window flex min-h-0 flex-1 rounded-t-[22px] bg-panel ring-1 ring-line lg:overflow-hidden lg:rounded-[22px]">
@@ -362,7 +362,7 @@ export function VyomAi() {
         <Modal title="Delete this chat?" onClose={() => setDeleting(null)} busy={removing}>
           <p className="text-[15px] text-ink-muted [overflow-wrap:anywhere]">“{deleting.title}” will be gone for good.</p>
           <div className="mt-5 flex gap-2.5">
-            <button type="button" disabled={removing} onClick={() => remove(deleting)} className={`${primaryButton} flex-1`}>Delete</button>
+            <button type="button" disabled={removing} onClick={() => remove(deleting)} className={`${dangerSubmit} flex-1`}>Delete</button>
             <button type="button" data-modal-initial disabled={removing} onClick={() => setDeleting(null)} className={`${secondaryButton} flex-1`}>Cancel</button>
           </div>
         </Modal>

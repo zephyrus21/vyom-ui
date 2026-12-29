@@ -102,7 +102,7 @@ export function DayTotals({ date, today, version }: { date: string; today: strin
         <div aria-busy={stale} className={`transition-opacity ${stale ? "opacity-60" : ""}`}>
           <div className="grid gap-x-14 gap-y-4 lg:grid-cols-[auto_minmax(0,1fr)] lg:items-center">
             <div className="min-w-0">
-              <h2 className="flex items-center gap-2 text-base text-ink-muted">
+              <h2 className="flex items-center gap-2 text-base font-semibold text-ink">
                 {`Taken ${s.date === today ? "today" : `on ${dayText(s.date)}`}, after money given back`}
                 {stale && error === null && <Loader2 size={16} className="animate-spin" role="img" aria-label="Loading totals" />}
               </h2>

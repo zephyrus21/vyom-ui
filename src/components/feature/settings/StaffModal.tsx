@@ -12,7 +12,7 @@ import { grantableBy } from "@/shared/staff-rules.ts";
 import { password as passwordRule, staffCreateBody, staffPatchBody, type BranchRow, type StaffRow } from "@/shared/schemas.ts";
 import { loadBranches } from "./branches.ts";
 import { changedFields, fieldErrors, onRefused, sameValue, useSavedForm, type Errors } from "./form.ts";
-import { FieldNotes, fieldAria, inputClass, labelClass, primaryButton, secondaryButton } from "./Field.tsx";
+import { partTitle, FieldNotes, fieldAria, inputClass, labelClass, primaryButton, secondaryButton } from "./Field.tsx";
 import { PasswordField } from "./PasswordField.tsx";
 
 type Values = { name: string; userId: string; password: string; permissions: PermissionKey[]; branchIds: string[] };
@@ -305,7 +305,7 @@ export function StaffModal({ person, choices, onClose, onChanged }: Props) {
         )}
 
         <fieldset className="min-w-0">
-          <legend className={labelClass}>Roles</legend>
+          <legend className={`mb-2 ${partTitle}`}>Roles</legend>
           <div className="flex flex-wrap gap-2">
             {presets.map(({ role, allowed }) => {
               const reason = `preset-${role}-reason`;
@@ -347,7 +347,7 @@ export function StaffModal({ person, choices, onClose, onChanged }: Props) {
         </fieldset>
 
         <fieldset className="min-w-0">
-          <legend className={labelClass}>Permissions</legend>
+          <legend className={`mb-2 ${partTitle}`}>Permissions</legend>
           <div className="divide-y divide-line-soft">
             {GRID.map((meta) => {
               const locked = !grantable.has(meta.key);
@@ -384,7 +384,7 @@ export function StaffModal({ person, choices, onClose, onChanged }: Props) {
           className="min-w-0"
           aria-describedby={["staff-branches-hint", errors.branchIds ? "staff-branches-error" : null].filter(Boolean).join(" ")}
         >
-          <legend className={labelClass}>Branches</legend>
+          <legend className={`mb-2 ${partTitle}`}>Branches</legend>
           {offered.length === 0 ? (
             <p className="text-[14px] text-ink-muted">There are no active branches to choose from.</p>
           ) : (

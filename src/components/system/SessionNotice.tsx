@@ -36,7 +36,7 @@ export async function SessionNotice({ message }: { message: string }) {
           {message}
         </p>
         <div className="mt-6 flex flex-col items-center gap-3">
-          <TryAgain className="min-h-11 rounded-full bg-ink/5 px-5 text-base font-medium text-ink" />
+          <TryAgain className="press min-h-11 rounded-full bg-ink/5 px-5 text-base font-medium text-ink" />
           <SignOutButton />
         </div>
       </div>

@@ -12,7 +12,7 @@ import type { BranchRow, StaffRow } from "@/shared/schemas.ts";
 import { loadBranches } from "./branches.ts";
 import { onRefused } from "./form.ts";
 import { useFocusAfterDialog } from "./focus.ts";
-import { primaryButton, secondaryButton } from "./Field.tsx";
+import { dangerButton, dangerSubmit, primaryButton, secondaryButton } from "./Field.tsx";
 import { StaffModal } from "./StaffModal.tsx";
 
 type Action = "archive" | "restore" | "delete";
@@ -111,7 +111,7 @@ export function StaffList() {
 
   if (data === null) {
     return (
-      <section aria-labelledby="staff" className="min-w-0">
+      <section aria-labelledby="staff" className="min-w-0 rounded-[18px] border border-line p-4 sm:p-6">
         <Heading headingRef={headingRef} onAdd={undefined} />
         {loadError ? (
           <div className="mt-4 flex flex-wrap items-center gap-3">
@@ -199,7 +199,7 @@ export function StaffList() {
                     setConfirmError(null);
                     setConfirming({ row, action: "delete" });
                   }}
-                  className={`${secondaryButton} border border-danger`}
+                  className={dangerButton}
                 >
                   Delete
                 </button>
@@ -212,7 +212,7 @@ export function StaffList() {
   };
 
   return (
-    <section aria-labelledby="staff" className="min-w-0">
+    <section aria-labelledby="staff" className="min-w-0 rounded-[18px] border border-line p-4 sm:p-6">
       <Heading headingRef={headingRef} onAdd={() => setEditing("new")} />
       {loadError && (
         <div className="mt-4 flex flex-wrap items-center gap-3">
@@ -233,7 +233,7 @@ export function StaffList() {
 
       {archived.length > 0 && (
         <div className="mt-5 border-t border-line-soft pt-4">
-          <h3 className="text-[14px] font-semibold text-ink-muted">Archived ({archived.length})</h3>
+          <h3 className="text-base font-semibold text-ink">Archived ({archived.length})</h3>
           <ul className="mt-2 divide-y divide-line-soft">{archived.map(personRow)}</ul>
         </div>
       )}
@@ -261,7 +261,7 @@ export function StaffList() {
               type="button"
               onClick={() => void run(confirming.row, confirming.action)}
               disabled={busy}
-              className={`${primaryButton} flex-1`}
+              className={`${confirming.action === "delete" ? dangerSubmit : primaryButton} flex-1`}
             >
               {busy && <Loader2 size={16} className="animate-spin" />}
               {CONFIRM[confirming.action].button}

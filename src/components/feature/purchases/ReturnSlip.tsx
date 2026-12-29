@@ -162,7 +162,7 @@ export function SlipView({ returnId, billDate, notice = null, onClose }: { retur
             <p role="alert" className="text-[14px] font-semibold text-ink">
               The slip could not be loaded.
             </p>
-            <button type="button" onClick={() => setAttempt((n) => n + 1)} className="min-h-11 text-[14px] font-medium text-ink underline">
+            <button type="button" onClick={() => setAttempt((n) => n + 1)} className="min-h-11 text-[14px] text-link">
               Try again
             </button>
           </div>

@@ -275,7 +275,7 @@ export function Assets() {
               </p>
             ) : (
               <div className="@container">
-                <div aria-hidden className={`hidden gap-x-4 px-3 pb-2 text-[14px] font-medium text-ink-muted ${COLUMNS}`}>
+                <div aria-hidden className={`hidden gap-x-4 px-3 pb-2 text-[14px] font-semibold text-ink ${COLUMNS}`}>
                   <span>Number</span>
                   <span>Name</span>
                   <span>Where</span>

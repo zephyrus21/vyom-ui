@@ -507,7 +507,7 @@ export function PurchaseForm({ kind, supplierId, editing, onClose, onSaved, onSt
                         hint={balance === 0n ? undefined : balance > 0n ? `You owe them ${amount(balance)}${supplierRow!.money!.final ? "" : ", not final"}` : `They owe you ${amount(-balance)}`}
                       />
                       {canAddSupplier && (
-                        <button type="button" aria-haspopup="dialog" onClick={(e) => (e.currentTarget.focus(), setNewSupplier(true))} className="min-h-11 text-[14px] font-medium text-ink underline">
+                        <button type="button" aria-haspopup="dialog" onClick={(e) => (e.currentTarget.focus(), setNewSupplier(true))} className="min-h-11 text-[14px] text-link">
                           New supplier
                         </button>
                       )}
@@ -662,7 +662,7 @@ export function PurchaseForm({ kind, supplierId, editing, onClose, onSaved, onSt
                         <div key={photo.url} className="space-y-1">
                           {/* eslint-disable-next-line @next/next/no-img-element */}
                           <img src={photo.url} alt={`Photo ${i + 1}`} width={80} height={80} className="h-20 w-20 rounded-xl object-cover" />
-                          <button type="button" className="min-h-11 text-[13px] font-medium text-ink underline" onClick={() => setPhotos((all) => all.filter((p) => p !== photo))}>
+                          <button type="button" className="min-h-11 text-[13px] text-link" onClick={() => setPhotos((all) => all.filter((p) => p !== photo))}>
                             Remove
                           </button>
                         </div>

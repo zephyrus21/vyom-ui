@@ -22,7 +22,7 @@ export function Returns({ purchase: p, may, onAct }: { purchase: PurchaseDetail;
       .join(", ");
   return (
     <section aria-label="Returns" className="border-t border-line pt-2 text-[14px]">
-      <h3 className="text-sm font-medium text-ink-muted">Returns</h3>
+      <h3 className="text-[15px] font-semibold text-ink">Returns</h3>
       <ul className="divide-y divide-line-soft">
         {p.returns.map((r) => {
           const replacing = r.settle === "replacement";

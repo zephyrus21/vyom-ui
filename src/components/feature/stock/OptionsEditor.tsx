@@ -157,7 +157,7 @@ export function OptionsEditor({
                       className={`${inputClass} w-40 min-w-0`}
                     />
                     {option.values.length > 1 && (
-                      <button type="button" aria-label={`Remove value ${value.text} of ${name}`} aria-disabled={frozen || undefined} onClick={() => removeAndFocus(option.values[i + 1] ? `value-${option.values[i + 1]!.key}` : `add-${option.key}`, removeValue(model, option.key, value.key))} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-ink/5 text-ink">
+                      <button type="button" aria-label={`Remove value ${value.text} of ${name}`} aria-disabled={frozen || undefined} onClick={() => removeAndFocus(option.values[i + 1] ? `value-${option.values[i + 1]!.key}` : `add-${option.key}`, removeValue(model, option.key, value.key))} className="press flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-ink/5 text-ink">
                         <X size={18} aria-hidden />
                       </button>
                     )}

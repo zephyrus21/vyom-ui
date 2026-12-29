@@ -31,7 +31,7 @@ type Line = CashLineRow & { balance?: string | null };
 /** The sales and expenses of the dates of the answer on screen. `stale` while another answer is on its way. */
 export type Figures = { branch: string | null; from: string; to: string; sales: string | null; expenses: string | null; stale: boolean };
 const amountTone = (amount: string) => (amount.startsWith("-") ? "text-danger" : "text-success");
-const link = "inline-flex min-h-11 items-center text-left text-[14px] font-medium text-ink underline [overflow-wrap:anywhere]";
+const link = "inline-flex min-h-11 items-center text-left text-[14px] text-link [overflow-wrap:anywhere]";
 
 const refText = (l: CashLineRow) =>
   l.returnId !== null ? `Return ${l.ref}` : l.billId !== null ? `Bill ${l.ref}` : l.expenseId !== null ? `Expense ${l.ref}` : l.entryId !== null ? `Receipt ${l.ref}` : l.ref;
@@ -179,9 +179,9 @@ function LineTable({ lines, onUndo, onOpen }: { lines: Line[]; onUndo?: (line: C
   return (
     <table className="w-full text-left text-sm text-ink">
       <thead>
-        <tr className="border-b border-line text-ink-muted">
+        <tr className="border-b border-line font-semibold text-ink">
           {HEADINGS.map((h) => (
-            <th key={h} className={`px-2 pb-2 font-medium first:pl-0 last:pr-0 ${h === "Amount" || h === "Balance" ? "text-right" : ""}`}>
+            <th key={h} className={`px-2 pb-2 font-semibold first:pl-0 last:pr-0 ${h === "Amount" || h === "Balance" ? "text-right" : ""}`}>
               {h}
             </th>
           ))}
@@ -392,7 +392,7 @@ export function Lines({
           {!wide &&
             [...days].map(([day, lines]) => (
               <section key={day} className="min-w-0">
-                <h3 className="border-b border-line pt-3 pb-1.5 text-sm font-medium text-ink-muted">{dayText(day)}</h3>
+                <h3 className="border-b border-line pt-3 pb-1.5 text-[15px] font-semibold text-ink">{dayText(day)}</h3>
                 <LineRows lines={lines} onUndo={onUndo} onOpen={setOpened} ids="book" />
               </section>
             ))}

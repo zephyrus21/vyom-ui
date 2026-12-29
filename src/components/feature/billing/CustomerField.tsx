@@ -104,7 +104,7 @@ export function CustomerField({
 
   return (
     <fieldset className="min-w-0 space-y-3">
-      <legend className="text-[13px] font-medium text-ink-muted">Customer</legend>
+      <legend className="text-[15px] font-semibold text-ink">Customer</legend>
       <TextField
         id="pay-phone"
         label="Phone number"
@@ -123,7 +123,7 @@ export function CustomerField({
         {looking === "failed" && (
           <p>
             {"Couldn't look up this number. "}
-            <button type="button" onClick={() => setRetry((n) => n + 1)} className="min-h-11 font-medium underline">
+            <button type="button" onClick={() => setRetry((n) => n + 1)} className="min-h-11 text-link">
               Look again
             </button>
           </p>

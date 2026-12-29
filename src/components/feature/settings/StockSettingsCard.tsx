@@ -41,7 +41,7 @@ export function StockSettingsCard() {
   }, [load]);
 
   return (
-    <section aria-labelledby="stock-settings" className="min-w-0">
+    <section aria-labelledby="stock-settings" className="min-w-0 rounded-[18px] border border-line p-4 sm:p-6">
       <h2 id="stock-settings" className="text-lg font-semibold text-ink">
         Stock settings
       </h2>

@@ -1,16 +1,22 @@
 import type { InputHTMLAttributes, ReactNode } from "react";
 
-export const labelClass = "mb-2 block text-sm font-medium text-ink-muted";
+export const labelClass = "mb-2 block text-sm font-medium text-ink";
 // Global input styles (globals.css) already give 16px text, the fill and a 44px-plus height. The red border marks an invalid field.
 export const inputClass = "aria-invalid:border-danger";
 export const textareaClass =
   "w-full min-w-0 rounded-xl border-[1.5px] border-transparent bg-ink/5 px-3.5 py-3 text-base text-ink placeholder:text-ink-muted focus:border-primary-ink aria-invalid:border-danger";
 export const selectClass =
-  "min-h-12 w-full min-w-0 rounded-xl border-[1.5px] border-transparent bg-ink/5 px-3 text-base text-ink focus:border-primary-ink aria-invalid:border-danger";
-export const primaryButton =
-  "flex min-h-12 items-center justify-center gap-2 rounded-full bg-primary px-5 py-3 text-base font-medium text-on-primary ring-1 ring-inset ring-ink/10 disabled:cursor-not-allowed";
-export const secondaryButton =
-  "flex min-h-12 items-center justify-center gap-2 rounded-full bg-ink/5 px-5 py-3 text-base font-medium text-ink disabled:cursor-not-allowed";
+  "min-h-12 w-full min-w-0 rounded-xl border-[1.5px] border-transparent bg-ink/5 pl-3.5 pr-10 text-base text-ink focus:border-primary-ink aria-invalid:border-danger";
+/** The name of a group of fields, or of a small part of a page. */
+export const partTitle = "text-[15px] font-semibold text-ink";
+const button = "press flex min-h-12 items-center justify-center gap-2 rounded-full px-5 py-3 text-base font-medium ring-1 ring-inset disabled:cursor-not-allowed";
+export const primaryButton = `${button} bg-primary text-on-primary ring-ink/10`;
+// White with an outline: a grey fill is for what is typed or chosen.
+export const secondaryButton = `${button} bg-panel text-ink ring-ink/20`;
+/** Opens the question before something is deleted or cancelled. */
+export const dangerButton = `${button} bg-panel text-danger ring-danger/40`;
+/** Deletes or cancels it. */
+export const dangerSubmit = `${button} bg-danger text-white ring-ink/10`;
 
 // Attributes for the control: which notes describe it, and whether it is invalid.
 export function fieldAria(id: string, { hint, error }: { hint?: string; error?: string | null }) {

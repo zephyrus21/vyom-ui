@@ -96,7 +96,7 @@ export function PayForm({ supplier, onClose, onPaid, onStale }: { supplier: Supp
       )}
       {picking.length > 0 && (
         <fieldset className="min-w-0 border-0 p-0">
-          <legend className="mb-1 text-sm font-medium text-ink-muted">For these bills first (else the oldest)</legend>
+          <legend className="mb-1 text-[15px] font-semibold text-ink">For these bills first (else the oldest)</legend>
           {[...picking].reverse().map((b) => (
             <label key={b.purchaseId} className="flex min-h-11 cursor-pointer items-center gap-3 text-[14px] text-ink">
               <input
@@ -114,7 +114,7 @@ export function PayForm({ supplier, onClose, onPaid, onStale }: { supplier: Supp
       )}
       {preview !== null && (preview.bills.length > 0 || isAbove(preview.advance)) && (
         <section aria-label="What this pays" className="space-y-1 rounded-xl border border-line p-3 text-[14px] text-ink">
-          <h3 className="font-medium text-ink-muted">What this pays</h3>
+          <h3 className="text-[15px] font-semibold text-ink">What this pays</h3>
           <ul>
             {preview.bills.map((b) => (
               <li key={b.purchaseId} className="[overflow-wrap:anywhere]">

@@ -156,7 +156,7 @@ export function Modal({
             onClick={close}
             disabled={busy}
             aria-label="Close"
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-ink/5 text-ink-muted disabled:opacity-50"
+            className="press flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-ink/5 text-ink-muted disabled:opacity-50"
           >
             <X size={18} />
           </button>

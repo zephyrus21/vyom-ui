@@ -10,7 +10,7 @@ import { ImageError, LOGO_MAX_BYTES, shrinkToLimit } from "@/lib/image.ts";
 import { toast } from "@/lib/ui-store.ts";
 import { shopPatchBody, type Shop } from "@/shared/schemas.ts";
 import { changedFields, fieldErrors, onRefused, type Errors, useSavedForm } from "./form.ts";
-import { FieldNotes, fieldAria, inputClass, labelClass, primaryButton, secondaryButton } from "./Field.tsx";
+import { dangerSubmit, FieldNotes, fieldAria, inputClass, labelClass, primaryButton, secondaryButton } from "./Field.tsx";
 import { useFocusAfterDialog } from "./focus.ts";
 
 export function ShopProfileCard() {
@@ -99,7 +99,7 @@ export function ShopProfileCard() {
   };
 
   return (
-    <section aria-labelledby="shop-profile" className="min-w-0">
+    <section aria-labelledby="shop-profile" className="min-w-0 rounded-[18px] border border-line p-4 sm:p-6">
       <h2 id="shop-profile" ref={headingRef} tabIndex={-1} className="rounded text-lg font-semibold text-ink outline-none">
         Shop details
       </h2>
@@ -179,7 +179,7 @@ export function ShopProfileCard() {
         <Modal title="Remove the logo?" onClose={() => setConfirmingRemove(false)} busy={removing}>
           <p className="text-[14px] text-ink-muted">The shop will show its store icon instead, on the sign-in page and in the app.</p>
           <div className="mt-5 flex gap-2.5">
-            <button type="button" onClick={removeLogo} disabled={removing} className={`${primaryButton} flex-1`}>
+            <button type="button" onClick={removeLogo} disabled={removing} className={`${dangerSubmit} flex-1`}>
               {removing && <Loader2 size={16} className="animate-spin" />}
               Remove logo
             </button>

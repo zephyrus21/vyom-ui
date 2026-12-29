@@ -48,7 +48,7 @@ export function LoyaltyCard() {
   }, [load]);
 
   return (
-    <section aria-labelledby="loyalty-title" className="min-w-0">
+    <section aria-labelledby="loyalty-title" className="min-w-0 rounded-[18px] border border-line p-4 sm:p-6">
       <h2 id="loyalty-title" className="text-lg font-semibold text-ink">
         Loyalty
       </h2>

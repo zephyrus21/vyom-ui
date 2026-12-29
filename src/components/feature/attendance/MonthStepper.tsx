@@ -3,7 +3,7 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { monthText, shiftMonth } from "@/lib/attendance.ts";
 
-export const step = "flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-ink/5 text-ink aria-disabled:opacity-50";
+export const step = "press flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-ink/5 text-ink aria-disabled:opacity-50";
 
 export function MonthStepper({ month, first = "", last, onPick }: { month: string; first?: string; last: string; onPick: (month: string) => void }) {
   return (

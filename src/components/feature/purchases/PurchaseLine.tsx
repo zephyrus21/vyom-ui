@@ -11,7 +11,7 @@ const COLUMNS = "@3xl:grid-cols-[minmax(0,1fr)_540px_110px_44px]";
 // Names the columns where the fields' own labels are not shown.
 export function LineHeadings({ cost, made }: { cost: boolean; made: boolean }) {
   return (
-    <div aria-hidden className={`hidden gap-x-2 pb-1 text-[13px] font-medium text-ink-muted @3xl:grid ${COLUMNS}`}>
+    <div aria-hidden className={`hidden gap-x-2 pb-1 text-[13px] font-semibold text-ink @3xl:grid ${COLUMNS}`}>
       <span>Product</span>
       <span className="flex gap-2">
         <span className="w-[90px]">Quantity</span>
@@ -66,7 +66,7 @@ export const PurchaseLine = memo(function PurchaseLine({
     <li aria-label={p.name} className={`grid grid-cols-[minmax(0,1fr)_auto_44px] items-center gap-x-2 gap-y-1 py-2 ${COLUMNS}`}>
       <span className="min-w-0 font-semibold text-ink [overflow-wrap:anywhere]">{p.name}</span>
       <span className="num text-right font-bold whitespace-nowrap text-ink @3xl:col-start-3 @3xl:row-start-1">{total}</span>
-      <button type="button" aria-label={`Remove ${p.name}`} onClick={() => onRemove(line.key)} className="flex h-11 w-11 items-center justify-center rounded-full bg-ink/5 text-ink-muted @3xl:col-start-4 @3xl:row-start-1">
+      <button type="button" aria-label={`Remove ${p.name}`} onClick={() => onRemove(line.key)} className="press flex h-11 w-11 items-center justify-center rounded-full bg-ink/5 text-ink-muted @3xl:col-start-4 @3xl:row-start-1">
         <X size={18} aria-hidden />
       </button>
       <div className="col-span-3 flex flex-wrap items-end gap-2 @3xl:col-span-1 @3xl:col-start-2 @3xl:row-start-1 @3xl:flex-nowrap">
@@ -77,7 +77,7 @@ export const PurchaseLine = memo(function PurchaseLine({
         {p.packSize !== null && p.pieceName !== null ? (
           <label className="w-[84px] grow @3xl:w-[90px] @3xl:grow-0">
             <span className={small}>Counted in</span>
-            <select aria-label={`Count ${p.name} in`} className={`${selectClass} !px-2`} value={line.inPieces ? "pieces" : "packs"} onChange={(e) => onChange(line.key, { inPieces: e.target.value === "pieces" })}>
+            <select aria-label={`Count ${p.name} in`} className={`${selectClass} !bg-[position:right_6px_center] !pl-2 !pr-7`} value={line.inPieces ? "pieces" : "packs"} onChange={(e) => onChange(line.key, { inPieces: e.target.value === "pieces" })}>
               <option value="packs">{p.unitName}</option>
               <option value="pieces">{p.pieceName}</option>
             </select>

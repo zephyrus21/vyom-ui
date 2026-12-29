@@ -333,7 +333,7 @@ export function ExpenseForm({
                 <div key={photo.url} className="space-y-1">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={photo.url} alt={`Photo ${i + 1}`} width={80} height={80} className="h-20 w-20 rounded-xl object-cover" />
-                  <button type="button" className="min-h-11 text-[13px] font-medium text-ink underline" onClick={() => setPhotos((all) => all.filter((p) => p !== photo))}>
+                  <button type="button" className="min-h-11 text-[13px] text-link" onClick={() => setPhotos((all) => all.filter((p) => p !== photo))}>
                     Remove
                   </button>
                 </div>

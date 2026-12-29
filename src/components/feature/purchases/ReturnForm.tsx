@@ -4,7 +4,7 @@ import { useState } from "react";
 import { HereLoading } from "@/components/feature/cashbook/MoneyDialog.tsx";
 import { ActionDialog } from "@/components/feature/customers/PaymentForm.tsx";
 import { DayField, PayFields, radio, chip, WhenQuestion } from "@/components/feature/expenses/PayFields.tsx";
-import { FieldNotes, fieldAria, labelClass, selectClass, textareaClass } from "@/components/feature/settings/Field.tsx";
+import { partTitle, FieldNotes, fieldAria, labelClass, selectClass, textareaClass } from "@/components/feature/settings/Field.tsx";
 import { onRefused, withoutKeys, type Errors } from "@/components/feature/settings/form.ts";
 import { TextBox } from "@/components/feature/stock/TextBox.tsx";
 import { useSession } from "@/components/system/SessionProvider.tsx";
@@ -86,7 +86,7 @@ export function useMoneyBack(on: boolean, amount: bigint | null) {
 export function SettleChoice({ options, value, onChange }: { options: Settle[]; value: Settle; onChange: (s: Settle) => void }) {
   return (
     <fieldset className="min-w-0 space-y-2 border-0 p-0">
-      <legend className={labelClass}>What the shop gets</legend>
+      <legend className={`mb-2 ${partTitle}`}>What the shop gets</legend>
       <div className="flex flex-wrap gap-2">
         {options.map((s) => (
           <label key={s} className={chip}>

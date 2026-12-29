@@ -6,7 +6,7 @@ import type { z } from "zod";
 import { MonthStepper } from "@/components/feature/attendance/MonthStepper.tsx";
 import { HereLoading } from "@/components/feature/cashbook/MoneyDialog.tsx";
 import { Calendar } from "@/components/feature/people/PersonAttendance.tsx";
-import { labelClass } from "@/components/feature/settings/Field.tsx";
+import { partTitle } from "@/components/feature/settings/Field.tsx";
 import { useSession } from "@/components/system/SessionProvider.tsx";
 import { Modal } from "@/components/ui/Modal.tsx";
 import { Page, Sheet } from "@/components/ui/Page.tsx";
@@ -80,7 +80,7 @@ function WhatIHave({ alone = false }: { alone?: boolean }) {
   if (error === null && !held?.length) return alone ? <p className="text-[14px] text-ink-muted">Nothing is with you at the moment.</p> : null;
   return (
     <section aria-label="What I have" className={`text-[14px] ${alone ? "" : "border-t border-line pt-3"}`}>
-      {!alone && <h2 className={labelClass}>What I have</h2>}
+      {!alone && <h2 className={`mb-2 ${partTitle}`}>What I have</h2>}
       {error !== null && <RetryNotice message={error} onRetry={retry} />}
       <ul className="divide-y divide-line-soft">
         {held?.map((a) => (
@@ -141,7 +141,7 @@ function PayPage() {
   );
   const section = (title: string, children: ReactNode) => (
     <section aria-label={title} className="border-t border-line pt-3 text-[14px]">
-      <h2 className={labelClass}>{title}</h2>
+      <h2 className={`mb-2 ${partTitle}`}>{title}</h2>
       {children}
     </section>
   );
@@ -184,7 +184,7 @@ function PayPage() {
                     {p.payslips.map((s) => (
                       <li key={s.id}>
                         <button type="button" aria-haspopup="dialog" onClick={(e) => (e.currentTarget.focus(), setOpen(s.id))} className={`${row} min-h-11 text-left hover:bg-ink/5`}>
-                          <span className={`min-w-0 font-medium text-ink underline ${wrap}`}>{s.number}</span>
+                          <span className={`min-w-0 text-link ${wrap}`}>{s.number}</span>
                           <span className={`num ml-auto font-bold whitespace-nowrap text-ink ${s.undone ? "line-through" : ""}`}>{m(s.toPay)}</span>
                           <span className="w-full text-ink-muted">
                             {[s.from && s.to ? periodText(s.from, s.to) : "Corrections", Number(s.takenBack) > 0 ? `${m(s.takenBack)} advance taken back` : "", s.undone ? "Undone" : ""].filter(Boolean).join(" · ")}

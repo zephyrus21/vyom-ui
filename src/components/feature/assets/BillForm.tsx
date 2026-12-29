@@ -132,6 +132,7 @@ export function CancelBill({ purchase, onClose, onSaved, onStale }: Props) {
       keyed
       check="the purchases"
       submit="Cancel purchase"
+      danger
       dirty={reason !== ""}
       draft={() => {
         const missing = reason.trim() === "" ? "Say why." : undefined;

@@ -279,7 +279,7 @@ export function ImportModal({ onClose, onDone }: { onClose: () => void; onDone: 
               <p className="rounded-xl border border-line bg-panel px-4 py-3 text-[14px] font-semibold text-ink [overflow-wrap:anywhere]">{CLOSED}</p>
             ) : (
               <div className="min-w-0">
-                <label htmlFor="import-file" className="mb-2 block text-[13px] font-bold text-ink-muted">
+                <label htmlFor="import-file" className="mb-2 block text-[15px] font-semibold text-ink">
                   CSV file
                 </label>
                 <input
@@ -336,7 +336,7 @@ export function ImportModal({ onClose, onDone }: { onClose: () => void; onDone: 
                 )}
                 {preview.newCategories.length > 0 && (
                   <div>
-                    <p className="text-[13px] font-bold text-ink-muted">New categories</p>
+                    <p className="text-[15px] font-semibold text-ink">New categories</p>
                     <ul className="mt-1 space-y-1 text-[14px] text-ink [overflow-wrap:anywhere]">
                       {preview.newCategories.map((name) => (
                         <li key={name}>{name}</li>
@@ -346,7 +346,7 @@ export function ImportModal({ onClose, onDone }: { onClose: () => void; onDone: 
                 )}
                 {preview.detailLabels.length > 0 && (
                   <div>
-                    <p className="text-[13px] font-bold text-ink-muted">Extra details</p>
+                    <p className="text-[15px] font-semibold text-ink">Extra details</p>
                     <ul className="mt-1 space-y-1 text-[14px] text-ink [overflow-wrap:anywhere]">
                       {preview.detailLabels.map((label) => (
                         <li key={label}>{label}</li>

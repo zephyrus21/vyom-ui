@@ -5,7 +5,7 @@ import { ClipboardCheck, Ellipsis, Loader2, PackageMinus, PackagePlus, Plus, Upl
 import type { z } from "zod";
 import { useSession } from "@/components/system/SessionProvider.tsx";
 import { pill } from "@/components/feature/customers/PagedList.tsx";
-import { inputClass, labelClass, primaryButton, secondaryButton, selectClass } from "@/components/feature/settings/Field.tsx";
+import { dangerSubmit, inputClass, labelClass, primaryButton, secondaryButton, selectClass } from "@/components/feature/settings/Field.tsx";
 import { Filters } from "@/components/ui/Filters.tsx";
 import { Modal } from "@/components/ui/Modal.tsx";
 import { Page, useMedia } from "@/components/ui/Page.tsx";
@@ -685,7 +685,7 @@ export function Stock({ initialStatus = null, own }: { initialStatus?: "low" | "
           ) : (
             // The container is the list only: older Safari and Android hold a `position: fixed` dialog inside one.
             <div className="@container">
-              <div aria-hidden className={`hidden items-center gap-x-3 pb-2 text-[14px] font-medium text-ink-muted @min-[52rem]:grid ${ROW_COLUMNS}`}>
+              <div aria-hidden className={`hidden items-center gap-x-3 pb-2 text-[14px] font-semibold text-ink @min-[52rem]:grid ${ROW_COLUMNS}`}>
                 <span className="col-span-2">{isOwn ? "Consumable" : "Product"}</span>
                 <span>Category</span>
                 <span className="text-right">{isOwn ? "Unit" : "Price"}</span>
@@ -845,7 +845,7 @@ export function Stock({ initialStatus = null, own }: { initialStatus?: "low" | "
             </p>
           )}
           <div className="mt-5 flex gap-2.5">
-            <button type="button" onClick={() => void remove(deleting)} disabled={deleteBusy} className={`${primaryButton} flex-1`}>
+            <button type="button" onClick={() => void remove(deleting)} disabled={deleteBusy} className={`${dangerSubmit} flex-1`}>
               {deleteBusy && <Loader2 size={16} className="animate-spin" aria-hidden />}
               Delete
             </button>

@@ -35,7 +35,7 @@ export function OwnPayCard() {
   };
 
   return (
-    <section aria-labelledby="own-pay" className="min-w-0">
+    <section aria-labelledby="own-pay" className="min-w-0 rounded-[18px] border border-line p-4 sm:p-6">
       <h2 id="own-pay" className="text-lg font-semibold text-ink">
         Attendance and pay
       </h2>

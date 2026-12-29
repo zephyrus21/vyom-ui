@@ -6,7 +6,7 @@ import { HereLoading } from "@/components/feature/cashbook/MoneyDialog.tsx";
 import { ActionDialog } from "@/components/feature/customers/PaymentForm.tsx";
 import type { Unsent } from "@/components/feature/expenses/ExpenseForm.tsx";
 import { PhotoPicker } from "@/components/feature/expenses/PhotoPicker.tsx";
-import { labelClass, secondaryButton, textareaClass, FieldNotes, fieldAria } from "@/components/feature/settings/Field.tsx";
+import { dangerSubmit, partTitle, dangerButton, labelClass, secondaryButton, textareaClass, FieldNotes, fieldAria } from "@/components/feature/settings/Field.tsx";
 import { onRefused } from "@/components/feature/settings/form.ts";
 import { RetryNotice } from "@/components/feature/stock/RetryNotice.tsx";
 import { useSession } from "@/components/system/SessionProvider.tsx";
@@ -313,7 +313,7 @@ export function PurchaseView({
                               <img src={`/api/purchases/${p.id}/photos/${x.no}?v=${x.version}`} alt={`Photo ${x.no}`} width={96} height={96} className="h-24 w-24 rounded-xl border border-line object-cover" />
                             </a>
                             {mayPhoto && removing !== x.no && (
-                              <button type="button" aria-label={`Remove photo ${x.no}`} onClick={() => setRemoving(x.no)} className="min-h-11 text-[13px] font-medium text-ink underline">
+                              <button type="button" aria-label={`Remove photo ${x.no}`} onClick={() => setRemoving(x.no)} className="min-h-11 text-[13px] text-link">
                                 Remove
                               </button>
                             )}
@@ -324,7 +324,7 @@ export function PurchaseView({
                       <div className="space-y-2 rounded-xl border border-line bg-surface p-3">
                         <p role="alert" className="text-[14px] font-semibold text-ink">{`Remove photo ${removing} for good?`}</p>
                         <div className="flex flex-wrap gap-2">
-                          <button type="button" aria-disabled={busy} className={secondaryButton} onClick={() => !busy && (setRemoving(null), void photo("DELETE", removing))}>
+                          <button type="button" aria-disabled={busy} className={dangerSubmit} onClick={() => !busy && (setRemoving(null), void photo("DELETE", removing))}>
                             {`Yes, remove photo ${removing}`}
                           </button>
                           <button autoFocus type="button" className={secondaryButton} onClick={() => setRemoving(null)}>
@@ -347,12 +347,12 @@ export function PurchaseView({
 
                 {p.payments.length > 0 && (
                   <section aria-label="Payments" className="space-y-1 text-[14px]">
-                    <h3 className={labelClass}>Payments</h3>
+                    <h3 className={`mb-2 ${partTitle}`}>Payments</h3>
                     <ul>
                       {p.payments.map((x) => (
                         <li key={x.id} className={`flex flex-wrap items-center justify-between gap-x-3 ${x.undone ? "line-through" : ""}`}>
                           {financial && x.opens ? (
-                            <button type="button" aria-haspopup="dialog" onClick={(event) => ask(event.currentTarget, { payment: x.id })} className="min-h-11 min-w-0 text-left font-medium text-ink underline [overflow-wrap:anywhere]">
+                            <button type="button" aria-haspopup="dialog" onClick={(event) => ask(event.currentTarget, { payment: x.id })} className="min-h-11 min-w-0 text-left text-link [overflow-wrap:anywhere]">
                               {`${x.number} · ${dayText(x.paidOn)} · ${x.branchName}`}
                             </button>
                           ) : (
@@ -416,17 +416,17 @@ export function PurchaseView({
                     {mayRecord && !mayChange && <p className="text-[14px] text-ink-muted">{`${p.kind === "made" ? "Costs" : "Prices"} are entered, so only someone who sees ${p.kind === "made" ? "costs" : "prices"} can change it.`}</p>}
                     <div className="flex flex-wrap gap-2.5">
                       {mayReturn && p.kind === "purchase" && p.lines.some((l) => returnable(l) > 0n) && (
-                        <button type="button" aria-haspopup="dialog" onClick={(event) => ask(event.currentTarget, "return")} className={`${secondaryButton} flex-1`}>
+                        <button type="button" aria-haspopup="dialog" onClick={(event) => ask(event.currentTarget, "return")} className={`${secondaryButton} grow`}>
                           Return goods
                         </button>
                       )}
                       {mayRecord && mayChange && (
-                        <button type="button" onClick={(event) => ask(event.currentTarget, "edit")} className={`${secondaryButton} flex-1`}>
+                        <button type="button" onClick={(event) => ask(event.currentTarget, "edit")} className={`${secondaryButton} grow`}>
                           Change
                         </button>
                       )}
                       {mayRecord && !gone && backs.length === 0 && (
-                        <button type="button" onClick={(event) => ask(event.currentTarget, "cancel")} className={`${secondaryButton} flex-1`}>
+                        <button type="button" onClick={(event) => ask(event.currentTarget, "cancel")} className={`${dangerButton} grow`}>
                           Cancel purchase
                         </button>
                       )}
@@ -457,6 +457,7 @@ function CancelDialog({ purchase, onClose, onDone, onStale }: { purchase: Purcha
       keyed
       check="the purchases"
       submit="Cancel purchase"
+      danger
       dirty={reason !== ""}
       draft={() => {
         const missing = reason.trim() === "" ? "Say why." : undefined;

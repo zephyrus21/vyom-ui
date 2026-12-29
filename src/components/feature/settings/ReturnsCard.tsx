@@ -7,7 +7,7 @@ import { api, messageOf } from "@/lib/api.ts";
 import { toast } from "@/lib/ui-store.ts";
 import { settingsBody, settingsResponse } from "@/shared/product-schemas.ts";
 import { changedFields, fieldErrors, useSavedForm } from "./form.ts";
-import { FieldNotes, fieldAria, inputClass, labelClass, primaryButton, secondaryButton } from "./Field.tsx";
+import { partTitle, FieldNotes, fieldAria, inputClass, labelClass, primaryButton, secondaryButton } from "./Field.tsx";
 
 type Settings = z.infer<typeof settingsResponse>;
 type Ways = Pick<Settings, "returnMoney" | "returnExchange" | "returnCredit">;
@@ -62,7 +62,7 @@ export function ReturnsCard() {
   }, [load]);
 
   return (
-    <section aria-labelledby="return-rules" className="min-w-0">
+    <section aria-labelledby="return-rules" className="min-w-0 rounded-[18px] border border-line p-4 sm:p-6">
       <h2 id="return-rules" className="text-lg font-semibold text-ink">
         Returns
       </h2>
@@ -137,7 +137,7 @@ function RulesForm({ stored, onSaved }: { stored: Settings; onSaved: (next: Sett
   return (
     <form onSubmit={onSubmit} noValidate className="mt-4 space-y-5">
       <fieldset className="min-w-0">
-        <legend className={labelClass}>What a customer can get for goods brought back</legend>
+        <legend className={`mb-2 ${partTitle}`}>What a customer can get for goods brought back</legend>
         {WAYS.map(([key, label]) => (
           <label key={key} htmlFor={key} className="flex min-h-11 items-center justify-between gap-4 text-[15px] font-semibold text-ink">
             {label}

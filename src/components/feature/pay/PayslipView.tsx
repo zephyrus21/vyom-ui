@@ -118,7 +118,7 @@ export function PayslipView({ id, onClose, onChanged }: { id: string; onClose: (
               </div>
               {s.later.length > 0 && (
                 <section aria-label="Corrected later" className="space-y-1 border-t border-line pt-3">
-                  <h3 className="text-sm font-medium text-ink-muted">Corrected later</h3>
+                  <h3 className="text-[15px] font-semibold text-ink">Corrected later</h3>
                   {s.later.map((l) => (
                     <Line key={l.payslipId} label={`On payslip ${l.number}`} value={m(l.amount)} />
                   ))}
@@ -126,13 +126,13 @@ export function PayslipView({ id, onClose, onChanged }: { id: string; onClose: (
               )}
               {s.settled.length > 0 && (
                 <section aria-label="Differences ended" className="space-y-2 border-t border-line pt-3">
-                  <h3 className="text-sm font-medium text-ink-muted">Differences ended</h3>
+                  <h3 className="text-[15px] font-semibold text-ink">Differences ended</h3>
                   {s.settled.map((x) => (
                     <div key={x.id}>
                       <Line label={x.kind === "advance" ? "Turned into an advance" : "Let go"} value={m(x.amount)} />
                       <p className={`text-[13px] text-ink-muted ${wrap}`}>{[x.by, dayOf(x.at, timezone), x.reason, x.undone ? "Undone" : ""].filter(Boolean).join(" · ")}</p>
                       {sets && !x.undone && (
-                        <button type="button" aria-haspopup="dialog" onClick={(e) => ask(e.currentTarget, { kind: "settled", id: x.id })} className="min-h-11 font-medium underline">
+                        <button type="button" aria-haspopup="dialog" onClick={(e) => ask(e.currentTarget, { kind: "settled", id: x.id })} className="min-h-11 text-link">
                           Undo
                         </button>
                       )}

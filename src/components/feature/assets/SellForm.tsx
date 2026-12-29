@@ -6,7 +6,7 @@ import { HereLoading } from "@/components/feature/cashbook/MoneyDialog.tsx";
 import { ActionDialog } from "@/components/feature/customers/PaymentForm.tsx";
 import { BELOW_ZERO } from "@/components/feature/expenses/ExpenseForm.tsx";
 import { chip, DayField, radio } from "@/components/feature/expenses/PayFields.tsx";
-import { FieldNotes, fieldAria, labelClass, selectClass, textareaClass } from "@/components/feature/settings/Field.tsx";
+import { partTitle, FieldNotes, fieldAria, labelClass, selectClass, textareaClass } from "@/components/feature/settings/Field.tsx";
 import { onRefused } from "@/components/feature/settings/form.ts";
 import { TextBox } from "@/components/feature/stock/TextBox.tsx";
 import { useSession } from "@/components/system/SessionProvider.tsx";
@@ -88,7 +88,7 @@ export function SellForm({ asset, onClose, onSaved, onStale }: { asset: AssetDet
       {active !== asset.branchId && <p className={`text-[14px] font-medium text-ink ${wrap}`}>{`The money goes into ${asset.branchName}: its drawer, or an account.`}</p>}
       <TextBox id="sell-amount" label="Sold for" inputMode="decimal" autoComplete="off" value={amount} frozen={false} onChange={(v) => (setAmount(v), setErrors({}))} error={errors.amount} />
       <fieldset className="min-w-0 space-y-2 border-0 p-0">
-        <legend className={labelClass}>Paid by</legend>
+        <legend className={`mb-2 ${partTitle}`}>Paid by</legend>
         <div className="flex flex-wrap gap-2">
           {EXPENSE_WAYS.map((w) => (
             <label key={w} className={chip}>

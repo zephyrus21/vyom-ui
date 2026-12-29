@@ -8,7 +8,7 @@ import { toast } from "@/lib/ui-store.ts";
 import { categoryBody, listsResponse, reasonBody, unitBody, type ListKind } from "@/shared/product-schemas.ts";
 import type { z } from "zod";
 import { fieldErrors, useSavedForm, withoutKeys, type Errors } from "./form.ts";
-import { FieldNotes, fieldAria, inputClass, labelClass, primaryButton, secondaryButton } from "./Field.tsx";
+import { partTitle, dangerButton, dangerSubmit, FieldNotes, fieldAria, inputClass, labelClass, primaryButton, secondaryButton } from "./Field.tsx";
 
 type Lists = z.infer<typeof listsResponse>;
 type Entry = { id: string; name: string; productCount?: number; assetCount?: number; allowsDecimals?: boolean; isLoss?: boolean; isUse?: boolean };
@@ -292,7 +292,7 @@ export function ListsCard() {
   const held = dialog?.mode === "delete" ? heldBy(dialog.snapshot) : 0;
 
   return (
-    <section aria-labelledby="lists-card" aria-busy={locked || undefined} className="min-w-0">
+    <section aria-labelledby="lists-card" aria-busy={locked || undefined} className="min-w-0 rounded-[18px] border border-line p-4 sm:p-6">
       <h2 id="lists-card" className="text-lg font-semibold text-ink">
         Lists
       </h2>
@@ -378,7 +378,7 @@ export function ListsCard() {
                 type="button"
                 onClick={() => void removeEntry()}
                 disabled={dialogBusy || dialog.read === "failed"}
-                className={`${primaryButton} flex-1`}
+                className={`${dangerSubmit} flex-1`}
               >
                 {dialogBusy && <Loader2 size={16} className="animate-spin" />}
                 Delete
@@ -479,7 +479,7 @@ function ListSection({
                   aria-label={`Delete ${entry.name}`}
                   aria-disabled={locked || undefined}
                   onClick={() => onDelete(entry)}
-                  className={`${secondaryButton} ${LOCKED}`}
+                  className={`${dangerButton} ${LOCKED}`}
                 >
                   Delete
                 </button>
@@ -627,7 +627,7 @@ function EntryModal({
 
         {kind === "reasons" && (
           <fieldset className="min-w-0 space-y-1">
-            <legend className={labelClass}>What it does</legend>
+            <legend className={`mb-2 ${partTitle}`}>What it does</legend>
             {REASON_KINDS.map((k, i) => (
               <div key={k.label} className="flex items-start gap-3">
                 <input

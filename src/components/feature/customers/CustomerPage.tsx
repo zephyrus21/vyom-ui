@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, Loader2, X } from "lucide-react";
 import type { z } from "zod";
 import { BillView } from "@/components/feature/bills/BillView.tsx";
-import { primaryButton, secondaryButton } from "@/components/feature/settings/Field.tsx";
+import { dangerButton, primaryButton, secondaryButton } from "@/components/feature/settings/Field.tsx";
 import { RetryNotice } from "@/components/feature/stock/RetryNotice.tsx";
 import { useSession } from "@/components/system/SessionProvider.tsx";
 import { Columns } from "@/components/ui/charts.tsx";
@@ -47,7 +47,7 @@ const TYPE: Record<Entry["type"], string> = {
 const WHAT: Partial<Record<Entry["type"], string>> = { opening: "opening balance", payment: "payment", write_off: "let go" };
 const wrap = "[overflow-wrap:anywhere]";
 const rows = "divide-y divide-line border-y border-line";
-const linkButton = "min-h-11 text-left text-[14px] font-medium text-ink underline [overflow-wrap:anywhere]";
+const linkButton = "min-h-11 text-left text-[14px] text-link [overflow-wrap:anywhere]";
 // Beside the list from 1024 px: a sheet of its own fill, which scrolls in itself. Alone below that.
 const panel = "min-w-0 space-y-4 lg:max-h-[calc(100dvh-96px)] lg:overflow-y-auto lg:rounded-[22px] lg:bg-surface lg:p-5";
 
@@ -214,7 +214,7 @@ export function CustomerPage({ id, onBack, onOpen, onChanged }: { id: string; on
         event.currentTarget.focus();
         setDialog({ kind });
       }}
-      className={primary ? primaryButton : secondaryButton}
+      className={primary ? primaryButton : kind === "delete" ? dangerButton : secondaryButton}
     >
       {label}
     </button>

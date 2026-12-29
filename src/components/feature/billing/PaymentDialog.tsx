@@ -607,7 +607,7 @@ export function PaymentDialog({ cart, settings, units, where, takenOff, pointsOf
 
         {total > 0n && (
           <fieldset className="min-w-0 space-y-3">
-            <legend className="mb-2 text-[15px] font-medium text-ink">How is it paid?</legend>
+            <legend className="mb-2 text-[15px] font-semibold text-ink">How is it paid?</legend>
             {!pay.split ? (
               <>
                 <div className="grid auto-cols-fr grid-flow-col gap-1 rounded-full bg-ink/5 p-1">
@@ -677,7 +677,7 @@ export function PaymentDialog({ cart, settings, units, where, takenOff, pointsOf
                       type="button"
                       aria-pressed={!received.problem && received.value === amount}
                       onClick={() => change((p) => ({ ...p, received: amountText(amount) }))}
-                      className="num min-h-[50px] flex-auto rounded-2xl bg-ink/5 px-3 text-[16.5px] font-semibold text-ink aria-pressed:bg-tint aria-pressed:ring-2 aria-pressed:ring-inset aria-pressed:ring-primary-ink"
+                      className="press num min-h-[50px] flex-auto rounded-2xl bg-ink/5 px-3 text-[16.5px] font-semibold text-ink aria-pressed:bg-tint aria-pressed:ring-2 aria-pressed:ring-inset aria-pressed:ring-primary-ink"
                     >
                       {text(amount)}
                     </button>
@@ -727,7 +727,7 @@ export function PaymentDialog({ cart, settings, units, where, takenOff, pointsOf
               </div>
             )}
             {!pay.split && (
-              <button type="button" onClick={() => change((p) => ({ ...p, split: true }))} className="min-h-11 text-[14px] font-medium text-primary-ink underline">
+              <button type="button" onClick={() => change((p) => ({ ...p, split: true }))} className="min-h-11 text-[14px] text-link">
                 Split or pay part
               </button>
             )}
@@ -736,7 +736,7 @@ export function PaymentDialog({ cart, settings, units, where, takenOff, pointsOf
 
         {give > 0n && allowed.length > 0 && (
           <fieldset className="min-w-0 space-y-2">
-            <legend className="mb-2 text-[15px] font-medium text-ink">What happens to the money?</legend>
+            <legend className="mb-2 text-[15px] font-semibold text-ink">What happens to the money?</legend>
             {allowed.map((g) => (
               <label key={g} className={radioRow}>
                 <input
@@ -756,7 +756,7 @@ export function PaymentDialog({ cart, settings, units, where, takenOff, pointsOf
         )}
         {give > 0n && back === "money" && (
           <fieldset className="min-w-0">
-            <legend className="mb-2 text-[13px] font-medium text-ink-muted">Give it back by</legend>
+            <legend className="mb-2 text-[15px] font-semibold text-ink">Give it back by</legend>
             <div className="grid grid-cols-3 gap-2">
               {WAYS.map(([value, label]) => (
                 <label key={value} className={`${radioRow} justify-center !gap-2 !px-2`}>

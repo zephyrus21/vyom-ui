@@ -6,7 +6,7 @@ import type { z } from "zod";
 import { CashQuestion } from "@/components/feature/cashbook/CashQuestion.tsx";
 import { PrintBar } from "@/components/feature/bills/PrintBar.tsx";
 import { PaymentReceipt } from "@/components/feature/bills/Receipt.tsx";
-import { FieldNotes, primaryButton, secondaryButton } from "@/components/feature/settings/Field.tsx";
+import { dangerSubmit, FieldNotes, primaryButton, secondaryButton } from "@/components/feature/settings/Field.tsx";
 import { withoutKeys, type Errors } from "@/components/feature/settings/form.ts";
 import { FrozenLine, LOST } from "@/components/feature/stock/FrozenLine.tsx";
 import { useNoScanForm } from "@/components/feature/stock/scanKeys.ts";
@@ -75,6 +75,7 @@ export function ActionDialog<T>({
   onRefused,
   say,
   gone = false,
+  danger = gone,
   check = "the account",
   children,
 }: {
@@ -101,6 +102,8 @@ export function ActionDialog<T>({
   say?: (error: ApiError, afterLost: boolean) => string | undefined;
   // A delete: after a lost answer, NOT_FOUND on the repeat means an earlier try went through, so it counts as saved.
   gone?: boolean;
+  // Deletes or cancels something: its button is red.
+  danger?: boolean;
   // What to look at when it is not known whether this was saved.
   check?: string;
   children?: ReactNode;
@@ -213,7 +216,7 @@ export function ActionDialog<T>({
     else onClose();
   };
 
-  const primary = `${primaryButton} min-w-0 flex-1 aria-disabled:opacity-60`;
+  const primary = `${danger ? dangerSubmit : primaryButton} min-w-0 flex-1 aria-disabled:opacity-60`;
   return (
     <Modal title={title} onClose={requestClose} busy={busy}>
       <form
@@ -309,7 +312,7 @@ export function ActionDialog<T>({
 export function MethodChoice({ legend, value, onChange }: { legend: string; value: Method; onChange: (method: Method) => void }) {
   return (
     <fieldset className="min-w-0 border-0 p-0">
-      <legend className="mb-2 text-[13px] font-medium text-ink-muted">{legend}</legend>
+      <legend className="mb-2 text-[15px] font-semibold text-ink">{legend}</legend>
       <div className="flex flex-wrap gap-2">
         {METHODS.map(([method, label]) => (
           <label key={method} className="flex min-h-11 flex-1 items-center gap-2 rounded-xl border border-line bg-panel px-3 text-[15px] font-medium text-ink">

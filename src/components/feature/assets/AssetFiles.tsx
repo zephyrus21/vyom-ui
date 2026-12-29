@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { FileDown } from "lucide-react";
-import { FieldNotes, labelClass, secondaryButton } from "@/components/feature/settings/Field.tsx";
+import { dangerSubmit, partTitle, FieldNotes, labelClass, secondaryButton } from "@/components/feature/settings/Field.tsx";
 import { useSession } from "@/components/system/SessionProvider.tsx";
 import { api, messageOf } from "@/lib/api.ts";
 import { ImageError, PHOTO_MAX_BYTES, shrinkToLimit } from "@/lib/image.ts";
@@ -73,7 +73,7 @@ export function AssetFiles({ asset, onChanged }: { asset: AssetDetail; onChanged
   if (asset.files.length === 0 && !mayAdd) return null;
   return (
     <section aria-label="Photos and papers" className="space-y-2 border-t border-line pt-3">
-      <h3 className={labelClass}>Photos and papers</h3>
+      <h3 className={`mb-2 ${partTitle}`}>Photos and papers</h3>
       <ul className="flex flex-wrap gap-3">
         {asset.files.map((f) => {
           // The size stands for a version: a replaced file is fetched again.
@@ -83,7 +83,7 @@ export function AssetFiles({ asset, onChanged }: { asset: AssetDetail; onChanged
               {!sees ? (
                 <p className={`text-[14px] text-ink ${wrap}`}>{f.name}</p>
               ) : f.type === "application/pdf" ? (
-                <a href={url} download className={`inline-flex min-h-11 max-w-full items-center gap-2 text-[14px] font-medium text-ink underline ${wrap}`}>
+                <a href={url} download className={`inline-flex min-h-11 max-w-full items-center gap-2 text-[14px] text-link ${wrap}`}>
                   <FileDown size={18} aria-hidden className="shrink-0" />
                   <span className={`min-w-0 ${wrap}`}>{f.name}</span>
                 </a>
@@ -94,7 +94,7 @@ export function AssetFiles({ asset, onChanged }: { asset: AssetDetail; onChanged
                 </a>
               )}
               {mayRemove && removing !== f.no && (
-                <button type="button" aria-label={`Remove ${f.name}`} onClick={() => setRemoving(f.no)} className="min-h-11 text-[13px] font-medium text-ink underline">
+                <button type="button" aria-label={`Remove ${f.name}`} onClick={() => setRemoving(f.no)} className="min-h-11 text-[13px] text-link">
                   Remove
                 </button>
               )}
@@ -102,7 +102,7 @@ export function AssetFiles({ asset, onChanged }: { asset: AssetDetail; onChanged
                 <div className="space-y-2 rounded-xl border border-line bg-surface p-3">
                   <p role="alert" className={`text-[14px] font-semibold text-ink ${wrap}`}>{`Remove ${f.name} for good?`}</p>
                   <div className="flex flex-wrap gap-2">
-                    <button type="button" className={secondaryButton} onClick={() => (setRemoving(null), void run(() => api("DELETE", `/assets/${asset.id}/files/${f.no}`)))}>
+                    <button type="button" className={dangerSubmit} onClick={() => (setRemoving(null), void run(() => api("DELETE", `/assets/${asset.id}/files/${f.no}`)))}>
                       Remove
                     </button>
                     <button autoFocus type="button" className={secondaryButton} onClick={() => setRemoving(null)}>

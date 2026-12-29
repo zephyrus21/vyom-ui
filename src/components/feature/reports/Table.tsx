@@ -20,9 +20,9 @@ export function Table({ table, currency }: { table: ReportAnswer["tables"][numbe
           <div role="region" aria-label={table.name} tabIndex={0} className="relative max-w-full overflow-x-auto">
             <table className="w-full border-collapse text-[15px]">
               <thead>
-                <tr className="border-b border-line text-sm text-ink-muted">
+                <tr className="border-b border-line text-sm font-semibold text-ink">
                   {columns.map((c, i) => (
-                    <th key={c.key} scope="col" className={`${cellClass(isFigure(c.kind))} align-bottom font-medium ${i === 0 ? first : ""}`}>
+                    <th key={c.key} scope="col" className={`${cellClass(isFigure(c.kind))} align-bottom font-semibold ${i === 0 ? first : ""}`}>
                       {c.label}
                     </th>
                   ))}

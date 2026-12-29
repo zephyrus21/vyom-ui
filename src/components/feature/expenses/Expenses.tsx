@@ -265,7 +265,7 @@ function BranchExpenses({ state }: { state: string }) {
                   <p className="text-sm text-ink-muted">Refused and cancelled expenses are not counted.</p>
                 </section>
                 <div className="@container">
-                  <div aria-hidden className={`hidden gap-x-4 px-3 pb-2 text-sm font-medium text-ink-muted ${COLUMNS}`}>
+                  <div aria-hidden className={`hidden gap-x-4 px-3 pb-2 text-sm font-semibold text-ink ${COLUMNS}`}>
                     <span>For</span>
                     <span>Day and number</span>
                     <span>State</span>

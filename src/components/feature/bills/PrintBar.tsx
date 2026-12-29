@@ -29,7 +29,7 @@ const SIZES: [Paper, string][] = [
   [58, "58 mm"],
   ["a4", "A4"],
 ];
-const BUTTON = "flex min-h-12 flex-1 items-center justify-center gap-2 rounded-full px-5 text-base font-medium";
+const BUTTON = "press flex min-h-12 flex-1 items-center justify-center gap-2 rounded-full px-5 text-base font-medium";
 
 // Size, Print and WhatsApp for a bill, a return slip or a payment receipt, or a `slip` (WhatsApp with `send`). Nothing
 // without bill.print, except for a `slip`, which is no bill.
@@ -69,7 +69,7 @@ export function PrintBar(props: Props) {
         Print
       </button>
       {url !== null && (
-        <a href={url} target="_blank" rel="noopener noreferrer" className={`${BUTTON} bg-ink/5 text-ink`}>
+        <a href={url} target="_blank" rel="noopener noreferrer" className={`${BUTTON} bg-panel text-ink ring-1 ring-inset ring-ink/20`}>
           <MessageCircle size={18} aria-hidden />
           WhatsApp
         </a>

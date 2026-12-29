@@ -73,7 +73,7 @@ export function ExchangeStrip({
             </div>
           </div>
         ) : (
-          <button type="button" onClick={() => (started ? setAsking(true) : onLeave())} className="min-h-11 text-[14px] font-medium text-primary-ink underline">
+          <button type="button" onClick={() => (started ? setAsking(true) : onLeave())} className="min-h-11 text-[14px] text-link">
             Leave exchange
           </button>
         ))}

@@ -1,7 +1,7 @@
 "use client";
 
 import { X } from "lucide-react";
-import { labelClass, secondaryButton, FieldNotes, fieldAria, selectClass } from "@/components/feature/settings/Field.tsx";
+import { partTitle, labelClass, secondaryButton, FieldNotes, fieldAria, selectClass } from "@/components/feature/settings/Field.tsx";
 import { CashQuestion } from "@/components/feature/cashbook/CashQuestion.tsx";
 import { useSession } from "@/components/system/SessionProvider.tsx";
 import type { CashHere, useWhen } from "@/lib/cashbook.ts";
@@ -41,7 +41,7 @@ export function PayFields({ values, onChange, here, amount, error }: { values: P
   const change = (i: number, patch: Partial<Part>) => onChange({ split: split!.map((p, n) => (n === i ? { ...p, ...patch } : p)) });
   return (
     <fieldset className="min-w-0 space-y-2 border-0 p-0" aria-describedby={error ? "expense-parts-error" : undefined}>
-      <legend className={labelClass}>Paid by</legend>
+      <legend className={`mb-2 ${partTitle}`}>Paid by</legend>
       {split === null ? (
         <>
           <div className="flex flex-wrap gap-2">
@@ -53,7 +53,7 @@ export function PayFields({ values, onChange, here, amount, error }: { values: P
             ))}
             <button
               type="button"
-              className="min-h-11 px-2 text-[14px] font-medium text-ink underline"
+              className="min-h-11 px-2 text-[14px] text-link"
               onClick={() => onChange({ split: [{ way: values.way, accountId: values.accountId, amount: "" }, { way: values.way === "cash" ? "upi" : "cash", accountId: null, amount: "" }] })}
             >
               Split

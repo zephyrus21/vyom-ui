@@ -307,7 +307,7 @@ export function AssetForm({
         {!buying && cost && !editing?.purchaseId && box(line, i, "price", editing ? "Price (optional)" : "Price of one (optional)", { inputMode: "decimal" })}
         {!buying && box(line, i, "boughtOn", "Day bought (optional)", { type: "date", max: today })}
         {box(line, i, "place", "Place (optional)", { maxLength: 80, placeholder: "Such as counter 2" })}
-        <button type="button" aria-expanded={more} className="min-h-11 text-[14px] font-medium text-ink underline" onClick={() => setOpen((o) => (more ? o.filter((k) => k !== line.key) : [...o, line.key]))}>
+        <button type="button" aria-expanded={more} className="min-h-11 text-[14px] text-link" onClick={() => setOpen((o) => (more ? o.filter((k) => k !== line.key) : [...o, line.key]))}>
           {more ? "Fewer details" : "More details"}
         </button>
         <div hidden={!more} className="space-y-3">
@@ -444,7 +444,7 @@ export function AssetForm({
           <fieldset key={line.key} data-line className="min-w-0 space-y-3 rounded-[18px] border border-line p-3">
             <legend className="px-1 text-sm font-semibold text-ink">{`Asset ${i + 1} on this bill`}</legend>
             {fields(line, i)}
-            <button type="button" className="min-h-11 text-[14px] font-medium text-ink underline" onClick={() => (setLines((all) => all.filter((l) => l.key !== line.key)), forget())}>
+            <button type="button" className="min-h-11 text-[14px] text-link" onClick={() => (setLines((all) => all.filter((l) => l.key !== line.key)), forget())}>
               Take off the bill
             </button>
           </fieldset>

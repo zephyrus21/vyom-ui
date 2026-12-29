@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { HereLoading } from "@/components/feature/cashbook/MoneyDialog.tsx";
 import { ActionDialog } from "@/components/feature/customers/PaymentForm.tsx";
 import { useFocusAfterDialog } from "@/components/feature/settings/focus.ts";
-import { labelClass, primaryButton, secondaryButton } from "@/components/feature/settings/Field.tsx";
+import { partTitle, dangerButton, primaryButton, secondaryButton } from "@/components/feature/settings/Field.tsx";
 import { RetryNotice } from "@/components/feature/stock/RetryNotice.tsx";
 import { useSession } from "@/components/system/SessionProvider.tsx";
 import { Modal } from "@/components/ui/Modal.tsx";
@@ -128,7 +128,7 @@ export function AssetView({
     setDoing(next);
   };
   const act = (label: string, next: Doing, primary = false) => (
-    <button key={label} type="button" aria-haspopup="dialog" onClick={(e) => ask(e.currentTarget, next)} className={`${primary ? primaryButton : secondaryButton} grow`}>
+    <button key={label} type="button" aria-haspopup="dialog" onClick={(e) => ask(e.currentTarget, next)} className={`${primary ? primaryButton : next.what === "delete" ? dangerButton : secondaryButton} grow`}>
       {label}
     </button>
   );
@@ -266,7 +266,7 @@ export function AssetView({
 
                 {bill && (
                   <section aria-label="Purchase" className="space-y-2 border-t border-line pt-3 text-[14px]">
-                    <h3 className={labelClass}>Purchase</h3>
+                    <h3 className={`mb-2 ${partTitle}`}>Purchase</h3>
                     <p className={`text-ink ${wrap}`}>{[bill.number, bill.supplierName, bill.billNo ? `bill ${bill.billNo}` : "", dayText(bill.billDate)].filter(Boolean).join(", ")}</p>
                     {bill.cancelled && <p className="font-semibold text-ink">Cancelled</p>}
                     {!bill.cancelled && bill.money && (
@@ -285,7 +285,7 @@ export function AssetView({
 
                 {a.jobs.length > 0 && (
                   <section aria-label="Repairs and service" className="border-t border-line pt-3 text-[14px]">
-                    <h3 className={labelClass}>Repairs and service</h3>
+                    <h3 className={`mb-2 ${partTitle}`}>Repairs and service</h3>
                     <ul className="divide-y divide-line-soft">
                       {a.jobs.map((j) => (
                         <li key={j.id} className={`space-y-0.5 py-2 ${wrap}`}>
@@ -315,7 +315,7 @@ export function AssetView({
 
                 {a.steps.length > 0 && (
                   <section aria-label="History" className="border-t border-line pt-3 text-[14px]">
-                    <h3 className={labelClass}>History</h3>
+                    <h3 className={`mb-2 ${partTitle}`}>History</h3>
                     <ul className="divide-y divide-line-soft">
                       {a.steps.map((s, i) => (
                         <li key={i} className={`grid grid-cols-[88px_minmax(0,1fr)] gap-x-3 py-2 ${wrap}`}>

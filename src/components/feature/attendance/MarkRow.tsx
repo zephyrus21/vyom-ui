@@ -6,7 +6,7 @@ import { primaryButton, secondaryButton, inputClass } from "@/components/feature
 import { MARK_TONE, MARKS, markedText, type Mark, type DayPerson, type Save, type Value } from "@/lib/attendance.ts";
 import { MARK_TEXT } from "@/lib/staff.ts";
 
-const small = "min-h-11 rounded-full bg-ink/5 px-4 text-[14px] font-medium text-ink";
+const small = "press min-h-11 rounded-full bg-ink/5 px-4 text-[14px] font-medium text-ink";
 const quiet = "min-h-11 px-2 text-[14px] font-medium text-ink-muted underline decoration-line underline-offset-4 hover:text-ink";
 // The mark chosen is filled, so a glance down the list tells the day.
 const CHOSEN: Record<Mark, string> = { present: "bg-success text-panel", half: "bg-warn-bg text-warn", off: "bg-danger text-panel", holiday: "bg-ink-muted text-panel" };

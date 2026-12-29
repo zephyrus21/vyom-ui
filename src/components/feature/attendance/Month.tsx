@@ -76,7 +76,7 @@ export function Month({ month, onDay }: { month: string; onDay: (day: string) =>
         <div role="region" aria-label={`Attendance in ${monthText(read.month)}`} tabIndex={0} className={`relative max-w-full overflow-x-auto ${current ? "" : "opacity-60"}`}>
           <table className="border-collapse text-sm">
             <thead>
-              <tr className="text-ink-muted">
+              <tr className="font-semibold text-ink">
                 <th scope="col" className={nameCell}>
                   Name
                 </th>

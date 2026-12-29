@@ -19,7 +19,7 @@ import { Others, type Other } from "./Others.tsx";
 
 type Read = { key: string; branchId: string; date: string; people: DayPerson[] };
 type Fill = "present" | "holiday";
-const button = "min-h-11 rounded-full px-4 text-[14px] font-medium text-ink ring-1 ring-inset ring-line hover:bg-ink/5 aria-disabled:opacity-60";
+const button = "press min-h-11 rounded-full px-4 text-[14px] font-medium text-ink ring-1 ring-inset ring-line hover:bg-ink/5 aria-disabled:opacity-60";
 
 export function Day({ date, onDate, hidden = false }: { date: string; onDate: (date: string) => void; hidden?: boolean }) {
   const { me } = useSession();

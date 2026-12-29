@@ -74,7 +74,7 @@ export function ThemeCard() {
   const isPicked = (theme: Theme) => theme.primary === primary;
 
   return (
-    <section aria-labelledby="theme" className="min-w-0">
+    <section aria-labelledby="theme" className="min-w-0 rounded-[18px] border border-line p-4 sm:p-6">
       <h2 id="theme" className="text-lg font-semibold text-ink">
         Colours
       </h2>

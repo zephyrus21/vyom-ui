@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type RefObject } from "react";
-import { FieldNotes, labelClass, primaryButton, secondaryButton } from "@/components/feature/settings/Field.tsx";
+import { partTitle, FieldNotes, primaryButton, secondaryButton } from "@/components/feature/settings/Field.tsx";
 import { addBack, isTable, removedRows, rowName, sentRows, willDelete, MAX_ROWS, type Model } from "@/lib/product-model.ts";
 
 export type Notice = { tone: "alert" | "status"; text: string } | null;
@@ -17,7 +17,7 @@ export function WillBeDeleted({ model, frozen, onAddBack }: { model: Model; froz
   const restorable = new Set(removedRows(model).map((r) => r.key));
   return (
     <section aria-labelledby="deleted-title" className="space-y-2 rounded-xl border border-line bg-surface p-3.5">
-      <h3 id="deleted-title" className={labelClass}>
+      <h3 id="deleted-title" className={`mb-2 ${partTitle}`}>
         Will be deleted when you save
       </h3>
       <ul className="space-y-2">

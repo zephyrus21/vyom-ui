@@ -111,7 +111,7 @@ export function PayMonth({ tabs }: { tabs?: ReactNode }) {
             <section aria-label="People">
               {data.people.length === 0 && <p className="text-[14px] text-ink-muted">No one has pay in this month.</p>}
               {data.people.length > 0 && (
-                <div aria-hidden className={`hidden px-3 pb-1 text-[13px] font-medium text-ink-muted ${columns}`}>
+                <div aria-hidden className={`hidden px-3 pb-1 text-[13px] font-semibold text-ink ${columns}`}>
                   <span>Name</span>
                   {FIGURES.map(([key, label]) => (
                     <span key={key} className="text-right">
@@ -155,7 +155,7 @@ export function PayMonth({ tabs }: { tabs?: ReactNode }) {
                       {p.mayTouchPay && p.payslips.length > 0 && (
                         <div className="flex flex-wrap gap-x-4 px-3 pb-1">
                           {p.payslips.map((s) => (
-                            <button key={s.id} type="button" aria-haspopup="dialog" onClick={(e) => open(e.currentTarget, { kind: "slip", id: s.id })} className={`min-h-11 max-w-full text-left text-[13px] font-medium text-ink underline ${wrap}`}>
+                            <button key={s.id} type="button" aria-haspopup="dialog" onClick={(e) => open(e.currentTarget, { kind: "slip", id: s.id })} className={`min-h-11 max-w-full text-left text-[13px] text-link ${wrap}`}>
                               {`Payslip ${s.number}`}
                             </button>
                           ))}

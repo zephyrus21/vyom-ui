@@ -7,7 +7,7 @@ import type { z } from "zod";
 import { ReturnDialog } from "@/components/feature/returns/ReturnDialog.tsx";
 import { ReturnView } from "@/components/feature/returns/ReturnView.tsx";
 import { useSession } from "@/components/system/SessionProvider.tsx";
-import { secondaryButton } from "@/components/feature/settings/Field.tsx";
+import { dangerButton, secondaryButton } from "@/components/feature/settings/Field.tsx";
 import { RetryNotice } from "@/components/feature/stock/RetryNotice.tsx";
 import { Modal } from "@/components/ui/Modal.tsx";
 import { api, messageOf } from "@/lib/api.ts";
@@ -256,7 +256,7 @@ export function BillView({
           setFrom(id);
           setSlip(id);
         }}
-        className="min-h-11 text-left font-medium text-primary-ink underline [overflow-wrap:anywhere]"
+        className="min-h-11 text-left text-link [overflow-wrap:anywhere]"
       >
         {number}
       </button>
@@ -343,7 +343,7 @@ export function BillView({
                       setFrom("cancel");
                       setCancelling(true);
                     }}
-                    className={`${secondaryButton} min-w-0 flex-1 !text-danger`}
+                    className={`${dangerButton} min-w-0 flex-1`}
                   >
                     Cancel bill
                   </button>

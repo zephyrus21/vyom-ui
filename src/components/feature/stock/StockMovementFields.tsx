@@ -1,7 +1,7 @@
 "use client";
 
 import type { z } from "zod";
-import { FieldNotes, TextField, fieldAria, labelClass, selectClass } from "@/components/feature/settings/Field.tsx";
+import { partTitle, FieldNotes, TextField, fieldAria, labelClass, selectClass } from "@/components/feature/settings/Field.tsx";
 import type { Errors } from "@/components/feature/settings/form.ts";
 import { PAST_DATE, chooseText, isPast, shortText, variantOptionLabel, type Fields, type Reason } from "@/lib/stock-form.ts";
 import { stockText } from "@/shared/stock-rules.ts";
@@ -72,7 +72,7 @@ export function StockMovementFields({
 
       {product.packSize !== null && (
         <fieldset className="min-w-0">
-          <legend className={labelClass}>Count in</legend>
+          <legend className={`mb-2 ${partTitle}`}>Count in</legend>
           <div className="flex flex-wrap gap-x-6 gap-y-1">
             <label className={choiceClass}>
               <input type="radio" name="count" checked={fields.count === "packs"} onChange={() => set({ count: "packs" })} className="h-5 w-5" />

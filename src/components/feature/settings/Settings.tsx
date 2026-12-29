@@ -51,7 +51,7 @@ export function Settings({ tab }: { tab?: string } = {}) {
 
         <div className="min-w-0">
           {current === "shop" && (
-            <div className="grid items-start gap-10 xl:grid-cols-2">
+            <div className="grid items-start gap-5 xl:grid-cols-2">
               {storeTabs && (
                 <>
                   <ShopProfileCard />
@@ -66,7 +66,7 @@ export function Settings({ tab }: { tab?: string } = {}) {
           )}
           {current === "branches" && <BranchesCard />}
           {current === "products" && (
-            <div className="grid items-start gap-10 xl:grid-cols-2">
+            <div className="grid items-start gap-5 xl:grid-cols-2">
               {listsAllowed && <ListsCard />}
               {settingsAllowed && <StockSettingsCard />}
             </div>

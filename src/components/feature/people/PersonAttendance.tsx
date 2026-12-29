@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import type { z } from "zod";
 import { MonthStepper } from "@/components/feature/attendance/MonthStepper.tsx";
-import { labelClass } from "@/components/feature/settings/Field.tsx";
+import { partTitle } from "@/components/feature/settings/Field.tsx";
 import { RetryNotice } from "@/components/feature/stock/RetryNotice.tsx";
 import { useSession } from "@/components/system/SessionProvider.tsx";
 import { api, messageOf } from "@/lib/api.ts";
@@ -80,7 +80,7 @@ export function PersonAttendance({ id, stamp, first }: { id: string; stamp: numb
   const marked = new Map(p?.days.map((d) => [d.date, d]));
   return (
     <section aria-label="Attendance" className="border-t border-line pt-3 text-[14px]">
-      <h3 className={labelClass}>Attendance</h3>
+      <h3 className={`mb-2 ${partTitle}`}>Attendance</h3>
       <MonthStepper month={month} last={today.slice(0, 7)} onPick={setMonth} />
       {error !== null && <RetryNotice message={error} onRetry={() => setAttempt((n) => n + 1)} />}
       {p && read.month === month && (

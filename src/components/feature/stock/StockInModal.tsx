@@ -38,7 +38,7 @@ export function StockInModal(props: Omit<ComponentProps<typeof StockMovementModa
         mayRecordPurchases(me.user) && (
           <p className="mb-4 flex flex-wrap items-center gap-x-2 text-[14px] text-ink-muted">
             Bought from a supplier?
-            <button type="button" onClick={() => setBuying(true)} className="min-h-11 font-medium text-primary-ink underline">
+            <button type="button" onClick={() => setBuying(true)} className="min-h-11 text-link">
               Record a purchase
             </button>
           </p>

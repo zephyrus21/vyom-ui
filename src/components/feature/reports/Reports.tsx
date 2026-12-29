@@ -171,11 +171,11 @@ function Chosen({ list }: { list: Listed[] }) {
           ))}
         </select>
       </div>
-      <nav aria-label="Reports" className="hidden space-y-4 border-r border-line-soft pr-5 lg:block">
+      <nav aria-label="Reports" className="hidden space-y-4 divide-y divide-line border-r border-line-soft pr-5 lg:block">
         {groups.map((group) => (
-          <div key={group}>
-            <h2 className="mb-1 px-3 text-sm font-medium text-ink-muted">{group}</h2>
-            <ul>
+          <div key={group} className="pb-4 last:pb-0">
+            <h2 className="mb-1 px-3 text-lg font-bold text-primary-ink">{group}</h2>
+            <ul className="ml-3 border-l border-line pl-1">
               {list
                 .filter((r) => r.group === group)
                 .map((r) => (
@@ -184,7 +184,7 @@ function Chosen({ list }: { list: Listed[] }) {
                       type="button"
                       aria-current={r.key === report.key ? "true" : undefined}
                       onClick={(e) => (e.currentTarget.focus(), choose({ report: r.key }))}
-                      className="min-h-10 w-full rounded-xl px-3 py-1.5 text-left text-[15px] text-ink hover:bg-ink/5 aria-[current]:bg-tint aria-[current]:font-semibold"
+                      className="min-h-10 w-full rounded-xl px-3 py-1.5 text-left text-[15px] text-ink-muted hover:bg-ink/5 hover:text-ink aria-[current]:bg-tint aria-[current]:font-semibold aria-[current]:text-ink"
                     >
                       {r.title}
                     </button>

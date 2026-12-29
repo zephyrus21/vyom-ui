@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { secondaryButton, primaryButton } from "@/components/feature/settings/Field.tsx";
+import { dangerButton, secondaryButton, primaryButton } from "@/components/feature/settings/Field.tsx";
 import { Modal } from "@/components/ui/Modal.tsx";
 import { cartTotals, signedMoneyText, type BillSettings } from "@/lib/cart.ts";
 import type { HeldBill } from "@/lib/held-bills.ts";
@@ -54,7 +54,7 @@ export function HeldBills({
                   setAsked(null);
                   onDelete(bill.id);
                 }}
-                className={secondaryButton}
+                className={dangerButton}
               >
                 {asked === bill.id ? "Delete for good" : "Delete"}
               </button>

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Loader2 } from "lucide-react";
-import { TextField, primaryButton, secondaryButton } from "@/components/feature/settings/Field.tsx";
+import { dangerButton, dangerSubmit, TextField, primaryButton, secondaryButton } from "@/components/feature/settings/Field.tsx";
 import { PasswordField } from "@/components/feature/settings/PasswordField.tsx";
 import { useFocusAfterDialog } from "@/components/feature/settings/focus.ts";
 import { changedFields, fieldErrors, useSavedForm, type Errors } from "@/components/feature/settings/form.ts";
@@ -67,7 +67,7 @@ export function ShopActions({ id }: { id: string }) {
   if (shop === null) {
     return (
       <section className="space-y-4">
-        <Link href="/admin" className="inline-flex min-h-11 items-center text-[14px] font-medium text-ink underline">
+        <Link href="/admin" className="inline-flex min-h-11 items-center text-[14px] text-link">
           All shops
         </Link>
         {loadError ? (
@@ -100,7 +100,7 @@ export function ShopActions({ id }: { id: string }) {
 
   return (
     <div className="space-y-5">
-      <Link href="/admin" className="inline-flex min-h-11 items-center text-[14px] font-medium text-ink underline">
+      <Link href="/admin" className="inline-flex min-h-11 items-center text-[14px] text-link">
         All shops
       </Link>
       <div className="flex flex-wrap items-center gap-3">
@@ -273,7 +273,7 @@ function StatusSection({ shop, onChanged }: { shop: PlatformShopDetail; onChange
             Reactivate shop
           </button>
         ) : (
-          <button key="suspend" type="button" onClick={() => setConfirming(true)} className={secondaryButton}>
+          <button key="suspend" type="button" onClick={() => setConfirming(true)} className={dangerButton}>
             Suspend shop
           </button>
         )}
@@ -292,7 +292,7 @@ function StatusSection({ shop, onChanged }: { shop: PlatformShopDetail; onChange
             <button type="button" data-modal-initial onClick={() => setConfirming(false)} disabled={busy} className={`${secondaryButton} flex-1`}>
               Cancel
             </button>
-            <button type="button" onClick={() => void setStatus("suspended")} disabled={busy} className={`${primaryButton} flex-1`}>
+            <button type="button" onClick={() => void setStatus("suspended")} disabled={busy} className={`${dangerSubmit} flex-1`}>
               {busy && <Loader2 size={16} className="animate-spin" />}
               Suspend
             </button>

@@ -8,7 +8,7 @@ import { messageOf } from "@/lib/api.ts";
 
 /** A tab or choice in a row of pills; pressed is dark. */
 export const pill =
-  "flex min-h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-ink/5 px-4 text-[15.5px] font-medium text-ink aria-pressed:bg-ink aria-pressed:text-panel";
+  "press flex min-h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-panel px-4 text-[15.5px] font-medium text-ink ring-1 ring-inset ring-ink/20 aria-pressed:bg-ink aria-pressed:text-panel";
 
 const PAGE = 50;
 type Page<Row> = { total: number; items: Row[] };

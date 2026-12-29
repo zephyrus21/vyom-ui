@@ -5,7 +5,7 @@ import { Loader2 } from "lucide-react";
 import type { z } from "zod";
 import { useCashBack } from "@/components/feature/cashbook/CashQuestion.tsx";
 import { useSession } from "@/components/system/SessionProvider.tsx";
-import { labelClass, primaryButton, secondaryButton, textareaClass, fieldAria, FieldNotes } from "@/components/feature/settings/Field.tsx";
+import { partTitle, labelClass, dangerSubmit, secondaryButton, textareaClass, fieldAria, FieldNotes } from "@/components/feature/settings/Field.tsx";
 import { onRefused } from "@/components/feature/settings/form.ts";
 import { FrozenLine, LOST } from "@/components/feature/stock/FrozenLine.tsx";
 import { TextBox } from "@/components/feature/stock/TextBox.tsx";
@@ -232,7 +232,7 @@ export function CancelDialog({
   const blocked = preview?.lines.filter((l) => l.counted && l.problem !== null) ?? [];
   const ways = needsWay && (
     <fieldset className="space-y-1.5" aria-describedby={errors.method ? "way-error" : undefined}>
-      <legend className={labelClass}>Give it back by</legend>
+      <legend className={`mb-2 ${partTitle}`}>Give it back by</legend>
       <div className="grid grid-cols-3 gap-2">
         {WAYS.map(([value, label]) => (
           <label key={value} className="flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-full bg-ink/5 px-2 text-sm font-medium text-ink">
@@ -353,7 +353,7 @@ export function CancelDialog({
 
             {given && canKeep && (
               <fieldset className="space-y-2" aria-describedby={errors.money ? "money-error" : undefined}>
-                <legend className={labelClass}>What happens to the money?</legend>
+                <legend className={`mb-2 ${partTitle}`}>What happens to the money?</legend>
                 {option("give_back", `Give back ${handed}`, after(preview.balanceIfGiven))}
                 {option("keep", `Keep ${money(preview.giveBack, currency)} as credit`, after(preview.balanceIfKept))}
                 <FieldNotes id="money" error={errors.money} />
@@ -434,7 +434,7 @@ export function CancelDialog({
           )}
 
           <div className="flex flex-col gap-2.5 sm:flex-row">
-            <button type="submit" aria-disabled={busy || frozen !== null} className={`${primaryButton} min-w-0 flex-1 aria-disabled:opacity-60`}>
+            <button type="submit" aria-disabled={busy || frozen !== null} className={`${dangerSubmit} min-w-0 flex-1 aria-disabled:opacity-60`}>
               {busy && <Loader2 size={16} className="animate-spin" aria-hidden />}
               {consequence()}
             </button>

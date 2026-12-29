@@ -3,7 +3,7 @@
 // The one question about cash and the drawer's last count. Show it only when cash moves and the drawer was counted
 // (`kind="late"`), or after the API answered CASH_QUESTION (`kind="undo"`).
 import { useId, useState } from "react";
-import { labelClass } from "@/components/feature/settings/Field.tsx";
+import { partTitle } from "@/components/feature/settings/Field.tsx";
 import { useSession } from "@/components/system/SessionProvider.tsx";
 import { ApiError } from "@/lib/api.ts";
 import { useBranch } from "@/lib/branch-store.ts";
@@ -24,7 +24,7 @@ export function CashQuestion(props: Props) {
       : [["now", "Yes"], ["wrong", "No, it was entered wrong"]];
   return (
     <fieldset className="min-w-0 space-y-2 border-0 p-0">
-      <legend className={labelClass}>{props.legend ?? (props.kind === "late" ? "When did the cash move?" : "Was the cash handed over now?")}</legend>
+      <legend className={`mb-2 ${partTitle}`}>{props.legend ?? (props.kind === "late" ? "When did the cash move?" : "Was the cash handed over now?")}</legend>
       {options.map(([value, label]) => (
         <label key={value} htmlFor={`${name}-${value}`} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border border-line bg-panel px-3.5 py-2.5 text-[15px] font-medium text-ink">
           <input

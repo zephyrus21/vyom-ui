@@ -7,7 +7,7 @@ import { ActionDialog } from "@/components/feature/customers/PaymentForm.tsx";
 import { BELOW_ZERO, type Unsent } from "@/components/feature/expenses/ExpenseForm.tsx";
 import { PurchaseForm } from "@/components/feature/purchases/PurchaseForm.tsx";
 import { PurchaseView } from "@/components/feature/purchases/PurchaseView.tsx";
-import { labelClass, primaryButton, secondaryButton } from "@/components/feature/settings/Field.tsx";
+import { partTitle, dangerButton, primaryButton, secondaryButton } from "@/components/feature/settings/Field.tsx";
 import { onRefused } from "@/components/feature/settings/form.ts";
 import { RetryNotice } from "@/components/feature/stock/RetryNotice.tsx";
 import { useSession } from "@/components/system/SessionProvider.tsx";
@@ -32,7 +32,7 @@ type Doing =
   | { kind: "purchase"; id: string; notice?: string | null; unsent?: Unsent[] }
   | { kind: "payment"; id: string; known?: Paid; notice?: string | null };
 const wrap = "[overflow-wrap:anywhere]";
-const rowButton = `min-h-11 min-w-0 text-left font-medium text-ink underline ${wrap}`;
+const rowButton = `min-h-11 min-w-0 text-left text-link ${wrap}`;
 
 // One supplier: what is owed, their bills and payments, what was bought, the account and the details.
 // `place="beside"` as in PurchaseView.
@@ -74,7 +74,7 @@ export function SupplierView({ id, place = "window", onClose, onChanged, onOpen 
     setDoing(next);
   };
   const act = (kind: "pay" | "buy" | "edit" | "opening" | "putAway" | "delete", label: string, primary = false) => (
-    <button type="button" aria-haspopup="dialog" onClick={(e) => ask(e.currentTarget, { kind })} className={`${primary ? primaryButton : secondaryButton} grow basis-[45%] whitespace-nowrap`}>
+    <button type="button" aria-haspopup="dialog" onClick={(e) => ask(e.currentTarget, { kind })} className={`${primary ? primaryButton : kind === "delete" ? dangerButton : secondaryButton} grow basis-[45%] whitespace-nowrap`}>
       {label}
     </button>
   );
@@ -224,7 +224,7 @@ export function SupplierView({ id, place = "window", onClose, onChanged, onOpen 
 
                 {books && books.bills.length > 0 && (
                   <section aria-label="Bills" className="border-t border-line pt-3">
-                    <h3 className={labelClass}>Bills</h3>
+                    <h3 className={`mb-2 ${partTitle}`}>Bills</h3>
                     <ul className="divide-y divide-line-soft text-[14px]">
                       {books.bills.map((b) => (
                         <li key={b.purchaseId} className="py-2">
@@ -250,7 +250,7 @@ export function SupplierView({ id, place = "window", onClose, onChanged, onOpen 
 
                 {s.toCome && s.toCome.length > 0 && (
                   <section aria-label="Still to come" className="border-t border-line pt-3 text-[14px]">
-                    <h3 className={labelClass}>Goods still to come</h3>
+                    <h3 className={`mb-2 ${partTitle}`}>Goods still to come</h3>
                     <ul>
                       {s.toCome.map((t) => {
                         const what = `${Number(t.qty)} ${t.unitName} of ${t.name} · ${t.number}`;
@@ -272,7 +272,7 @@ export function SupplierView({ id, place = "window", onClose, onChanged, onOpen 
 
                 {books && books.payments.length > 0 && (
                   <section aria-label="Payments" className="border-t border-line pt-3">
-                    <h3 className={labelClass}>Payments</h3>
+                    <h3 className={`mb-2 ${partTitle}`}>Payments</h3>
                     <ul className="divide-y divide-line-soft text-[14px]">
                       {books.payments.map((p) => {
                         const what = `${p.number} · ${dayText(p.paidOn)} · ${p.branchName}${p.undone ? " · undone" : ""}`;
@@ -295,7 +295,7 @@ export function SupplierView({ id, place = "window", onClose, onChanged, onOpen 
 
                 {s.products.length > 0 && (
                   <section aria-label="Products bought" className="border-t border-line pt-3">
-                    <h3 className={labelClass}>Products bought from them</h3>
+                    <h3 className={`mb-2 ${partTitle}`}>Products bought from them</h3>
                     <ul className="divide-y divide-line-soft text-[14px]">
                       {s.products.map((p) => (
                         <li key={p.variantId} className="flex flex-wrap items-baseline justify-between gap-x-3 py-2">
@@ -369,7 +369,7 @@ function Account({ id, stamp, onPurchase }: { id: string; stamp: number; onPurch
   };
   return (
     <section aria-label="Account" className="border-t border-line pt-3">
-      <h3 className={labelClass}>Account</h3>
+      <h3 className={`mb-2 ${partTitle}`}>Account</h3>
       {error !== null && <RetryNotice message={error} onRetry={() => setAttempt((n) => n + 1)} />}
       {page?.items.length === 0 && <p className="text-[14px] text-ink-muted">Nothing yet.</p>}
       <ul className="divide-y divide-line-soft text-[14px]">

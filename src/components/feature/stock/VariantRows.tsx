@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type KeyboardEvent } from "react";
-import { FieldNotes, inputClass, labelClass, secondaryButton } from "@/components/feature/settings/Field.tsx";
+import { partTitle, FieldNotes, inputClass, labelClass, secondaryButton } from "@/components/feature/settings/Field.tsx";
 import { noSubmit } from "./next-field.ts";
 import { addBack, cards, fillAll, holderOf, keepStockHere, patchRow, removedRows, removeRow, rowName, MAX_ROWS, type Model, type Row } from "@/lib/product-model.ts";
 import type { RowErrors } from "@/lib/product-problems.ts";
@@ -112,7 +112,7 @@ export function VariantRows({
   return (
     <div className="min-w-0 space-y-4">
       <fieldset className="grid grid-cols-2 gap-2 sm:grid-cols-[1fr_1fr_auto] sm:items-end" hidden={ownUse && !canCost}>
-        <legend className={labelClass}>Set for all combinations</legend>
+        <legend className={`mb-2 ${partTitle}`}>Set for all combinations</legend>
         {!ownUse && (
           <div className="min-w-0">
             <label htmlFor="all-price" className={labelClass}>
@@ -172,7 +172,7 @@ export function VariantRows({
 
       {removed.length > 0 && (
         <section aria-labelledby="removed-title" className="space-y-2">
-          <h4 id="removed-title" className={labelClass}>
+          <h4 id="removed-title" className={`mb-2 ${partTitle}`}>
             Removed combinations
           </h4>
           <ul className="flex flex-wrap gap-2">

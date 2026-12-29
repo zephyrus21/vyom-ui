@@ -74,7 +74,7 @@ export function Deliveries({ productId, stamp, onChanged }: { productId: string;
                   type="button"
                   aria-haspopup="dialog"
                   onClick={(e) => (e.currentTarget.focus(), setOpen(d.purchaseId))}
-                  className="min-h-11 max-w-full text-left font-semibold text-ink underline [overflow-wrap:anywhere]"
+                  className="min-h-11 max-w-full text-left text-link [overflow-wrap:anywhere]"
                 >
                   {what}
                 </button>

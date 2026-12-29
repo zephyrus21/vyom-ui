@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { ActionDialog } from "@/components/feature/customers/PaymentForm.tsx";
-import { labelClass, secondaryButton, textareaClass, fieldAria, FieldNotes } from "@/components/feature/settings/Field.tsx";
+import { partTitle, labelClass, secondaryButton, textareaClass, fieldAria, FieldNotes } from "@/components/feature/settings/Field.tsx";
 import { onRefused } from "@/components/feature/settings/form.ts";
 import { RetryNotice } from "@/components/feature/stock/RetryNotice.tsx";
 import { TextBox } from "@/components/feature/stock/TextBox.tsx";
@@ -305,7 +305,7 @@ export function ReturnDialog({
 
       {toGive > 0n && !blocked && (
         <fieldset className="space-y-2" aria-describedby={errors.give ? "return-give-error" : undefined}>
-          <legend className={labelClass}>What happens to the money?</legend>
+          <legend className={`mb-2 ${partTitle}`}>What happens to the money?</legend>
           {allowed.map((g) => (
             <label key={g} className={radioRow}>
               <input
@@ -327,7 +327,7 @@ export function ReturnDialog({
       )}
       {give === "money" && !blocked && (
         <fieldset className="space-y-1.5" aria-describedby={errors.method ? "return-way-error" : undefined}>
-          <legend className={labelClass}>Give it back by</legend>
+          <legend className={`mb-2 ${partTitle}`}>Give it back by</legend>
           <div className="grid grid-cols-3 gap-2">
             {WAYS.map(([value, text]) => (
               <label key={value} className="flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-full bg-ink/5 px-2 text-sm font-medium text-ink">

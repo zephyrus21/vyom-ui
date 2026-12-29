@@ -70,7 +70,7 @@ export function BranchesCard() {
   };
 
   return (
-    <section aria-labelledby="branches" className="min-w-0">
+    <section aria-labelledby="branches" className="min-w-0 rounded-[18px] border border-line p-4 sm:p-6">
       <div className="flex items-center justify-between gap-3">
         <h2 id="branches" ref={headingRef} tabIndex={-1} className="rounded text-lg font-semibold text-ink outline-none">
           Branches

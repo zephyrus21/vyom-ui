@@ -166,7 +166,7 @@ export function LeftForm({ person, onClose, onSaved, onStale }: Omit<Props, "onS
       {person.login && !login?.archivedAt && (
         <p className="text-[14px] text-ink [overflow-wrap:anywhere]">
           {login ? `Their login ${person.login.userId} still works. ` : `This does not turn off their login ${person.login.userId}. `}
-          <Link href="/settings?tab=staff" className="font-medium underline">
+          <Link href="/settings?tab=staff" className="text-link">
             Logins and roles
           </Link>
         </p>

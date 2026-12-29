@@ -382,7 +382,7 @@ function BranchBills() {
               <p className="text-sm text-ink-muted">{filtered ? `No ${what} match.` : `No ${what} yet in this branch.`}</p>
             ) : (
               <div>
-                <div aria-hidden className={`${COLUMNS} hidden px-3 pb-2 text-sm font-medium text-ink-muted @xl:grid`}>
+                <div aria-hidden className={`${COLUMNS} hidden px-3 pb-2 text-sm font-semibold text-ink @xl:grid`}>
                   {heads.map((head, i) => (
                     <span key={head} className={i === 3 ? "text-right" : ""}>
                       {head}

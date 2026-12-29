@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { useCashBack } from "@/components/feature/cashbook/CashQuestion.tsx";
 import { HereLoading } from "@/components/feature/cashbook/MoneyDialog.tsx";
 import { ActionDialog } from "@/components/feature/customers/PaymentForm.tsx";
-import { labelClass, primaryButton, secondaryButton, textareaClass, FieldNotes, fieldAria } from "@/components/feature/settings/Field.tsx";
+import { dangerSubmit, dangerButton, labelClass, primaryButton, secondaryButton, textareaClass, FieldNotes, fieldAria } from "@/components/feature/settings/Field.tsx";
 import { onRefused } from "@/components/feature/settings/form.ts";
 import { RetryNotice } from "@/components/feature/stock/RetryNotice.tsx";
 import { useSession } from "@/components/system/SessionProvider.tsx";
@@ -165,7 +165,7 @@ export function ExpenseView({ expenseId, notice = null, unsent = [], onClose, on
                   e.asset.name === undefined ? (
                     assetNo(e.asset.no)
                   ) : (
-                    <Link href={`/assets?search=${assetNo(e.asset.no)}`} className="inline-flex min-h-11 items-center underline">
+                    <Link href={`/assets?search=${assetNo(e.asset.no)}`} className="inline-flex min-h-11 items-center text-link">
                       {`${assetNo(e.asset.no)} ${e.asset.name}`}
                     </Link>
                   ),
@@ -199,7 +199,7 @@ export function ExpenseView({ expenseId, notice = null, unsent = [], onClose, on
                         <img src={`/api/expenses/${e.id}/photos/${p.no}?v=${p.version}`} alt={`Photo ${p.no}`} width={96} height={96} className="h-24 w-24 rounded-xl border border-line object-cover" />
                       </a>
                       {mayEdit && here && removing !== p.no && (
-                        <button type="button" aria-label={`Remove photo ${p.no}`} onClick={() => setRemoving(p.no)} className="min-h-11 text-[13px] font-medium text-ink underline">
+                        <button type="button" aria-label={`Remove photo ${p.no}`} onClick={() => setRemoving(p.no)} className="min-h-11 text-[13px] text-link">
                           Remove
                         </button>
                       )}
@@ -213,7 +213,7 @@ export function ExpenseView({ expenseId, notice = null, unsent = [], onClose, on
                       <button
                         type="button"
                         aria-disabled={busy}
-                        className={secondaryButton}
+                        className={dangerSubmit}
                         onClick={() => {
                           if (busy) return;
                           setRemoving(null);
@@ -253,27 +253,27 @@ export function ExpenseView({ expenseId, notice = null, unsent = [], onClose, on
             {(here || (gone && mayCancel)) && (
               <div className="flex flex-wrap gap-2.5">
                 {here && mayPay && (
-                  <button type="button" onClick={(event) => ask(event.currentTarget, "pay")} className={`${primaryButton} flex-1`}>
+                  <button type="button" onClick={(event) => ask(event.currentTarget, "pay")} className={`${primaryButton} grow`}>
                     {e.taken ? "Approve" : "Approve and pay"}
                   </button>
                 )}
                 {here && mayEdit && (
-                  <button type="button" onClick={(event) => ask(event.currentTarget, "edit")} className={`${secondaryButton} flex-1`}>
+                  <button type="button" onClick={(event) => ask(event.currentTarget, "edit")} className={`${secondaryButton} grow`}>
                     Edit
                   </button>
                 )}
                 {here && maySpread && (
-                  <button type="button" onClick={(event) => ask(event.currentTarget, "months")} className={`${secondaryButton} flex-1`}>
+                  <button type="button" onClick={(event) => ask(event.currentTarget, "months")} className={`${secondaryButton} grow`}>
                     {e.months === null ? "Spread over months" : "Change months"}
                   </button>
                 )}
                 {here && mayRefuse && (
-                  <button type="button" onClick={(event) => ask(event.currentTarget, "refuse")} className={`${secondaryButton} flex-1`}>
+                  <button type="button" onClick={(event) => ask(event.currentTarget, "refuse")} className={`${dangerButton} grow`}>
                     {e.mine ? "Withdraw" : "Refuse"}
                   </button>
                 )}
                 {mayCancel && (
-                  <button type="button" onClick={(event) => ask(event.currentTarget, "cancel")} className={`${secondaryButton} flex-1`}>
+                  <button type="button" onClick={(event) => ask(event.currentTarget, "cancel")} className={`${dangerButton} grow`}>
                     Cancel expense
                   </button>
                 )}
@@ -412,6 +412,7 @@ function UndoDialog({ expense, what, onClose, onDone, onStale }: ActionProps & {
       keyed
       check="the expense"
       submit={possible ? verb : null}
+      danger
       dirty={reason !== ""}
       draft={() => {
         const missing = reason.trim() === "" ? "Say why." : undefined;

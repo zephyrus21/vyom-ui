@@ -10,7 +10,7 @@ import { ReasonDialog } from "@/components/feature/pay/ReasonDialog.tsx";
 import { StaffPayForm } from "@/components/feature/pay/StaffPayForm.tsx";
 import { periodText } from "@/components/feature/pay/words.tsx";
 import { useFocusAfterDialog } from "@/components/feature/settings/focus.ts";
-import { labelClass, primaryButton, secondaryButton } from "@/components/feature/settings/Field.tsx";
+import { partTitle, dangerButton, primaryButton, secondaryButton } from "@/components/feature/settings/Field.tsx";
 import { RetryNotice } from "@/components/feature/stock/RetryNotice.tsx";
 import { useSession } from "@/components/system/SessionProvider.tsx";
 import { Modal } from "@/components/ui/Modal.tsx";
@@ -37,7 +37,7 @@ const wrap = "[overflow-wrap:anywhere]";
 const PAYMENT_TEXT = { pay: "Payment", advance: "Advance given", back: "Advance paid back" } as const;
 const periodOf = (s: Payslip) => (s.kind === "correction" || s.from === null || s.to === null ? "Correction" : periodText(s.from, s.to));
 
-const held = "inline-flex min-h-11 items-center font-medium text-ink underline [overflow-wrap:anywhere]";
+const held = "inline-flex min-h-11 items-center text-link [overflow-wrap:anywhere]";
 
 // The assets this person has now. Nothing is shown for someone who has none.
 function HasNow({ personId, stamp }: { personId: string; stamp: number }) {
@@ -45,7 +45,7 @@ function HasNow({ personId, stamp }: { personId: string; stamp: number }) {
   if (error === null && !data?.assets.length) return null;
   return (
     <section aria-label="Has now" className="border-t border-line pt-3 text-[14px]">
-      <h3 className={labelClass}>Has now</h3>
+      <h3 className={`mb-2 ${partTitle}`}>Has now</h3>
       {error !== null && <RetryNotice message={error} onRetry={reload} />}
       <ul className="divide-y divide-line-soft">
         {data?.assets.map((a) => (
@@ -132,13 +132,13 @@ export function PersonView({
     setDoing(next);
   };
   const act = (next: Doing, label: string, primary = false) => (
-    <button key={label} type="button" aria-haspopup="dialog" onClick={(e) => ask(e.currentTarget, next)} className={`${primary ? primaryButton : secondaryButton} grow basis-[45%]`}>
+    <button key={label} type="button" aria-haspopup="dialog" onClick={(e) => ask(e.currentTarget, next)} className={`${primary ? primaryButton : next.kind === "delete" ? dangerButton : secondaryButton} grow basis-[45%]`}>
       {label}
     </button>
   );
   const section = (title: string, children: ReactNode) => (
     <section aria-label={title} className="border-t border-line pt-3 text-[14px]">
-      <h3 className={labelClass}>{title}</h3>
+      <h3 className={`mb-2 ${partTitle}`}>{title}</h3>
       {children}
     </section>
   );
@@ -264,7 +264,7 @@ export function PersonView({
                     {p.payslips.map((s) => (
                       <li key={s.id}>
                         <button type="button" aria-haspopup="dialog" onClick={(e) => ask(e.currentTarget, { kind: "payslip", id: s.id })} className="flex min-h-11 w-full flex-wrap items-baseline justify-between gap-x-3 py-2 text-left hover:bg-ink/5">
-                          <span className={`min-w-0 font-medium text-ink underline ${wrap}`}>{s.number}</span>
+                          <span className={`min-w-0 text-link ${wrap}`}>{s.number}</span>
                           <span className={`num ml-auto font-bold whitespace-nowrap text-ink ${s.undone ? "line-through" : ""}`}>{m(s.toPay)}</span>
                           <span className={`w-full text-ink-muted ${wrap}`}>
                             {[periodOf(s), Number(s.takenBack) > 0 ? `${m(s.takenBack)} advance taken back` : "", s.undone ? "Undone" : ""].filter(Boolean).join(" · ")}
@@ -298,7 +298,7 @@ export function PersonView({
                             <div className={line}>{inside}</div>
                           )}
                           {!x.opens && !x.undone && setsPay && (
-                            <button type="button" aria-haspopup="dialog" onClick={(e) => ask(e.currentTarget, { kind: "unletgo", id: x.key })} className="min-h-11 font-medium text-ink underline">
+                            <button type="button" aria-haspopup="dialog" onClick={(e) => ask(e.currentTarget, { kind: "unletgo", id: x.key })} className="min-h-11 text-link">
                               Undo
                             </button>
                           )}
@@ -331,7 +331,7 @@ export function PersonView({
                             <span className="block text-ink-muted">{`From ${dayText(r.from)}`}</span>
                           </span>
                           {setsPay && (
-                            <button type="button" aria-haspopup="dialog" aria-label={`Remove the pay from ${dayText(r.from)}`} onClick={(e) => ask(e.currentTarget, { kind: "unrate", from: r.from })} className="min-h-11 font-medium text-ink underline">
+                            <button type="button" aria-haspopup="dialog" aria-label={`Remove the pay from ${dayText(r.from)}`} onClick={(e) => ask(e.currentTarget, { kind: "unrate", from: r.from })} className="min-h-11 font-medium text-danger underline underline-offset-4">
                               Remove
                             </button>
                           )}

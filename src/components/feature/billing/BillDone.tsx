@@ -58,13 +58,13 @@ export function BillDone({ bill, returned, held, stays, onClose }: { bill: BillD
         {returned ? (
           <>
             <section aria-label="Return slip" className="space-y-1.5">
-              <h3 className="text-[14px] font-semibold text-ink-muted">{`Return slip ${returned.number}`}</h3>
+              <h3 className="text-[15px] font-semibold text-ink">{`Return slip ${returned.number}`}</h3>
               <div className="flex justify-center empty:hidden">
                 <PrintBar note={returned} />
               </div>
             </section>
             <section aria-label="New bill" className="space-y-1.5">
-              <h3 className="text-[14px] font-semibold text-ink-muted">{`New bill ${bill.number}`}</h3>
+              <h3 className="text-[15px] font-semibold text-ink">{`New bill ${bill.number}`}</h3>
               <div className="flex justify-center empty:hidden">
                 <PrintBar bill={bill} />
               </div>
