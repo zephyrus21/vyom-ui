@@ -578,12 +578,12 @@ describe("loyalty in an exchange", () => {
 });
 
 describe("short of what came back, on a phone", () => {
-  it("brings the line just added to the middle of the screen, above the totals", async () => {
+  it("brings the line just added into view", async () => {
     const shown: Element[] = [];
     Element.prototype.scrollIntoView = function (this: Element) {
       shown.push(this);
     };
-    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("max-width") }));
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("max-width"), addEventListener: () => {}, removeEventListener: () => {} }));
     await open({ ways: { money: false, credit: false, exchange: true } });
     await scanned("SOCKS");
     expect(shown.at(-1)?.getAttribute("aria-label")).toContain("Socks");

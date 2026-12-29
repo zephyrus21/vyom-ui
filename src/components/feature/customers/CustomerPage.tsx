@@ -183,10 +183,13 @@ export function CustomerPage({ id, onBack, onOpen, onChanged }: { id: string; on
     );
 
   const allCustomers = (
-    <button type="button" onClick={onBack} className={`${secondaryButton} self-start lg:hidden`}>
-      <ArrowLeft size={18} aria-hidden />
-      All customers
-    </button>
+    // Stays under the top bar as the page scrolls.
+    <div className="sticky top-[60px] z-10 -mx-4 bg-panel px-4 py-2 lg:hidden">
+      <button type="button" onClick={onBack} className={secondaryButton}>
+        <ArrowLeft size={18} aria-hidden />
+        All customers
+      </button>
+    </div>
   );
   const closeButton = (
     <button type="button" onClick={onBack} aria-label="Close" className="ml-auto hidden h-11 w-11 shrink-0 items-center justify-center rounded-full bg-ink/5 text-ink-muted lg:flex">

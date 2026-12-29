@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Banknote, CreditCard, NotebookPen, Smartphone, type LucideIcon } from "lucide-react";
+import { Banknote, CreditCard, NotebookPen, Smartphone, X, type LucideIcon } from "lucide-react";
 import { primaryButton, secondaryButton } from "@/components/feature/settings/Field.tsx";
 import { billKindOf, billParts, cartTotals, exchangeFigures, lineShown, loyaltyFigures, lineWarning, linePrice, qtyOf, setLine, signedMoneyText, taxOf, type BillSettings, type Cart as Bill, type CartLine as Line, type Unit } from "@/lib/cart.ts";
 import { OFFER_NAME } from "@/lib/loyalty.ts";
@@ -19,7 +19,7 @@ const WAYS: { method: Method; label: string; Icon: LucideIcon }[] = [
   { method: "upi", label: "UPI", Icon: Smartphone },
   { method: "card", label: "Card", Icon: CreditCard },
 ];
-const quickWay = "press flex min-h-[72px] min-w-0 flex-col items-center justify-center gap-1 rounded-2xl px-1 text-[15px] font-semibold aria-disabled:opacity-45";
+const quickWay = "press flex min-h-[60px] lg:min-h-[72px] min-w-0 flex-col items-center justify-center gap-1 rounded-2xl px-1 text-[15px] font-semibold aria-disabled:opacity-45";
 
 // The total counts up or down to what it has become. It stands still while a scan is being read, and where motion is off.
 export function useCounted(value: bigint, reading: () => boolean): bigint {
@@ -107,20 +107,18 @@ export function Cart({
   const short = shortfall(cart, exchange);
   const rewards = loyaltyFigures(cart, settings);
   const tax = taxOf(totals);
-  // Short of what came back, the messages make the totals tall: on a phone they would cover the line just added.
   const sectionRef = useRef<HTMLElement>(null);
-  const added = short === null ? null : `${open} ${cart.lines.length}`;
-  useEffect(() => {
-    if (added === null || !window.matchMedia?.("(max-width: 1023px)").matches) return;
-    [...sectionRef.current!.querySelectorAll("li[data-line]")].at(-1)?.scrollIntoView?.({ block: "center" });
-  }, [added]);
-  // Where the lines scroll on their own, a line added or brought back is shown. Removing one leaves the list where it is.
+  // A line added or brought back is shown, and on a phone the last one when the bill opens. Removing one leaves the list
+  // where it is.
   const seen = useRef(cart.lines.map((l) => l.key));
+  const wasOpen = useRef(open);
   useEffect(() => {
-    const at = cart.lines.findLastIndex((l) => !seen.current.includes(l.key));
+    const opened = !!open && !wasOpen.current;
+    wasOpen.current = open;
+    const at = opened ? cart.lines.length - 1 : cart.lines.findLastIndex((l) => !seen.current.includes(l.key));
     seen.current = cart.lines.map((l) => l.key);
-    if (at >= 0 && window.matchMedia?.("(min-width: 1024px)").matches) sectionRef.current!.querySelectorAll("li[data-line]")[at]?.scrollIntoView?.({ block: "nearest" });
-  }, [cart.lines]);
+    if (at >= 0) sectionRef.current!.querySelectorAll("li[data-line]")[at]?.scrollIntoView?.({ block: "nearest" });
+  }, [cart.lines, open]);
   const rows: [string, string][] = [];
   if (totals.discount > 0n || totals.roundOff !== 0n || (kind === "gst" && !settings.pricesIncludeGst)) rows.push(["Subtotal", money(totals.subtotal)]);
   // The offer and the points are part of the discount, each with its own line and reason.
@@ -162,15 +160,12 @@ export function Cart({
   const amount = figure === null ? "" : money(counted);
 
   return (
-    <section ref={sectionRef} aria-labelledby="bill-title" className="flex min-w-0 flex-1 flex-col lg:min-h-0">
-      <div className="flex flex-wrap items-center justify-between gap-x-4 px-4 pb-1 pt-4 lg:px-6 lg:pt-3">
+    <section ref={sectionRef} aria-labelledby="bill-title" className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 px-4 pb-1 pt-3 lg:px-6">
         <h2 id="bill-title" className="text-2xl font-semibold text-ink">
           Bill
         </h2>
-        <div className="flex flex-wrap gap-4">
-          <button type="button" onClick={onBack} className={`${link} lg:hidden`}>
-            Products
-          </button>
+        <div className="flex min-w-0 flex-wrap items-center justify-end gap-x-4">
           {!exchange && (
             <button type="button" aria-disabled={empty} onClick={() => onPay("customer")} className={`${link} max-w-full [overflow-wrap:anywhere] aria-disabled:opacity-45`}>
               {cart.customer?.name || "Add customer"}
@@ -181,6 +176,9 @@ export function Cart({
               {`${heldCount} held`}
             </button>
           )}
+          <button type="button" aria-label="Close the bill" onClick={onBack} className="press flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-ink/5 text-ink-muted lg:hidden">
+            <X size={18} aria-hidden />
+          </button>
         </div>
         {settings.kinds.length > 1 ? (
           <fieldset disabled={locked} className="flex w-full min-w-0 flex-wrap gap-2 py-1 lg:py-0">
@@ -198,7 +196,7 @@ export function Cart({
       </div>
 
       {/* The lines scroll; the total and the buttons stay in view. */}
-      <div className="relative min-h-0 flex-1 lg:min-h-24 lg:overflow-y-auto">
+      <div className="relative min-h-24 flex-1 overflow-y-auto overscroll-contain">
         <fieldset disabled={locked} className="min-w-0 px-4 lg:px-6">
           {empty ? (
             <div className="py-10 text-center text-[15px] text-ink-muted">
@@ -206,7 +204,7 @@ export function Cart({
               <p>Scan or tap a product to start the bill.</p>
             </div>
           ) : (
-            <ul>
+            <ul className="max-lg:divide-y max-lg:divide-line-soft">
               {cart.lines.map((line, i) => (
                 <CartLine
                   key={line.key}
@@ -230,7 +228,7 @@ export function Cart({
         </fieldset>
       </div>
 
-      <div className="sticky bottom-[75px] z-10 space-y-2 border-t border-line-soft bg-panel px-4 py-3 lg:bg-surface lg:static lg:space-y-1 lg:px-6 lg:pb-4 lg:pt-2">
+      <div className="space-y-1 border-t border-line-soft bg-panel px-4 pb-[max(16px,env(safe-area-inset-bottom))] pt-2 lg:bg-surface lg:px-6">
         {messages}
         {exchange?.stale && (
           <p role="alert" className={alert}>
@@ -273,7 +271,7 @@ export function Cart({
           <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-ink">
             <dt className="text-[19px] font-medium">{label}</dt>
             {/* A long amount is written smaller, so that it stays on one line. */}
-            <dd data-testid="total" className={`num ml-auto min-w-0 text-right font-bold leading-tight [overflow-wrap:anywhere] ${amount.length > 10 ? "text-[36px]" : "text-[48px] min-[1181px]:text-[54px]"}`}>
+            <dd data-testid="total" className={`num ml-auto min-w-0 text-right font-bold leading-tight [overflow-wrap:anywhere] ${amount.length > 10 ? "text-[36px] max-lg:text-[28px]" : "text-[48px] max-lg:text-[34px] min-[1181px]:text-[54px]"}`}>
               {amount}
             </dd>
           </div>
@@ -301,7 +299,7 @@ export function Cart({
         )}
         <div className="flex gap-2">
           {!exchange && (
-            <button type="button" aria-disabled={empty || locked} onClick={onHold} className={`${secondaryButton} min-h-14 w-[104px] shrink-0 aria-disabled:opacity-45`}>
+            <button type="button" aria-disabled={empty || locked} onClick={onHold} className={`${secondaryButton} min-h-12 w-[104px] lg:min-h-14 shrink-0 aria-disabled:opacity-45`}>
               Hold
             </button>
           )}
@@ -311,7 +309,7 @@ export function Cart({
               type="button"
               aria-disabled={empty || blocked || short !== null || exchange?.stale}
               onClick={() => onPay()}
-              className={`${quick ? secondaryButton : primaryButton} min-h-14 flex-1 text-[18px] aria-disabled:opacity-45`}
+              className={`${quick ? secondaryButton : primaryButton} min-h-12 flex-1 text-[17px] lg:min-h-14 lg:text-[18px] aria-disabled:opacity-45`}
             >
               {locked ? (exchange ? "Open exchange" : "Open payment") : exchange && exchange.toPay === 0n ? "Save exchange" : quick ? "Split or give change" : "Take payment"}
             </button>

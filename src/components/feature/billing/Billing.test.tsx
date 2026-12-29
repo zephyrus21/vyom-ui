@@ -244,6 +244,48 @@ const typed = (label: string, value: string) => {
   spaced(value, 200);
 };
 
+describe("the bill on a phone", () => {
+  const sheet = () => view!.container.querySelector<HTMLElement>(".bill-panel")!;
+  const isOpen = () => !sheet().className.split(" ").includes("hidden");
+  const tapBar = () => act(() => view!.container.querySelector<HTMLButtonElement>('[data-testid="bill-bar"] button')!.click());
+
+  it("has no bar while nothing is on the bill, then names what is, the newest first", async () => {
+    await open();
+    expect(bar()).toBe("");
+    await scanned("HINGE");
+    await scanned("SCREW");
+    expect(bar()).toContain("2 items, view bill");
+    expect(bar()).toContain("Wood screw, Hinge");
+  });
+
+  it("floats over the products, which stay there but take no press", async () => {
+    await open();
+    await scanned("HINGE");
+    expect(isOpen()).toBe(false);
+    tapBar();
+    expect(isOpen()).toBe(true);
+    expect(sheet().className).toContain("max-lg:fixed");
+    expect(view!.container.querySelector("[inert]")?.querySelector('button[aria-label^="Add Hinge"]')).not.toBeNull();
+    await click("Close the bill");
+    expect(isOpen()).toBe(false);
+    expect(view!.container.querySelector("[inert]")).toBeNull();
+  });
+
+  it("closes with a press beside it and with Escape, and still takes a scan while open", async () => {
+    await open();
+    await scanned("HINGE");
+    tapBar();
+    await scanned("SCREW");
+    expect(isOpen()).toBe(true);
+    expect(lines()).toEqual(["Hinge", "Wood screw"]);
+    act(() => view!.container.querySelector<HTMLElement>("[data-bill-behind]")!.click());
+    expect(isOpen()).toBe(false);
+    tapBar();
+    act(() => void document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+    expect(isOpen()).toBe(false);
+  });
+});
+
 describe("one tap, the bill's refusals and Undo", () => {
   const paid = (sent: { method: string; path: string }[]) => sent.filter((s) => s.method === "POST" && s.path === "/bills");
   // The bill's Cash button, whatever the total is.

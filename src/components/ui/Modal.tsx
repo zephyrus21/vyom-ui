@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useRef, type ReactNode } from "react";
-import { X } from "lucide-react";
+import { ArrowLeft, X } from "lucide-react";
 import { useWide, WIDE } from "./Page.tsx";
 
 const FOCUSABLE =
@@ -144,9 +144,10 @@ export function Modal({
         aria-labelledby={titleId}
         data-beside={region ? "" : undefined}
         tabIndex={-1}
-        className={`overflow-y-auto p-5 text-ink outline-none ${style.panel}`}
+        className={`overflow-y-auto p-5 text-ink outline-none max-lg:scroll-pt-20 ${style.panel}`}
       >
-        <div className="mb-4 flex items-center justify-between gap-3">
+        {/* On a phone an arrow back at the left, and the head stays as the rest scrolls, so the way out is always in sight. */}
+        <div className="mb-4 flex items-center gap-3 max-lg:sticky max-lg:-top-5 max-lg:z-20 max-lg:-mx-5 max-lg:-mt-5 max-lg:mb-2 max-lg:bg-panel max-lg:px-4 max-lg:pt-3 max-lg:pb-2 lg:justify-between">
           <h2 ref={headingRef} id={titleId} tabIndex={-1} className="min-w-0 text-lg font-semibold text-ink outline-none [overflow-wrap:anywhere]">
             {title}
           </h2>
@@ -156,9 +157,10 @@ export function Modal({
             onClick={close}
             disabled={busy}
             aria-label="Close"
-            className="press flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-ink/5 text-ink-muted disabled:opacity-50"
+            className="press flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-ink/5 text-ink-muted max-lg:order-first max-lg:text-ink disabled:opacity-50"
           >
-            <X size={18} />
+            <ArrowLeft size={20} aria-hidden className="lg:hidden" />
+            <X size={18} aria-hidden className="max-lg:hidden" />
           </button>
         </div>
         {children}

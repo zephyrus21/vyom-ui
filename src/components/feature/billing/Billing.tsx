@@ -1,12 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Loader2 } from "lucide-react";
+import { ChevronUp, Loader2 } from "lucide-react";
 import type { z } from "zod";
 import { create } from "zustand";
 import { BillView } from "@/components/feature/bills/BillView.tsx";
 import { useSession } from "@/components/system/SessionProvider.tsx";
-import { Sheet } from "@/components/ui/Page.tsx";
+import { Sheet, useWide } from "@/components/ui/Page.tsx";
 import { secondaryButton } from "@/components/feature/settings/Field.tsx";
 import { ApiError, api, messageOf } from "@/lib/api.ts";
 import { isBillCode } from "@/lib/bill-code.ts";
@@ -56,7 +56,8 @@ import { Tiles } from "./Tiles.tsx";
 type Shop = { settings: BillSettings; showTiles: boolean; units: Unit[]; categories: { id: string; name: string }[] };
 // A way of payment tapped on the bill, or the customer button: the payment step opens with it chosen.
 type Quick = Method | "customer";
-type Notice = { tone: "ok" | "bad"; text: string } | null;
+// "added": on a phone it is only read out, the bill's bar and the tile show it.
+type Notice = { tone: "ok" | "bad" | "added"; text: string } | null;
 
 const SEARCH_WAIT_MS = 250;
 const CLOSED = "This branch is closed. Ask the owner to open it before you make a bill.";
@@ -157,8 +158,17 @@ function Screen({ branchId }: { branchId: string }) {
   // A past bill opened by its receipt, over the one being made.
   const [viewing, setViewing] = useState<string | null>(null);
   const canOpenBills = hasPermission(me.user, "bill.return") || hasPermission(me.user, "bill.history");
-  // On a phone the bill opens over the products.
+  // On a phone the bill is a sheet over the products. No [role=dialog]: a scan still goes to the bill while it is open.
   const [billOpen, setBillOpen] = useState(false);
+  const covered = !useWide() && billOpen;
+  useEffect(() => {
+    if (!covered) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && document.querySelector('[role="dialog"]') === null) setBillOpen(false);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [covered]);
   const boxRef = useRef<HTMLInputElement>(null);
   const queue = useRef<Promise<void>>(Promise.resolve());
   const settings = useRef<BillSettings | null>(null);
@@ -326,7 +336,7 @@ function Screen({ branchId }: { branchId: string }) {
       return next;
     });
     setChanges((list) => [...new Set([...list, ...said])]);
-    setNotice(full ? { tone: "bad", text: `A bill can have up to 200 lines. ${product.name} was not added.` } : problem === null ? { tone: "ok", text } : { tone: "bad", text: `${text} ${problem}` });
+    setNotice(full ? { tone: "bad", text: `A bill can have up to 200 lines. ${product.name} was not added.` } : problem === null ? { tone: "added", text } : { tone: "bad", text: `${text} ${problem}` });
   };
 
   // One at a time and in order, so a scan made while another is under way is kept.
@@ -591,7 +601,7 @@ function Screen({ branchId }: { branchId: string }) {
   const noticeLine = notice !== null && (
     <p
       role={notice.tone === "bad" ? "alert" : "status"}
-      className={`rounded-xl border px-3 py-2 text-[14px] font-medium text-ink [overflow-wrap:anywhere] ${notice.tone === "bad" ? "border-danger bg-danger-bg" : "border-line bg-surface"}`}
+      className={`rounded-xl border px-3 py-2 text-[14px] font-medium text-ink [overflow-wrap:anywhere] ${notice.tone === "bad" ? "border-danger bg-danger-bg" : "border-line bg-surface"} ${notice.tone === "added" ? "max-lg:sr-only" : ""}`}
     >
       {notice.text}
     </p>
@@ -700,12 +710,12 @@ function Screen({ branchId }: { branchId: string }) {
         ? `To give ${money(exchange.give, currency)}`
         : "Nothing to pay";
 
-  // One white sheet, joined to the top row: the products, and the bill at the right in a panel, as other pages show a detail. A phone shows one: with the bill open, the
-  // products' sheet keeps only its head and runs into the bill.
+  // One white sheet, joined to the top row: the products, and the bill at the right in a panel, as other pages show a detail. A phone shows
+  // the products, with the bill floating over them: a bar, and a sheet once that is tapped.
   return (
     <div className="fills-window flex min-w-0 flex-1 flex-col lg:min-h-0 lg:flex-row lg:gap-[22px] lg:overflow-hidden lg:rounded-b-[22px] lg:bg-panel lg:px-[max(34px,calc((100%-1360px)/2))]">
       <div
-        className={`relative flex min-w-0 flex-col rounded-t-[22px] bg-panel p-3.5 lg:flex-1 lg:scroll-pt-24 lg:overflow-y-auto lg:-ml-1.5 lg:rounded-none lg:px-1.5 lg:py-[30px] lg:ring-0! ${billOpen ? "pb-0" : "flex-1 ring-1 ring-line"}`}
+        className={`relative flex min-w-0 flex-col rounded-t-[22px] bg-panel p-3.5 lg:flex-1 lg:scroll-pt-24 lg:overflow-y-auto lg:-ml-1.5 lg:rounded-none lg:px-1.5 lg:py-[30px] lg:ring-0! flex-1 ring-1 ring-line`}
       >
         <h1 className="sr-only lg:not-sr-only lg:mb-5! lg:text-[26px] lg:font-semibold lg:leading-tight lg:text-ink">Billing</h1>
         <div className="min-w-0">
@@ -748,35 +758,47 @@ function Screen({ branchId }: { branchId: string }) {
             )}
           </div>
           {shop !== null && (
-            <div className={billOpen ? "hidden lg:block" : "block"}>
+            <div inert={covered}>
               <Tiles search={shown?.words ?? typedQty(search)?.words ?? search} showTiles={shop.showTiles} categories={shop.categories} currency={currency} counts={onBill(cart.lines)} first={next?.product ?? null} onPick={pick} />
             </div>
           )}
         </div>
 
         {shop !== null && !billOpen && (
-          <div data-testid="bill-bar" className="sticky bottom-[75px] z-20 -mx-3.5 -mb-3.5 mt-auto space-y-2 bg-panel/95 px-3 py-2 lg:hidden">
-            {failedLines}
-            {unknownLines}
-            {noticeLine}
-            {droppedLines}
-            {locked && <p className="text-[13px] font-medium text-danger">{cart.exchange ? "The exchange got no answer. Tap View bill, then Open exchange." : "The last payment got no answer. Open the bill."}</p>}
-            {changes.length > 0 && <p className="text-[13px] font-medium text-warn">Something on the bill changed. Open it to see.</p>}
-            {unsaved && <p className="text-[13px] font-medium text-danger">{NOT_SAVED}</p>}
-            <button
-              type="button"
-              onClick={() => setBillOpen(true)}
-              className="flex min-h-[60px] w-full flex-wrap items-center justify-between gap-x-3 rounded-full bg-primary px-6 py-2 text-left text-[17px] font-medium text-on-primary shadow-card ring-1 ring-inset ring-ink/10"
-            >
-              <span>{`${count === 1 ? "1 item" : `${count} items`}, view bill${held.length > 0 ? `, ${held.length} held` : ""}`}</span>
-              <span className="num min-w-0 text-[25px] font-bold [overflow-wrap:anywhere]">{bar}</span>
-            </button>
+          <div data-testid="bill-bar" className="sticky bottom-[87px] z-20 mt-auto space-y-2 pt-3 lg:hidden">
+            {notice?.tone === "added" && noticeLine}
+            <div className="space-y-2 rounded-2xl bg-panel p-2 shadow-card empty:hidden">
+              {failedLines}
+              {unknownLines}
+              {notice?.tone !== "added" && noticeLine}
+              {droppedLines}
+              {locked && <p className="text-[13px] font-medium text-danger">{cart.exchange ? "The exchange got no answer. Tap View bill, then Open exchange." : "The last payment got no answer. Open the bill."}</p>}
+              {changes.length > 0 && <p className="text-[13px] font-medium text-warn">Something on the bill changed. Open it to see.</p>}
+              {unsaved && <p className="text-[13px] font-medium text-danger">{NOT_SAVED}</p>}
+            </div>
+            {(count > 0 || held.length > 0 || !!cart.exchange || locked) && (
+              <button
+                type="button"
+                aria-expanded={false}
+                onClick={() => setBillOpen(true)}
+                className="press flex min-h-[64px] w-full items-center gap-3 rounded-[22px] bg-primary px-4 py-2 text-left text-on-primary shadow-card ring-1 ring-inset ring-ink/10"
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[16px] font-semibold leading-tight">{`${count === 1 ? "1 item" : `${count} items`}, view bill${held.length > 0 ? `, ${held.length} held` : ""}`}</span>
+                  {/* What is on it, the newest first. */}
+                  {count > 0 && <span className="block truncate text-[14px]">{cart.lines.map(lineName).reverse().join(", ")}</span>}
+                </span>
+                <span className="num max-w-[55%] text-right text-[23px] font-bold leading-tight [overflow-wrap:anywhere]">{bar}</span>
+                <ChevronUp size={22} aria-hidden className="shrink-0" />
+              </button>
+            )}
           </div>
         )}
       </div>
 
+      {covered && <div data-bill-behind aria-hidden onClick={() => setBillOpen(false)} className="fixed inset-0 z-[69] touch-none bg-black/50" />}
       {shop !== null && (
-        <div className={`${billOpen ? "flex flex-1" : "hidden"} bill-panel min-w-0 flex-col bg-panel lg:relative lg:my-4 lg:flex lg:w-[var(--bill-w)] lg:flex-none lg:overflow-y-auto lg:rounded-[22px]`}>
+        <div className={`${billOpen ? "flex" : "hidden"} bill-panel min-w-0 flex-col overflow-y-auto bg-panel max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:z-[70] max-lg:mx-auto max-lg:max-h-[90dvh] max-lg:max-w-[560px] max-lg:overscroll-contain max-lg:rounded-t-[22px] max-lg:shadow-card max-lg:transition-[translate] max-lg:duration-200 max-lg:starting:translate-y-10 motion-reduce:transition-none lg:relative lg:my-4 lg:flex lg:w-[var(--bill-w)] lg:flex-none lg:rounded-[22px]`}>
           <Cart
             cart={cart}
             settings={shop.settings}

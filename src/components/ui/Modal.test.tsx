@@ -39,6 +39,18 @@ describe("the places of a dialog", () => {
     return opener;
   };
 
+  it.each(["window", "bill", "beside"] as const)("has its way back at the left on a phone, in a head that stays (%s)", (place) => {
+    const onClose = vi.fn();
+    view = mount(<Modal title="Pay" place={place} onClose={onClose}>x</Modal>);
+    const back = document.querySelector<HTMLButtonElement>('[aria-label="Close"]')!;
+    expect(back.className).toContain("max-lg:order-first");
+    expect(back.querySelector("svg.lucide-arrow-left")!.getAttribute("class")).toContain("lg:hidden");
+    expect(back.querySelector("svg.lucide-x")!.getAttribute("class")).toContain("max-lg:hidden");
+    expect(back.parentElement!.className).toContain("max-lg:sticky");
+    act(() => back.click());
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   it("is a modal dialog over the bill", () => {
     view = mount(<Modal title="Pay" place="bill" onClose={() => {}}>x</Modal>);
     expect(document.querySelector('[role="dialog"]')?.getAttribute("aria-modal")).toBe("true");
