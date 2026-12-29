@@ -25,15 +25,19 @@ export function AssetFiles({ asset, onChanged }: { asset: AssetDetail; onChanged
   // The asset as it was when something was last sent. Until it is read again, which numbers are free is not known.
   const [sentOn, setSentOn] = useState<AssetDetail | null>(null);
   const unread = sentOn === asset;
+  // A file picked too early. What that says goes away once the asset has been read; an earlier failure is then back.
+  const [early, setEarly] = useState(false);
+  const shown = early && unread ? "The asset hasn't been read again yet. Pick the file again in a moment." : error;
   const failure = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (error !== null && !busy) failure.current?.scrollIntoView?.({ block: "nearest" });
-  }, [error, busy]);
+    if (shown !== null && !busy) failure.current?.scrollIntoView?.({ block: "nearest" });
+  }, [shown, busy]);
   const free = Array.from({ length: MAX_ASSET_FILES }, (_, i) => i + 1).find((no) => !asset.files.some((f) => f.no === no));
 
   const run = async (work: () => Promise<unknown>) => {
     setBusy(true);
     setError(null);
+    setEarly(false);
     setSentOn(asset);
     try {
       await work();
@@ -53,7 +57,7 @@ export function AssetFiles({ asset, onChanged }: { asset: AssetDetail; onChanged
   const pick = async (file: File | undefined) => {
     if (!file || free === undefined || busy) return;
     if (unread) {
-      setError("The asset hasn't been read again yet. Pick the file again in a moment.");
+      setEarly(true);
       return onChanged();
     }
     setError(null);
@@ -135,8 +139,8 @@ export function AssetFiles({ asset, onChanged }: { asset: AssetDetail; onChanged
         </p>
       )}
       <div ref={failure} className="space-y-2">
-        <FieldNotes id="asset-file" error={error} />
-        {error !== null && unsent !== null && !busy && (
+        <FieldNotes id="asset-file" error={shown} />
+        {shown !== null && unsent !== null && !busy && (
           <button type="button" className={secondaryButton} onClick={() => void send(unsent)}>
             Try again
           </button>

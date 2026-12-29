@@ -133,7 +133,7 @@ function Screen({ branchId }: { branchId: string }) {
   const [notice, setNotice] = useState<Notice>(null);
   const [changes, setChanges] = useState<string[]>([]);
   const [failed, setFailed] = useState<string[]>([]);
-  // Codes no product has: each stays named until seen, whatever is scanned after it.
+  // What is said of codes that nothing was added for: it stays until seen, whatever is scanned after it.
   const [unknown, setUnknown] = useState<string[]>([]);
   const [removed, setRemoved] = useState<{ line: CartLine; index: number } | null>(null);
   // `swap`: chosen from the exchange strip, so it takes what is still to be swapped of that line.
@@ -372,7 +372,9 @@ function Screen({ branchId }: { branchId: string }) {
     } catch (error) {
       if (noSuch(error)) {
         beep();
-        setUnknown((list) => (list.includes(code) ? list : [...list, code]));
+        // A product for own use is there, but not to be sold: the API's text names it.
+        const said = error instanceof ApiError && error.details?.ownUse === true ? error.message : `No product has the barcode “${code}”.`;
+        setUnknown((list) => (list.includes(said) ? list : [...list, said]));
         // Words that are no barcode go back in the box, where the search shows what matches them.
         if (!/\d/.test(code)) setTyped((now) => (now === "" ? code : now));
       } else {
@@ -565,7 +567,7 @@ function Screen({ branchId }: { branchId: string }) {
   );
   const unknownLines = unknown.length > 0 && (
     <div role="alert" className="flex flex-wrap items-center gap-2 rounded-xl border border-danger bg-danger-bg px-3 py-2">
-      <p className="max-h-20 min-w-0 flex-1 overflow-y-auto text-[14px] font-medium text-ink [overflow-wrap:anywhere]">{unknown.map((c) => `No product has the barcode “${c}”.`).join(" ")}</p>
+      <p className="max-h-20 min-w-0 flex-1 overflow-y-auto text-[14px] font-medium text-ink [overflow-wrap:anywhere]">{unknown.join(" ")}</p>
       <button type="button" onClick={() => setUnknown([])} className={secondaryButton}>
         OK, seen
       </button>

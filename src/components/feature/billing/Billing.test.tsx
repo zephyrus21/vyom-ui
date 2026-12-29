@@ -119,6 +119,16 @@ describe("scanning", () => {
     expect(beeps).toBe(1);
   });
 
+  it("says that a scanned product is for own use, not that there is none", async () => {
+    const said = "Till roll is for own use and can't be sold.";
+    await open({ extra: { "GET /billing/scan": () => json(400, { error: { code: "VALIDATION", message: said, details: { ownUse: true } } }) } });
+    await scanned("890100");
+    expect(lines()).toEqual([]);
+    expect(text()).toContain(said);
+    expect(text()).not.toContain("No product has the barcode");
+    expect(beeps).toBe(1);
+  });
+
   it("keeps naming an unknown code after the next one is added, until it is dismissed", async () => {
     await open();
     await scanned("890100");

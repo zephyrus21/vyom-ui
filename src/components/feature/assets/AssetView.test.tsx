@@ -485,6 +485,7 @@ describe("after an upload", () => {
     expect(calls("PUT", `/assets/${A}/files/1`)).toHaveLength(1);
     // Picking asked for the asset again.
     expect(input.getAttribute("aria-disabled")).toBe("false");
+    expect(text()).not.toContain("hasn't been read again yet");
   });
 });
 
@@ -547,5 +548,6 @@ describe("a sale from an archived branch, with the chosen one closed", () => {
     const sale = { id: id(97), onDay: "2026-12-03", buyer: "", way: "cash" as const, accountName: null };
     await open(detail({ branchId: B2, branchName: "Old", state: "gone", sale, steps: [step({ to: "gone", why: "sold", personName: "" })] }), { me });
     expect(has("Undo the sale")).toBe(false);
+    expect(text()).toContain("Main is closed. Ask the owner to open it to undo this sale.");
   });
 });

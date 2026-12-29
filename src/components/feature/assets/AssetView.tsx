@@ -120,6 +120,9 @@ export function AssetView({
   // Staff record no money in a closed branch, and send nothing from it for repair.
   const shut = (branchId: string | undefined) => me.user.role !== "Owner" && me.branches.some((b) => b.id === branchId && !b.isOpen);
   const open_ = here && !shut(a?.branchId);
+  // The branch a sale would be undone from: the asset's own, or for an archived one the chosen one.
+  const undoFrom = here ? a.branchId : active;
+  const mayUndo = a !== null && a.state === "gone" && !!a.sale && can("cashbook.entry") && can("assets.delete");
   const ask = (button: HTMLElement, next: Doing) => {
     button.focus();
     setDoing(next);
@@ -146,7 +149,7 @@ export function AssetView({
     if (x.state === "broken" && may("shop")) out.push(step("Back in the shop", "works", true));
     if (x.state === "lost" && may("shop")) out.push(step("Found", "found", true));
     if (x.state === "gone") {
-      if (x.sale && can("cashbook.entry") && can("assets.delete") && !shut(me.branches.some((b) => b.id === x.branchId) ? x.branchId : active)) out.push(act("Undo the sale", { what: "undo" }, true));
+      if (mayUndo && !shut(undoFrom)) out.push(act("Undo the sale", { what: "undo" }, true));
       if (!x.sale && why !== "sold" && why !== "cancelled" && bill?.cancelled !== true && may("shop")) out.push(step("Bring back", "bring", true));
       return out;
     }
@@ -243,6 +246,9 @@ export function AssetView({
                 </div>
                 <div className="flex flex-wrap gap-2">{actions(a)}</div>
                 {here && shut(a.branchId) && <p className={`text-[14px] text-ink-muted ${wrap}`}>{`${a.branchName} is closed. Ask the owner to open it for repairs, sales and costs.`}</p>}
+                {!here && mayUndo && shut(undoFrom) && (
+                  <p className={`text-[14px] text-ink-muted ${wrap}`}>{`${me.branches.find((b) => b.id === undoFrom)!.name} is closed. Ask the owner to open it to undo this sale.`}</p>
+                )}
 
                 <dl className="space-y-1.5 border-t border-line pt-3 text-[15px]">
                   {facts(a)
