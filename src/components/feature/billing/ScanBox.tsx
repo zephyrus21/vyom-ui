@@ -42,7 +42,8 @@ export function ScanBox({ hint, value, onChange, onScan, boxRef, off, onBroken, 
     if (at instanceof HTMLInputElement && at.getAttribute("inputmode") === "decimal") at.select();
   };
   const keys = useScanKeys({
-    held: () => document.querySelector('[role="dialog"]') !== null,
+    // Not in the search of bills and people, a dialog on a phone: what a hand types there is its own.
+    held: () => document.querySelector('[role="dialog"]') !== null && !document.activeElement?.matches('[role="dialog"] [role="combobox"]'),
     onScan: (code) => {
       reselect();
       onScan(code);

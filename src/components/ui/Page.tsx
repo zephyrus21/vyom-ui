@@ -50,7 +50,7 @@ export function Beside({ detail, wideDetail = false, className = "", children }:
     <div className={detail ? columns : undefined}>
       <div className={`min-w-0 ${className}`}>{children}</div>
       {/* Under the top bar, and above it in the stack, for the dialogs opened from the detail. */}
-      {detail ? <div className="min-w-0 lg:sticky lg:top-20 lg:z-50 lg:self-start">{detail}</div> : null}
+      {detail ? <div className="min-w-0 lg:sticky lg:top-[calc(var(--bar)+16px)] lg:z-50 lg:self-start">{detail}</div> : null}
     </div>
   );
 }

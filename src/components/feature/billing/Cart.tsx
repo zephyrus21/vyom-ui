@@ -230,7 +230,7 @@ export function Cart({
         </fieldset>
       </div>
 
-      <div className="sticky bottom-[75px] z-10 space-y-2 border-t border-line-soft bg-panel px-4 py-3 lg:static lg:space-y-1 lg:px-6 lg:pb-4 lg:pt-2">
+      <div className="sticky bottom-[75px] z-10 space-y-2 border-t border-line-soft bg-panel px-4 py-3 lg:bg-surface lg:static lg:space-y-1 lg:px-6 lg:pb-4 lg:pt-2">
         {messages}
         {exchange?.stale && (
           <p role="alert" className={alert}>

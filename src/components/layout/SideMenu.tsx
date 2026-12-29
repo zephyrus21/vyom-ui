@@ -78,21 +78,19 @@ export function SideMenu() {
   const pathname = usePathname();
   useWaitingWatch();
   useUnpricedWatch();
-  // Billing keeps the narrow menu at every width, for its tiles.
-  const wide = pathname !== "/billing";
   const groups = menuGroups(navItems(me.user));
 
   return (
     <nav
       aria-label="Main"
-      className={`sticky top-[var(--bar)] hidden h-[calc(100dvh-var(--bar))] w-[76px] shrink-0 flex-col overflow-y-auto [scrollbar-width:none] lg:flex ${wide ? "xl:w-[208px]" : ""}`}
+      className="sticky top-[var(--bar)] hidden h-[calc(100dvh-var(--bar))] w-[76px] shrink-0 flex-col overflow-y-auto [scrollbar-width:none] lg:flex xl:w-[208px]"
     >
       {groups.map((group, i) => (
         <div key={i} className={i === groups.length - 1 ? "mt-auto" : undefined}>
-          {i > 0 && <div aria-hidden className={`mx-3 my-1 h-px bg-on-primary/20 ${wide ? "xl:hidden" : ""}`} />}
-          {group.title && <p className={`hidden px-4 pt-2 text-[13px] text-on-primary/80 ${wide ? "xl:block" : ""}`}>{group.title}</p>}
+          {i > 0 && <div aria-hidden className="mx-3 my-1 h-px bg-on-primary/20 xl:hidden" />}
+          {group.title && <p className="hidden px-4 pt-2 text-[13px] text-on-primary/80 xl:block">{group.title}</p>}
           {/* The group's name is hidden in the narrow menu, so the list is named by it. */}
-          <ul aria-label={group.title ?? undefined} className={`px-0.5 ${wide ? "xl:space-y-0.5 xl:px-1 xl:py-0.5" : ""}`}>
+          <ul aria-label={group.title ?? undefined} className="px-0.5 xl:space-y-0.5 xl:px-1 xl:py-0.5">
             {group.items.map((item) => {
               const active = pathname === item.href;
               const Icon = ICONS[item.key];
@@ -101,11 +99,11 @@ export function SideMenu() {
                   <Link
                     href={item.href}
                     aria-current={active ? "page" : undefined}
-                    className={`on-frame relative flex min-h-11 flex-col items-center justify-center gap-0.5 rounded-xl px-0 py-1 text-center text-[12px] leading-4 font-medium [font-stretch:88%] [overflow-wrap:anywhere] ${wide ? "xl:flex-row xl:justify-start xl:gap-3 xl:px-3 xl:text-[15.5px] xl:[font-stretch:100%]" : ""} ${active ? "bg-panel text-ink shadow-card" : "text-on-primary hover:bg-on-primary/15"}`}
+                    className={`on-frame relative flex min-h-11 flex-col items-center justify-center gap-0.5 rounded-xl px-0 py-1 text-center text-[12px] leading-4 font-medium [font-stretch:88%] [overflow-wrap:anywhere] xl:flex-row xl:justify-start xl:gap-3 xl:px-3 xl:text-[15.5px] xl:[font-stretch:100%] ${active ? "bg-panel text-ink shadow-card" : "text-on-primary hover:bg-on-primary/15"}`}
                   >
                     {Icon && <Icon size={22} strokeWidth={1.8} aria-hidden />}
                     {item.label}
-                    <Counts keys={[item.key]} className={`absolute right-1 top-0 ${wide ? "xl:static xl:ml-auto" : ""}`} />
+                    <Counts keys={[item.key]} className="absolute right-1 top-0 xl:static xl:ml-auto" />
                   </Link>
                 </li>
               );

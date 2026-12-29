@@ -83,7 +83,7 @@ export function BillDone({ bill, returned, held, stays, onClose }: { bill: BillD
         )}
         {held && <p className="text-[14px] font-medium text-ink">The bill you were making is under Held.</p>}
         {/* At the foot and in view, so that taking the focus does not scroll what is to be handed back away. */}
-        <div className="sticky -bottom-5 -mx-5 -mb-5 mt-auto bg-panel px-5 py-3">
+        <div className="sticky -bottom-5 -mx-5 -mb-5 mt-auto bg-panel px-5 py-3 lg:bg-surface">
           <button type="button" data-modal-initial onClick={(event) => !tooSoon(event, openedAt) && onClose()} className={`${primaryButton} min-h-14 w-full text-[18.5px]`}>
             New bill
           </button>

@@ -14,7 +14,7 @@ export type KeyRules = {
   off?: boolean;
   // For a form where no field is to take a scan. Three keys as fast as a scanner's are one: the field gets back what it
   // held, and they and all that follows go to `onScan` at Enter, however long that takes. A search box is left alone:
-  // its own Enter takes its whole text.
+  // its own Enter takes its whole text. Not so the top bar's (a combobox): it finds bills and people, it takes no scan.
   ignoreFast?: boolean;
   // Only the end of such a scan was read, because it paused: nothing is looked up, and this is to be said.
   onBroken?: (message: string) => void;
@@ -141,7 +141,7 @@ export function useScanKeys(rules: KeyRules) {
         const quick = r.field === at && now - r.at < FAST_MS;
         run.current = quick ? { ...r, at: now, text: r.text + event.key, n: r.n + 1 } : { at: now, field: at, before: at.value, text: event.key, n: 1, prior: last };
         chain.current = { ...(last ?? { field: at, before: at.value }), at: now, wall: performance.now() };
-        if (at.type === "search" || run.current.n < 3) return;
+        if ((at.type === "search" && at.getAttribute("role") !== "combobox") || run.current.n < 3) return;
         // A scan: it stays open until its Enter.
         const { before, text, prior } = run.current;
         stop();

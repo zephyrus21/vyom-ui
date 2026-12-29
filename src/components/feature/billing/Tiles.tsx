@@ -159,7 +159,7 @@ export function Tiles({
         {wanted && loaded !== null && (
           <div aria-busy={stale} className={`space-y-3 ${stale ? "opacity-60" : ""}`}>
             {rows.length === 0 && <p className="text-[15px] text-ink-muted">{search ? "No products match." : "No products yet."}</p>}
-            <ul className={view === "list" ? "divide-y divide-line-soft" : "grid grid-cols-[repeat(auto-fill,minmax(104px,1fr))] gap-2 lg:grid-cols-[repeat(auto-fill,minmax(128px,1fr))] lg:gap-2.5 min-[1181px]:grid-cols-[repeat(auto-fill,minmax(142px,1fr))]"}>
+            <ul className={view === "list" ? "divide-y divide-line-soft" : "grid grid-cols-[repeat(auto-fill,minmax(104px,1fr))] gap-2 lg:grid-cols-[repeat(auto-fill,minmax(128px,1fr))] lg:gap-2.5 min-[1181px]:grid-cols-[repeat(auto-fill,minmax(132px,1fr))]"}>
               {rows.map((row) => {
                 const price = row.asksPrice ? null : priceRange(row.variants.map((v) => v.price), currency);
                 const count = counts[row.id];

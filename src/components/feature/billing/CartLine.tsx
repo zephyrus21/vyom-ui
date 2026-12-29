@@ -89,7 +89,7 @@ export function CartLine({
         </p>
       </div>
 
-      <div className="-mt-2 flex flex-wrap items-center gap-x-3">
+      <div className="-mt-2 flex flex-wrap items-center gap-x-3 lg:has-[input[inputmode]]:mt-1">
         {line.row.asksPrice && (
           <span className="flex items-center gap-1.5">
             <span aria-hidden className="text-[14px] font-medium text-ink-muted">

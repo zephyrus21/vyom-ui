@@ -182,9 +182,11 @@
 /* The frame (app/(app)/layout.tsx). The measures of the bill's sheet: Billing lays it out with them, and
  * <Modal place="bill"> lies exactly over it. */
 :root {
-  --bar: 64px;
   --edge: 10px;
+  --bar: 74px; /* with the edge above it */
   --bill-w: 356px;
+  /* From the sheet's side to what lies on it, where 100% is the window: a page is 1360 px wide at most, beside the menu. */
+  --page-x: max(34px, calc((100% - 208px - var(--edge) - 1360px) / 2));
 }
 @media (min-width: 1181px) {
   :root {
@@ -206,10 +208,45 @@
 [data-beside] textarea:not([role="dialog"] *) {
   background: var(--color-panel);
 }
+/* The bill's panel, and what lies over it, has that second fill too, on a wide screen. */
+@media (min-width: 1024px) {
+  .bill-panel {
+    background: var(--color-surface);
+  }
+  .bill-panel input:not([type="radio"], [type="checkbox"], .bg-transparent, .bill-panel [role="dialog"] *),
+  .bill-panel textarea:not(.bill-panel [role="dialog"] *) {
+    background: var(--color-panel);
+  }
+}
 /* A page with .fills-window (Billing) fills the window on a wide screen; its sheets scroll inside. */
 @media (min-width: 1024px) {
   .app-frame:has(.fills-window) {
     height: 100dvh;
     overflow: hidden;
+  }
+}
+/* The frame's lower edge stays at the foot of the window, as its top does, and the page scrolls away under it: the
+ * shadow fills what lies outside the sheet's round corners. Over a page's detail (z-50), but under any open dialog. */
+@media (min-width: 1024px) {
+  .app-frame::after {
+    content: "";
+    position: fixed;
+    z-index: 55;
+    left: 76px;
+    right: var(--edge);
+    bottom: var(--edge);
+    height: 22px;
+    border-radius: 0 0 22px 22px;
+    box-shadow: 0 0 0 22px var(--color-primary);
+    clip-path: inset(0 0 calc(-1 * var(--edge)) 0);
+    pointer-events: none;
+  }
+  .app-frame:has([role="dialog"])::after {
+    z-index: 40;
+  }
+}
+@media (min-width: 1280px) {
+  .app-frame::after {
+    left: 208px;
   }
 }

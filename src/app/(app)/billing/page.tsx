@@ -18,6 +18,6 @@ export default function BillingPage() {
       </Sheet>
     );
   }
-  // Billing brings its own two sheets.
+  // Billing brings its own sheet.
   return <Billing />;
 }

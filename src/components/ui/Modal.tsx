@@ -19,11 +19,11 @@ const PLACES = {
   // Exactly over the bill's sheet (globals.css holds its measures); the whole screen on a phone.
   bill: {
     outer: "fixed inset-0 z-[220] flex bg-panel/35",
-    panel: "h-dvh w-full bg-panel lg:fixed lg:top-[var(--bar)] lg:right-[var(--edge)] lg:bottom-[var(--edge)] lg:h-auto lg:w-[var(--bill-w)] lg:rounded-[22px] lg:shadow-card",
+    panel: "bill-panel h-dvh w-full bg-panel lg:fixed lg:top-[calc(var(--bar)+16px)] lg:right-[calc(var(--edge)+var(--page-x))] lg:bottom-[calc(var(--edge)+16px)] lg:h-auto lg:w-[var(--bill-w)] lg:rounded-[22px]",
   },
   // Beside its list on a wide screen; else a dialog over the whole screen.
   beside: { outer: "fixed inset-0 z-[220] flex", panel: "h-dvh w-full bg-panel" },
-  region: { outer: undefined, panel: "relative z-[2] max-h-[calc(100dvh-96px)] w-full rounded-[22px] bg-surface" },
+  region: { outer: undefined, panel: "relative z-[2] max-h-[calc(100dvh-var(--bar)-56px)] w-full rounded-[22px] bg-surface" },
 };
 
 // Over the bill a press on the dimmed page closes nothing: it covers the products, and what was typed would be lost.

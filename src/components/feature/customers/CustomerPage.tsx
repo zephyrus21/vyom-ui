@@ -52,7 +52,7 @@ const rows = "divide-y divide-line border-y border-line";
 const linkButton = "min-h-11 text-left text-[14px] text-link [overflow-wrap:anywhere]";
 // Beside the list from 1024 px: a sheet of its own fill, its head and tabs fixed and only the tab's content scrolling. Alone below that.
 // The minimum keeps the foot in sight on a short screen; on a very low one the panel itself scrolls.
-const panel = "flex min-w-0 flex-col gap-4 lg:h-[calc(100dvh-200px)] lg:min-h-[min(480px,calc(100dvh-96px))] lg:overflow-y-auto lg:rounded-[22px] lg:bg-surface lg:p-5";
+const panel = "flex min-w-0 flex-col gap-4 lg:h-[calc(100dvh-var(--bar)-136px)] lg:min-h-[min(480px,calc(100dvh-var(--bar)-56px))] lg:overflow-y-auto lg:rounded-[22px] lg:bg-surface lg:p-5";
 
 // What an undo says: the entry it undid, when that entry is on a loaded page.
 function undoText(e: Entry, items: Entry[], currency: string): string {

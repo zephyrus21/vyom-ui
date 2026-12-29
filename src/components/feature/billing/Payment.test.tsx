@@ -273,6 +273,7 @@ describe("in the bill's place", () => {
   const placed = () => {
     expect(dialog()!.getAttribute("aria-modal")).toBe("true");
     expect(dialog()!.className).toContain("lg:w-[var(--bill-w)]");
+    expect(dialog()!.className).toContain("bill-panel");
     expect(dialog()!.parentElement!.className).toContain("fixed inset-0");
   };
 

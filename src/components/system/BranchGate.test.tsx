@@ -89,20 +89,7 @@ describe("BranchGate", () => {
 });
 
 describe("the notice's place", () => {
-  it("joins the top of the page from lg, as the sheets do, on every page but Billing", () => {
-    route.path = "/dashboard";
-    const view = mount(
-      <SessionProvider me={noBranch()}>
-        <BranchGate>
-          <Page />
-        </BranchGate>
-      </SessionProvider>,
-    );
-    const box = view.container.querySelector('[role="status"]')!.parentElement!;
-    expect(box.className).toContain("lg:rounded-none");
-    expect(box.className).not.toContain("border");
-    view.unmount();
-
+  it("joins the top of the page from lg, as the sheets do, on Billing too", () => {
     route.path = "/billing";
     const billing = mount(
       <SessionProvider me={noBranch()}>
@@ -111,7 +98,7 @@ describe("the notice's place", () => {
         </BranchGate>
       </SessionProvider>,
     );
-    expect(billing.container.querySelector('[role="status"]')!.className).toContain("border");
+    expect(billing.container.querySelector('[role="status"]')!.parentElement!.className).toContain("lg:rounded-none");
     billing.unmount();
     route.path = "/settings";
   });

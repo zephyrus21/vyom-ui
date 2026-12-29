@@ -135,11 +135,11 @@ describe("Topbar search and the top of the page", () => {
     expect(document.querySelector('a[href="/billing"]')?.textContent).toContain("New bill");
   });
 
-  it("keeps the bar on Billing, without a search", () => {
+  it("has the search on Billing too, and no New bill there", () => {
     screen(true);
     nav.path = "/billing";
     mounted = mount(<SessionProvider me={makeMe()}><Topbar /></SessionProvider>);
-    expect(field()).toBeNull();
+    expect(field()).not.toBeNull();
     expect(document.querySelector('a[href="/billing"]')).toBeNull();
   });
 
@@ -177,14 +177,8 @@ describe("Topbar search and the top of the page", () => {
     expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Find anything");
   });
 
-  it("Ctrl K does nothing on Billing, and not while another dialog is open", () => {
+  it("Ctrl K does nothing while another dialog is open", () => {
     screen(false);
-    nav.path = "/billing";
-    mounted = mount(<SessionProvider me={makeMe()}><Topbar /></SessionProvider>);
-    key({ key: "k", ctrlKey: true });
-    expect(document.querySelector('[role="dialog"]')).toBeNull();
-    nav.path = "/dashboard";
-    mounted.unmount();
     mounted = mount(<SessionProvider me={makeMe()}><Topbar /></SessionProvider>);
     openStatus(mounted.container);
     key({ key: "k", ctrlKey: true });

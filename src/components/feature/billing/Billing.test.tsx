@@ -545,6 +545,25 @@ describe("a scan while a number box on the bill has the focus", () => {
     expect(box("Quantity of Hinge").selectionEnd! - box("Quantity of Hinge").selectionStart!).toBe(1);
   });
 
+  it.each(["the top bar", "its own dialog, as on a phone"])("goes to the bill also from the search in %s, which keeps what a hand typed there", async (place) => {
+    await open();
+    // The top bar stands outside this page: its field, as FindField makes it.
+    const find = document.createElement("input");
+    find.type = "search";
+    find.setAttribute("role", "combobox");
+    const around = document.createElement("div");
+    if (place !== "the top bar") around.setAttribute("role", "dialog");
+    around.append(find);
+    document.body.append(around);
+    act(() => find.focus());
+    spaced("asha", 200);
+    await settle(400);
+    await settled("HINGE");
+    expect(lines()).toEqual(["Hinge"]);
+    expect(find.value).toBe("asha");
+    around.remove();
+  });
+
   it("takes a quantity typed by hand with Enter as a quantity", async () => {
     const { sent } = await open();
     await scanned("HINGE");

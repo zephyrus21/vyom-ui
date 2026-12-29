@@ -30,8 +30,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <Topbar />
         <div className="flex min-h-0 flex-1">
           <SideMenu />
-          {/* A paragraph straight on the frame is BranchGate's notice. */}
-          <main className="flex min-h-0 min-w-0 flex-1 flex-col lg:pb-[var(--edge)] lg:pr-[var(--edge)] [&>p]:m-2.5 lg:[&>p]:mt-0 lg:[&>p]:mr-0 lg:[&>p]:ml-[var(--edge)]">
+          <main className="flex min-h-0 min-w-0 flex-1 flex-col lg:pb-[var(--edge)] lg:pr-[var(--edge)]">
             <BranchGate>{children}</BranchGate>
           </main>
         </div>

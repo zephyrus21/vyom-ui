@@ -830,7 +830,7 @@ export function PaymentDialog({ start, cart, settings, units, where, takenOff, p
           fixed={accountKind === "live"}
         />
 
-        <div style={keyboard > 0 ? { bottom: keyboard - 20 } : undefined} className="sticky -bottom-5 -mx-5 -mb-5 mt-auto space-y-2 border-t border-line-soft bg-panel px-5 py-3">
+        <div style={keyboard > 0 ? { bottom: keyboard - 20 } : undefined} className="sticky -bottom-5 -mx-5 -mb-5 mt-auto space-y-2 border-t border-line-soft bg-panel px-5 py-3 lg:bg-surface">
           {moved && (
             <p role="alert" className={box}>
               {ELSEWHERE}

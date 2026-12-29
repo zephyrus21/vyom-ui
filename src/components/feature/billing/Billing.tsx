@@ -700,16 +700,16 @@ function Screen({ branchId }: { branchId: string }) {
         ? `To give ${money(exchange.give, currency)}`
         : "Nothing to pay";
 
-  // Two white sheets on the frame: the products, and the bill at the right. A phone shows one: with the bill open, the
+  // One white sheet, joined to the top row: the products, and the bill at the right in a panel, as other pages show a detail. A phone shows one: with the bill open, the
   // products' sheet keeps only its head and runs into the bill.
   return (
-    <div className="fills-window flex min-w-0 flex-1 flex-col lg:min-h-0 lg:flex-row lg:gap-[var(--edge)]">
+    <div className="fills-window flex min-w-0 flex-1 flex-col lg:min-h-0 lg:flex-row lg:gap-[22px] lg:overflow-hidden lg:rounded-b-[22px] lg:bg-panel lg:px-[max(34px,calc((100%-1360px)/2))]">
       <div
-        className={`relative flex min-w-0 flex-col rounded-t-[22px] bg-panel p-3.5 lg:flex-1 lg:scroll-pt-24 lg:overflow-y-auto lg:rounded-[22px] lg:p-[22px] lg:ring-1 lg:ring-line ${billOpen ? "pb-0" : "flex-1 ring-1 ring-line"}`}
+        className={`relative flex min-w-0 flex-col rounded-t-[22px] bg-panel p-3.5 lg:flex-1 lg:scroll-pt-24 lg:overflow-y-auto lg:-ml-1.5 lg:rounded-none lg:px-1.5 lg:py-[30px] lg:ring-0! ${billOpen ? "pb-0" : "flex-1 ring-1 ring-line"}`}
       >
-        <h1 className="sr-only">Billing</h1>
+        <h1 className="sr-only lg:not-sr-only lg:mb-5! lg:text-[26px] lg:font-semibold lg:leading-tight lg:text-ink">Billing</h1>
         <div className="min-w-0">
-          <div className="mb-3 min-w-0 empty:hidden lg:mb-[34px]">
+          <div className="mb-3 min-w-0 empty:hidden lg:mb-[26px]">
             {cart.exchange && (
               <ExchangeStrip
                 exchange={cart.exchange}
@@ -722,7 +722,7 @@ function Screen({ branchId }: { branchId: string }) {
             )}
           </div>
           {/* Stays at the top as the products scroll; it covers the sheet's padding above it too. */}
-          <div className="min-w-0 space-y-3 lg:sticky lg:-top-[22px] lg:z-10 lg:-mt-[22px] lg:bg-panel lg:pb-3.5 lg:pt-[22px]">
+          <div className="min-w-0 space-y-3 lg:sticky lg:-top-[30px] lg:z-10 lg:-mx-1.5 lg:-mt-3.5 lg:bg-panel lg:px-1.5 lg:py-3.5">
             <ScanBox value={typed} onChange={setTyped} onScan={scan} hint={hint} boxRef={boxRef} off={(paying && !done) || viewing !== null} onBroken={(text) => setNotice({ tone: "bad", text })} readingRef={readingRef} />
             {loadError !== null && (
               <div className="flex flex-wrap items-center gap-3">
@@ -776,7 +776,7 @@ function Screen({ branchId }: { branchId: string }) {
       </div>
 
       {shop !== null && (
-        <div className={`${billOpen ? "flex flex-1" : "hidden"} min-w-0 flex-col bg-panel lg:relative lg:flex lg:w-[var(--bill-w)] lg:flex-none lg:overflow-y-auto lg:rounded-[22px] lg:ring-1 lg:ring-line`}>
+        <div className={`${billOpen ? "flex flex-1" : "hidden"} bill-panel min-w-0 flex-col bg-panel lg:relative lg:my-4 lg:flex lg:w-[var(--bill-w)] lg:flex-none lg:overflow-y-auto lg:rounded-[22px]`}>
           <Cart
             cart={cart}
             settings={shop.settings}

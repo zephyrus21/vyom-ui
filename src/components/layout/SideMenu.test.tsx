@@ -59,16 +59,16 @@ describe("SideMenu", () => {
     expect(container.querySelector('a[href="/expenses"] [aria-label="3 waiting for approval"]')).not.toBeNull();
   });
 
-  it("is 208 px wide off Billing", async () => {
+  it("is 208 px wide from xl", async () => {
     page.path = "/settings";
     const { container } = await show();
     expect(container.querySelector("nav")!.className).toContain("xl:w-[208px]");
   });
 
-  it("stays 76 px wide on Billing", async () => {
+  it("is as wide on Billing", async () => {
     page.path = "/billing";
     const { container } = await show();
-    expect(container.querySelector("nav")!.className).not.toContain("xl:w-[208px]");
+    expect(container.querySelector("nav")!.className).toContain("xl:w-[208px]");
   });
 });
 
