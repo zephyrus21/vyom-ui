@@ -480,6 +480,76 @@ describe("one tap, the bill's refusals and Undo", () => {
   });
 });
 
+describe("clearing the bill", () => {
+  const CLEAR = "Clear the bill";
+  const has = (name: string) => [...view!.container.querySelectorAll("button")].some((b) => (b.getAttribute("aria-label") ?? b.textContent) === name);
+  const undos = () => [...view!.container.querySelectorAll("button")].filter((b) => b.textContent === "Undo");
+
+  it("empties the bill at once, and Undo brings all of it back", async () => {
+    await open();
+    expect(has(CLEAR)).toBe(false);
+    await scanned("HINGE");
+    await scanned("HINGE");
+    await scanned("SCREW");
+    await click("Add discount on the bill");
+    typeInto(box("Discount on the bill"), "10");
+    await settle();
+    const before = total();
+    await click(CLEAR);
+    expect(lines()).toEqual([]);
+    expect(total()).toBe("₹0");
+    expect(text()).toContain("Bill cleared.");
+    expect(has(CLEAR)).toBe(false);
+    await click("Undo");
+    expect(lines()).toEqual(["Hinge", "Wood screw"]);
+    expect(qty("Hinge")).toBe("2");
+    expect(total()).toBe(before);
+    expect(text()).not.toContain("Bill cleared.");
+  });
+
+  it("offers Undo on a phone too, where the sheet closes", async () => {
+    await open();
+    await scanned("HINGE");
+    act(() => view!.container.querySelector<HTMLButtonElement>('[data-testid="bill-bar"] button')!.click());
+    await click(CLEAR);
+    expect(bar()).toContain("Bill cleared.");
+    expect(bar()).toContain("Undo");
+  });
+
+  it("offers no Undo once the next bill is begun, also when that one is emptied", async () => {
+    await open();
+    await scanned("HINGE");
+    await click(CLEAR);
+    await scanned("SCREW");
+    expect(undos()).toHaveLength(0);
+    await click("Remove Wood screw");
+    expect(text()).not.toContain("Bill cleared.");
+  });
+
+  it("waits while a scan is still being looked up", async () => {
+    const slow = held();
+    let n = 0;
+    await open({ extra: { "GET /billing/scan": (init, url) => (n++ === 1 ? slow.answer : (scanRoute as Exclude<Reply, Response>)(init, url)) } });
+    await scanned("HINGE");
+    scan("SCREW");
+    await settle();
+    await click(CLEAR);
+    expect(lines()).toEqual(["Hinge"]);
+    expect(text()).toContain("still being looked up");
+    await slow.release(json(200, { product: screw, variantId: vid(1) }));
+    await settle();
+  });
+
+  it("is not offered for a payment that got no answer", async () => {
+    await open();
+    await scanned("HINGE");
+    const [at] = Object.keys(useBills.getState().bills);
+    act(() => useBills.setState((s) => ({ bills: { ...s.bills, [at]: { ...s.bills[at]!, pending: { body: {}, at: Date.now(), userId: "u", userName: "U" } as never } } })));
+    await settle();
+    expect(has(CLEAR)).toBe(false);
+  });
+});
+
 describe("the products' views and categories", () => {
   const tiles = () => view!.container.querySelector("ul.grid");
   const rows = () => view!.container.querySelector("ul.divide-y");

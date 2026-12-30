@@ -40,12 +40,23 @@
 }
 
 @layer base {
+  /* Installed, the whole app would slide with the finger past the ends of a page. */
+  @media (display-mode: standalone) {
+    html {
+      overscroll-behavior: none;
+    }
+  }
   body {
     font-family: var(--font-sans);
     background: var(--color-panel);
     color: var(--color-ink);
-    min-height: 100vh;
+    /* What can be seen, not 100vh: on a phone that can be taller, and a short page then slides. */
+    min-height: 100dvh;
+    /* On the body, not on html: Modal locks the page through the body. */
+    overflow-x: hidden;
     -webkit-tap-highlight-color: transparent;
+    /* No zoom on a double tap. */
+    touch-action: manipulation;
   }
   button:not(:disabled) {
     cursor: pointer;

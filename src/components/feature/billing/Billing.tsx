@@ -139,6 +139,9 @@ function Screen({ branchId }: { branchId: string }) {
   // What is said of codes that nothing was added for: it stays until seen, whatever is scanned after it.
   const [unknown, setUnknown] = useState<string[]>([]);
   const [removed, setRemoved] = useState<{ line: CartLine; index: number; discount: Bill["discount"] } | null>(null);
+  // The bill that Clear took away, for Undo: until the next one is begun.
+  const [cleared, setCleared] = useState<Bill | null>(null);
+  if (cleared !== null && (cart.lines.length > 0 || cart.exchange)) setCleared(null);
   // `swap`: chosen from the exchange strip, so it takes what is still to be swapped of that line.
   const [choosing, setChoosing] = useState<{ row: BillingProduct; swap?: { qty: string; inPieces: boolean } } | null>(null);
   const [held, setHeld] = useState<HeldBill[]>(() => heldBills.list(where));
@@ -492,6 +495,14 @@ function Screen({ branchId }: { branchId: string }) {
     setBillOpen(false);
   };
 
+  const clearBill = () => {
+    if (waiting.current > 0) return setNotice({ tone: "bad", text: "A scanned item is still being looked up. Try again in a moment." });
+    if (syncBill(where)) return setNotice({ tone: "bad", text: ELSEWHERE });
+    clear();
+    setNotice(null);
+    setCleared(cart);
+  };
+
   const hold = () => {
     if (cart.lines.length === 0 || locked) return;
     if (waiting.current > 0) return setNotice({ tone: "bad", text: "A scanned item is still being looked up. Try again in a moment." });
@@ -642,6 +653,27 @@ function Screen({ branchId }: { branchId: string }) {
       </button>
     </div>
   );
+  const clearedLine = cleared !== null && (
+    <div className="flex flex-wrap items-center gap-2">
+      <p role="status" className="min-w-0 flex-1 text-[14px] font-medium text-ink">
+        Bill cleared.
+      </p>
+      {/* As with a removed line, Undo can be pressed at once. */}
+      <button
+        autoFocus
+        type="button"
+        onClick={() => {
+          change((c) => (c.lines.length > 0 || c.exchange ? c : cleared));
+          setCleared(null);
+          void reprice().catch(unchecked);
+          boxRef.current?.focus({ preventScroll: true });
+        }}
+        className={secondaryButton}
+      >
+        Undo
+      </button>
+    </div>
+  );
   const messages = (
     <div className="space-y-2 empty:hidden">
       {closed && <p className="text-[14px] font-medium text-danger">{CLOSED}</p>}
@@ -660,6 +692,7 @@ function Screen({ branchId }: { branchId: string }) {
           </button>
         </div>
       )}
+      {clearedLine}
       {removed !== null && (
         <div className="flex flex-wrap items-center gap-2">
           <p role="status" className="min-w-0 flex-1 text-[14px] font-medium text-ink [overflow-wrap:anywhere]">{`Removed ${lineName(removed.line)}.`}</p>
@@ -768,6 +801,7 @@ function Screen({ branchId }: { branchId: string }) {
           <div data-testid="bill-bar" className="sticky bottom-[87px] z-20 mt-auto space-y-2 pt-3 lg:hidden">
             {notice?.tone === "added" && noticeLine}
             <div className="space-y-2 rounded-2xl bg-panel p-2 shadow-card empty:hidden">
+              {clearedLine}
               {failedLines}
               {unknownLines}
               {notice?.tone !== "added" && noticeLine}
@@ -816,6 +850,7 @@ function Screen({ branchId }: { branchId: string }) {
             onScan={scan}
             onTrouble={trouble}
             onHeld={() => setShowHeld(true)}
+            onClear={clearBill}
             onHold={hold}
             canUdhaar={hasPermission(me.user, "credit.give")}
             onPay={pay}

@@ -65,6 +65,7 @@ export function Cart({
   onScan,
   onTrouble,
   onHeld,
+  onClear,
   onHold,
   onPay,
   canUdhaar,
@@ -91,6 +92,7 @@ export function Cart({
   // A discount box that can't be read, by its key ("bill" or "line:" and the line's key); null when it can again.
   onTrouble: (key: string, problem: string | null) => void;
   onHeld: () => void;
+  onClear: () => void;
   onHold: () => void;
   // What the bill's buttons chose: a way of payment, or the customer. Nothing for the split.
   onPay: (how?: Method | "customer") => void;
@@ -162,9 +164,17 @@ export function Cart({
   return (
     <section ref={sectionRef} aria-labelledby="bill-title" className="flex min-h-0 min-w-0 flex-1 flex-col">
       <div className="flex flex-wrap items-center justify-between gap-x-4 px-4 pb-1 pt-3 lg:px-6">
-        <h2 id="bill-title" className="text-2xl font-semibold text-ink">
-          Bill
-        </h2>
+        <div className="flex items-center gap-x-3">
+          <h2 id="bill-title" className="text-2xl font-semibold text-ink">
+            Bill
+          </h2>
+          {/* An exchange has its own way out, "Leave". */}
+          {!exchange && !empty && !locked && (
+            <button type="button" aria-label="Clear the bill" onClick={onClear} className="min-h-11 min-w-11 text-base font-medium text-ink-muted">
+              Clear
+            </button>
+          )}
+        </div>
         <div className="flex min-w-0 flex-wrap items-center justify-end gap-x-4">
           {!exchange && (
             <button type="button" aria-disabled={empty} onClick={() => onPay("customer")} className={`${link} max-w-full [overflow-wrap:anywhere] aria-disabled:opacity-45`}>
