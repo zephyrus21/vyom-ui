@@ -437,37 +437,59 @@ function Days({ asked }: Props) {
       answer={answer}
     >
       {({ items }) => {
-        // Seven days or fewer are columns: today's in full colour, each amount above it, the days before in the table.
-        if (unit === "day" && items.length <= 7) {
-          const compared = items.some((i) => i.before && /[1-9]/.test(i.before));
-          const last = items.at(-1);
-          return (
-            <Columns
-              label={title}
-              currency={currency}
-              series={["Sales"]}
-              compare={compared ? before : undefined}
-              full={last?.to === today ? last.from : undefined}
-              labels
-              bare
-              items={items.map((i) => ({ key: i.from, short: i.from === today ? "Today" : shortWeekday(i.from), name: fullDay(i.from), values: [i.sales], before: i.before }))}
-            />
-          );
-        }
+        // A week or less is drawn for its shape, each day by its name.
+        const few = unit === "day" && items.length <= 7;
         return (
           <Trend
             label={title}
             currency={currency}
-            what="Sales"
-            before={before}
+            what={week ? "This week" : "Sales"}
+            before={week ? "Last week" : before}
+            bare={few}
             points={items.map((i) => ({
               key: i.from,
-              short: unit === "month" ? shortMonth(i.from) : shortDay(i.from),
+              short: few ? (i.from === today ? "Today" : shortWeekday(i.from)) : unit === "month" ? shortMonth(i.from) : shortDay(i.from),
               name: unit === "day" ? fullDay(i.from) : unit === "month" ? monthText(i.from) : `${shortDay(i.from)} to ${shortDay(i.to)}`,
               value: i.sales,
               before: i.before,
             }))}
           />
+        );
+      }}
+    </Frame>
+  );
+}
+
+// The shop's colour, a paler one and a dark grey; yellow is udhaar.
+const WAY_COLOR = {
+  cash: "var(--color-primary)",
+  upi: "color-mix(in oklab, var(--color-primary) 45%, white)",
+  card: "#4a5257",
+  udhaar: "var(--color-warn-bg)",
+  credit: "var(--color-chart-rest)",
+  exchange: "var(--color-line)",
+} as const;
+
+function Paid({ asked }: Props) {
+  const { currency } = useShop();
+  const answer = useCard("paid", asked);
+  if (answer.missing) return null;
+  return (
+    <Frame name="paid" title="How it was paid" answer={answer}>
+      {({ bills, ways }) => {
+        if (ways.length === 0) return <p className={empty}>Nothing was paid on bills.</p>;
+        const parts = ways.map((w) => ({ key: w.method, name: METHOD[w.method], size: Number(w.amount), text: money(w.amount, currency), color: WAY_COLOR[w.method] }));
+        return (
+          <>
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-3 lg:gap-x-6">
+              <Ring label="How it was paid" parts={parts} size={128}>
+                <span className="num text-[23px] font-bold leading-6 text-ink">{countText(bills)}</span>
+                <span className="text-sm text-ink-muted">{bills === 1 ? "bill" : "bills"}</span>
+              </Ring>
+              <PartList parts={parts} />
+            </div>
+            <p className={`${note} mt-2`}>As on the bills, GST included. What is paid later is not in it.</p>
+          </>
         );
       }}
     </Frame>
@@ -720,6 +742,7 @@ export const CARD_VIEWS: Record<Card, { title: string; View: (props: Props) => R
   earned: { title: "Really earned", View: Earned },
   attention: { title: "Needs attention", View: Attention },
   days: { title: "Sales by day", View: Days },
+  paid: { title: "How it was paid", View: Paid },
   best: { title: "Best sellers", View: Best },
   categories: { title: "Sales by category", View: Categories },
   bills: { title: "Latest bills", View: Bills },

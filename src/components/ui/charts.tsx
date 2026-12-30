@@ -90,12 +90,12 @@ function Values({ data, dark = false, unseen = false }: { data: { key: string; s
   );
 }
 
-function Legend({ items, dark = false }: { items: { name: string; color: string; dashed?: boolean }[]; dark?: boolean }) {
+function Legend({ items, dark = false }: { items: { name: string; color: string; dashed?: boolean; dotted?: boolean }[]; dark?: boolean }) {
   return (
     <ul className={`mb-2 flex flex-wrap gap-x-4 gap-y-1 text-[13px] ${dark ? "text-current" : "text-ink-muted"}`}>
       {items.map((i) => (
         <li key={i.name} className="flex items-center gap-1.5">
-          <span aria-hidden className={`w-4 ${i.dashed ? "border-t-2 border-dashed" : "h-2 rounded-full"}`} style={i.dashed ? { borderColor: i.color } : { background: i.color }} />
+          <span aria-hidden className={`w-4 ${i.dashed ? `border-t-2 ${i.dotted ? "border-dotted" : "border-dashed"}` : "h-2 rounded-full"}`} style={i.dashed ? { borderColor: i.color } : { background: i.color }} />
           {i.name}
         </li>
       ))}
@@ -105,9 +105,12 @@ function Legend({ items, dark = false }: { items: { name: string; color: string;
 
 export type Point = { key: string; short: string; name: string; value: string; before?: string | null };
 
-/** Amounts over time, with those of the period before as a dashed line, if there were any. `table`: the page has one. */
-export function Trend({ label, points, currency, what, before, table = false }: { label: string; points: Point[]; currency: string; what: string; before?: string; table?: boolean }) {
+/** Amounts over time, with those of the period before as a dashed line, if there were any. `table`: the page has one.
+ * `bare`: a week, whose shape is what counts: no axis or grid, every day named, and the last one marked. */
+export function Trend({ label, points, currency, what, before, table = false, bare = false }: { label: string; points: Point[]; currency: string; what: string; before?: string; table?: boolean; bare?: boolean }) {
   const fade = useId();
+  const main = bare ? "var(--color-primary)" : MAIN;
+  const then = { color: "var(--color-ink-light)", dash: bare ? "1 6" : "5 5" };
   const compared = before !== undefined && points.some((p) => p.before && /[1-9]/.test(p.before));
   const data = points.map((p) => ({
     key: p.key,
@@ -118,63 +121,63 @@ export function Trend({ label, points, currency, what, before, table = false }: 
   }));
   return (
     <div role="group" aria-label={label}>
-      {compared && <Legend items={[{ name: what, color: MAIN }, { name: before, color: "var(--color-ink-light)", dashed: true }]} />}
+      {compared && <Legend items={[{ name: what, color: main }, { name: before, color: then.color, dashed: true, dotted: bare }]} />}
       <Box height={220}>
-        <ComposedChart title={label} data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+        <ComposedChart title={label} data={data} margin={{ top: 10, right: 8, bottom: 0, left: bare ? 8 : 0 }}>
           <defs>
             <linearGradient id={fade} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={MAIN} stopOpacity={0.28} />
-              <stop offset="100%" stopColor={MAIN} stopOpacity={0} />
+              <stop offset="0%" stopColor={main} stopOpacity={0.28} />
+              <stop offset="100%" stopColor={main} stopOpacity={0} />
             </linearGradient>
           </defs>
-          <CartesianGrid vertical={false} stroke="var(--color-line-soft)" />
-          <XAxis dataKey="short" tick={tick} tickLine={false} axisLine={false} tickMargin={8} minTickGap={24} interval="preserveStartEnd" />
-          <YAxis width={52} tick={tick} tickLine={false} axisLine={false} tickCount={4} tickFormatter={(n: number) => axisText(n, currency)} />
+          {!bare && <CartesianGrid vertical={false} stroke="var(--color-line-soft)" />}
+          <XAxis dataKey="short" tick={tick} tickLine={false} axisLine={false} tickMargin={8} minTickGap={24} interval={bare ? 0 : "preserveStartEnd"} padding={bare ? { left: 10, right: 10 } : undefined} />
+          {bare ? <YAxis hide /> : <YAxis width={52} tick={tick} tickLine={false} axisLine={false} tickCount={4} tickFormatter={(n: number) => axisText(n, currency)} />}
           <Tooltip content={<Says />} cursor={{ stroke: "var(--color-ink-light)", strokeDasharray: "4 4" }} />
-          {compared && <Line type="monotone" dataKey="before" stroke="var(--color-ink-light)" strokeWidth={2} strokeDasharray="5 5" dot={false} activeDot={false} />}
-          <Area type="monotone" dataKey="value" stroke={MAIN} strokeWidth={2.5} fill={`url(#${fade})`} activeDot={{ r: 5, stroke: "var(--color-panel)", strokeWidth: 2 }} />
+          {compared && <Line type="monotone" dataKey="before" stroke={then.color} strokeWidth={2} strokeDasharray={then.dash} strokeLinecap={bare ? "round" : undefined} dot={false} activeDot={false} />}
+          <Area
+            type="monotone"
+            dataKey="value"
+            stroke={main}
+            strokeWidth={bare ? 3 : 2.5}
+            fill={`url(#${fade})`}
+            dot={bare && (({ cx, cy, index }: { cx?: number; cy?: number; index?: number }) =>
+              index === data.length - 1 ? <circle key="last" data-last cx={cx} cy={cy} r={5.5} fill="var(--color-panel)" stroke={main} strokeWidth={3} /> : <g key={index} />)}
+            activeDot={{ r: 5, stroke: "var(--color-panel)", strokeWidth: 2 }}
+          />
         </ComposedChart>
       </Box>
-      {!table && <Values data={data} />}
+      {!table && <Values data={data} unseen={bare} />}
     </div>
   );
 }
 
 /** Columns side by side: one amount of each series for each name along the foot. */
-export function Columns({ label, items, series, currency, compare, full, labels = false, bare = false, colors: palette, height = 200, dark = false, table = false }: {
+export function Columns({ label, items, series, currency, colors: palette, height = 200, dark = false, table = false }: {
   label: string;
-  items: { key: string; short: string; name: string; values: string[]; before?: string | null }[];
+  items: { key: string; short: string; name: string; values: string[] }[];
   series: string[];
   currency: string;
-  /** The figures before: in the tooltip and the table, never drawn. */
-  compare?: string;
-  /** The one column in full colour; the others are faded. */
-  full?: string;
-  /** Each column's amount above it: for one series. */
-  labels?: boolean;
   colors?: string[];
   height?: number;
   dark?: boolean;
   table?: boolean;
-  /** Wide and a week: broad bars, no axis or grid, each amount in full where it fits its bar (else short). */
-  bare?: boolean;
 }) {
-  const colors = palette ?? (series.length === 1 ? [bare ? "var(--color-primary)" : MAIN] : COLORS);
+  const colors = palette ?? (series.length === 1 ? [MAIN] : COLORS);
   const data = items.map((i) => ({
     key: i.key,
     short: i.short,
     values: i.values.map(Number),
-    said: { name: i.name, lines: [...i.values.map((v, n) => [series[n]!, money(v, currency)]), ...(compare && i.before != null ? [[compare, money(i.before, currency)]] : [])] } as Said,
+    said: { name: i.name, lines: i.values.map((v, n) => [series[n]!, money(v, currency)]) } as Said,
   }));
-  const ink = dark ? "currentColor" : "var(--color-ink)";
   return (
     <div role="group" aria-label={label}>
       {series.length > 1 && <Legend dark={dark} items={series.map((name, n) => ({ name, color: colors[n]! }))} />}
       <Box height={height}>
-        <BarChart title={label} data={data} margin={{ top: labels ? 18 : 8, right: 8, bottom: 0, left: 0 }} barGap={2} barCategoryGap={bare ? "8%" : "24%"}>
-          {!bare && <CartesianGrid vertical={false} stroke={dark ? "currentColor" : "var(--color-line-soft)"} strokeOpacity={dark ? 0.25 : 1} />}
+        <BarChart title={label} data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }} barGap={2} barCategoryGap="24%">
+          <CartesianGrid vertical={false} stroke={dark ? "currentColor" : "var(--color-line-soft)"} strokeOpacity={dark ? 0.25 : 1} />
           <XAxis dataKey="short" tick={dark ? onDark : tick} tickLine={false} axisLine={false} tickMargin={8} minTickGap={6} interval="preserveStartEnd" />
-          {bare ? <YAxis hide /> : <YAxis width={52} tick={dark ? onDark : tick} tickLine={false} axisLine={false} tickCount={4} tickFormatter={(n: number) => axisText(n, currency)} />}
+          <YAxis width={52} tick={dark ? onDark : tick} tickLine={false} axisLine={false} tickCount={4} tickFormatter={(n: number) => axisText(n, currency)} />
           <Tooltip content={<Says />} cursor={cursor} />
           {series.map((name, n) => (
             <Bar
@@ -182,26 +185,13 @@ export function Columns({ label, items, series, currency, compare, full, labels 
               dataKey={(d: { values: number[] }) => d.values[n]!}
               name={name}
               fill={colors[n]}
-              maxBarSize={bare ? 74 : 24}
-              radius={bare ? 9 : [4, 4, 0, 0]}
-              label={labels ? ({ x, y, width, height, index }: { x?: number | string; y?: number | string; width?: number | string; height?: number | string; index?: number }) => {
-                // A short form, so that the amounts of a week do not touch on a phone; the full ones are in the tooltip. A day below zero
-                // hangs from the zero line (its height is negative): its amount stands above that line, clear of the dates.
-                const value = data[index ?? 0]?.values[0] ?? 0;
-                // Bare: only over the one in full colour, if there is one.
-                if (bare && full !== undefined && data[index ?? 0]?.key !== full) return <g />;
-                // Bare: the full amount in semibold where its bar is wide enough for it, else the short form.
-                const whole = money(String(value), currency);
-                const text = bare && whole.length * 8.5 <= Number(width) * (full === undefined ? 1 : 1.6) ? whole : axisText(value, currency);
-                return <text x={Number(x) + Number(width) / 2} y={Number(y) + Math.min(0, Number(height)) - 6} textAnchor="middle" fontSize={bare ? 14 : 12} fontWeight={bare ? 600 : 400} fill={ink}>{text}</text>;
-              } : false}
-            >
-              {full !== undefined && data.map((d) => <Cell key={d.key} fill={d.key === full ? colors[n] : `color-mix(in oklab, ${colors[n]} 26%, white)`} />)}
-            </Bar>
+              maxBarSize={24}
+              radius={[4, 4, 0, 0]}
+            />
           ))}
         </BarChart>
       </Box>
-      {!table && <Values data={data} dark={dark} unseen={bare} />}
+      {!table && <Values data={data} dark={dark} />}
     </div>
   );
 }
@@ -235,21 +225,23 @@ export function Steps({ label, first, steps, last, currency }: { label: string; 
   );
 }
 
-export type Part = { key: string; name: string; size: number; text: string };
+/** `color`: its own, where the parts are always the same ones; then all of them have one, and all are drawn. */
+export type Part = { key: string; name: string; size: number; text: string; color?: string };
 
 /** Whether a ring can show them: a part below zero has no share, and one part is no split. */
 export const canSplit = (parts: { size: number }[]) => parts.every((p) => p.size >= 0) && parts.filter((p) => p.size > 0).length > 1;
 
 /** The parts of a whole: the first five in colours of their own, all others as one. */
-export function Ring({ label, parts, children }: { label: string; parts: Part[]; children?: ReactNode }) {
-  const others = parts.slice(COLORS.length);
+export function Ring({ label, parts, size = 176, children }: { label: string; parts: Part[]; size?: number; children?: ReactNode }) {
+  const most = parts[0]?.color ? parts.length : COLORS.length;
+  const others = parts.slice(most);
   const data = [
-    ...parts.slice(0, COLORS.length).map((p, i) => ({ ...p, color: partColor(i), said: { name: p.name, lines: [["", p.text]] } as Said })),
+    ...parts.slice(0, most).map((p, i) => ({ ...p, color: p.color ?? partColor(i), said: { name: p.name, lines: [["", p.text]] } as Said })),
     ...(others.length > 0 ? [{ key: "others", name: "Others", size: others.reduce((n, p) => n + p.size, 0), color: REST, said: { name: `${others.length} others`, lines: [] } as Said }] : []),
   ].filter((p) => p.size > 0);
   return (
-    <div role="group" aria-label={label} className="relative mx-auto w-44 shrink-0">
-      <Box height={176}>
+    <div role="group" aria-label={label} className="relative mx-auto shrink-0" style={{ width: size }}>
+      <Box height={size}>
         <PieChart accessibilityLayer={false}>
           <Tooltip content={<Says />} wrapperStyle={{ zIndex: 1 }} />
           <Pie data={data} dataKey="size" nameKey="name" innerRadius="66%" outerRadius="98%" startAngle={90} endAngle={-270} stroke="var(--color-panel)" strokeWidth={2}>
@@ -259,7 +251,7 @@ export function Ring({ label, parts, children }: { label: string; parts: Part[];
           </Pie>
         </PieChart>
       </Box>
-      <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-9 text-center">{children}</div>
+      <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-[18%] text-center">{children}</div>
     </div>
   );
 }
@@ -270,11 +262,11 @@ const PERCENT = new Intl.NumberFormat("en-IN", { style: "percent", maximumFracti
 export function PartList({ parts, share = false }: { parts: Part[]; share?: boolean }) {
   const all = parts.reduce((n, p) => n + p.size, 0);
   return (
-    <dl className="min-w-0 flex-1 basis-56">
+    <dl className={`min-w-0 flex-1 ${parts[0]?.color ? "basis-40" : "basis-56"}`}>
       {parts.map((p, i) => (
         <div key={p.key} className="flex items-baseline justify-between gap-3 py-1.5 text-[15px]">
           <dt className="flex min-w-0 items-baseline gap-2 text-ink-muted [overflow-wrap:anywhere]">
-            <Dot i={i} />
+            <Dot i={i} color={p.color} />
             {p.name}
           </dt>
           <dd className="num text-right font-semibold text-ink">
@@ -287,4 +279,4 @@ export function PartList({ parts, share = false }: { parts: Part[]; share?: bool
   );
 }
 
-export const Dot = ({ i }: { i: number }) => <span aria-hidden data-dot className="inline-block h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: partColor(i) }} />;
+export const Dot = ({ i, color = partColor(i) }: { i: number; color?: string }) => <span aria-hidden data-dot className="inline-block h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: color }} />;

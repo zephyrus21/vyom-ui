@@ -60,25 +60,6 @@ describe("columns", () => {
   const drawn = () => act(() => new Promise((done) => setTimeout(done, 1000)));
   const fills = () => [...document.querySelectorAll("path.recharts-rectangle")].map((p) => p.getAttribute("fill"));
 
-  it("draws the column named in full colour and the others faded, with each amount above it", async () => {
-    mounted = mount(
-      <Columns label="Sales" currency="₹" series={["Sales"]} full="b" labels items={[
-        { key: "a", short: "27", name: "Sunday 27", values: ["100.00"] },
-        { key: "b", short: "28", name: "Monday 28", values: ["200.00"] },
-      ]} />,
-    );
-    await drawn();
-    expect(fills()).toEqual(["color-mix(in oklab, var(--color-primary-ink) 26%, white)", "var(--color-primary-ink)"]);
-    expect([...document.querySelectorAll("text")].map((t) => t.textContent)).toEqual(expect.arrayContaining(["₹100", "₹200"]));
-  });
-
-  it("tells the figures before in the table and the tooltip only, never as a column", async () => {
-    mounted = mount(<Columns label="Sales" currency="₹" series={["Sales"]} compare="The 7 days before" items={[{ key: "a", short: "27", name: "Sunday 27", values: ["100.00"], before: "50.00" }]} />);
-    await drawn();
-    expect(rows()).toEqual(["SalesThe 7 days before", "Sunday 27₹100₹50"]);
-    expect(fills()).toHaveLength(1);
-  });
-
   it("takes the colours and the height it is given, and on a dark band draws its ink in the current colour", async () => {
     mounted = mount(
       <Columns label="Hours" currency="₹" series={["Today", "Last Monday"]} colors={["currentColor", "color-mix(in srgb, currentColor 35%, transparent)"]} dark height={120} items={[{ key: "9", short: "9", name: "9 am", values: ["300.00", "200.00"] }]} />,

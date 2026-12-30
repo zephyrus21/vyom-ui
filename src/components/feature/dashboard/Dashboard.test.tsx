@@ -36,6 +36,7 @@ const answers: { [C in Card]: DashboardResponse<C> } = {
     ],
   },
   days: { unit: "day", items: [{ from: "2026-12-27", to: "2026-12-27", sales: "100.00", before: "50.00" }, { from: "2026-12-28", to: "2026-12-28", sales: "200.00", before: "0.00" }] },
+  paid: { bills: 40, ways: [{ method: "cash", amount: "8120.00" }, { method: "upi", amount: "7240.00" }, { method: "udhaar", amount: "550.00" }] },
   best: { items: [{ productId: "p1", name: "Sourdough", unit: "pcs", qty: "12", sales: "1200.00", profit: null, unknownSales: "1200.00" }] },
   categories: { items: [{ categoryId: null, name: "No category", sales: "900.00", profit: "300.00", unknownSales: "100.00" }] },
   bills: { items: [] },
@@ -123,9 +124,9 @@ describe("Dashboard", () => {
   it("asks only for the cards the person has the right to", async () => {
     await show({}, makeMe({ role: "Staff", permissions: ["dashboard.view", "bill.history"] }));
     // No line of "Needs attention" is theirs, so that card could only claim what it cannot know.
-    expect(shown()).toEqual(["figures", "days", "bills", "best", "categories"]);
+    expect(shown()).toEqual(["figures", "days", "paid", "bills", "best", "categories"]);
     // The band asks for today on a phone; the figures are asked for by the page, so the order of the requests is not the cards'.
-    expect(sent.map((s) => s.path.split("?")[0]).sort()).toEqual(["/dashboard/best", "/dashboard/bills", "/dashboard/categories", "/dashboard/days", "/dashboard/figures", "/dashboard/today"]);
+    expect(sent.map((s) => s.path.split("?")[0]).sort()).toEqual(["/dashboard/best", "/dashboard/bills", "/dashboard/categories", "/dashboard/days", "/dashboard/figures", "/dashboard/paid", "/dashboard/today"]);
   });
 
   it("is refused without dashboard.view", async () => {
@@ -148,7 +149,7 @@ describe("Dashboard", () => {
   it("draws the sales against those before, the steps to what was earned, and the shares, with the figures beside", async () => {
     await show({ "GET /dashboard/categories": json(200, { items: [{ categoryId: "c1", name: "Bread", sales: "900.00" }, { categoryId: "c2", name: "Cakes", sales: "100.00" }, { categoryId: null, name: "Round-off", sales: "-0.40" }] }) });
     expect(card("days").querySelector("h2")!.textContent).toBe("Sales this week");
-    expect([...card("days").querySelectorAll("tr")].map((r) => r.textContent)).toEqual(["SalesThe 7 days before", expect.stringMatching(/27 .*₹100₹50$/), expect.stringMatching(/28 .*₹200₹0$/)]);
+    expect([...card("days").querySelectorAll("tr")].map((r) => r.textContent)).toEqual(["This weekLast week", expect.stringMatching(/27 .*₹100₹50$/), expect.stringMatching(/28 .*₹200₹0$/)]);
     for (const [name, label] of [["earned", "Really earned in December 2026"], ["categories", "Share of each category"], ["attendance", "Attendance today"]] as const)
       expect(card(name).querySelector(`[role="group"][aria-label="${label}"] svg`), name).not.toBeNull();
     expect(card("categories").textContent).toContain("Bread₹900");
@@ -322,7 +323,7 @@ describe("Dashboard", () => {
     await press("My cards");
     await press("Hide Really earned", dialog());
     expect(columnOf("left")).toEqual(["days", "bills", "categories"]);
-    expect(columnOf("right").slice(0, 2)).toEqual(["attention", "best"]);
+    expect(columnOf("right").slice(0, 2)).toEqual(["attention", "paid"]);
     // The default order has Needs you right after the figures: one move takes it past them.
     await press("Move Needs attention up", dialog());
     expect(document.activeElement!.getAttribute("aria-label")).toBe("Move Needs attention up");
@@ -354,7 +355,7 @@ describe("Dashboard", () => {
   });
 
   it("keeps the card that stood in when another is shown", async () => {
-    await show({}, makeMe({ role: "Staff", permissions: ["dashboard.view"], dashboard: { hidden: ["figures", "days", "best", "categories"], order: [...CARDS] } }));
+    await show({}, makeMe({ role: "Staff", permissions: ["dashboard.view"], dashboard: { hidden: ["figures", "days", "paid", "best", "categories"], order: [...CARDS] } }));
     expect(shown()).toEqual(["figures"]);
     await press("My cards");
     await press("Show Best sellers", dialog());
@@ -362,7 +363,7 @@ describe("Dashboard", () => {
   });
 
   it("always keeps one card", async () => {
-    await show({}, makeMe({ role: "Staff", permissions: ALL_PERMISSIONS.filter((k) => k === "dashboard.view"), dashboard: { hidden: ["figures", "days", "best"], order: [...CARDS] } }));
+    await show({}, makeMe({ role: "Staff", permissions: ALL_PERMISSIONS.filter((k) => k === "dashboard.view"), dashboard: { hidden: ["figures", "days", "paid", "best"], order: [...CARDS] } }));
     expect(shown()).toEqual(["categories"]);
     await press("My cards");
     await press("Hide Sales by category", dialog());
@@ -597,7 +598,7 @@ describe("from 1024 px", () => {
     expect(figuresStrip()).toEqual(["Sales", "Bills", "Profit on goods", "In the drawer", "Owed to you"]);
     expect(card("figures").className).toContain("dark-panel");
     expect(columnOf("left")).toEqual(["days", "bills", "earned", "categories"]);
-    expect(columnOf("right")).toEqual(["attention", "best", "money", "dues", "attendance", "consumables", "assets"]);
+    expect(columnOf("right")).toEqual(["attention", "paid", "best", "money", "dues", "attendance", "consumables", "assets"]);
     expect(shown()).not.toContain("udhaar"); // the strip says what it says
     expect(card("attention").getAttribute("aria-label")).toBe("Needs you");
     expect(label()).toBe("Sold today, Mon 28 Dec");
@@ -705,25 +706,25 @@ describe("the days chart", () => {
   });
   const drawn = () => act(() => new Promise((done) => setTimeout(done, 1000)));
 
-  it("draws 7 days or fewer as columns, today's in full colour, with only its amount above it", async () => {
+  it("draws a week as a line with last week's behind it, its last day marked and no axis", async () => {
     await show();
     await drawn();
-    const fills = [...card("days").querySelectorAll("path.recharts-rectangle")].map((p) => p.getAttribute("fill"));
-    expect(fills).toEqual(["color-mix(in oklab, var(--color-primary) 26%, white)", "var(--color-primary)"]);
-    const texts = [...card("days").querySelectorAll("svg text")].map((t) => t.textContent);
-    expect(texts).toContain("₹200");
-    expect(texts).not.toContain("₹100");
-    // The others are for screen readers, in a table that is not seen.
+    expect(card("days").querySelectorAll(".recharts-line-curve, .recharts-area-curve")).toHaveLength(2);
+    expect(card("days").querySelectorAll("[data-last]")).toHaveLength(1);
+    expect([...card("days").querySelectorAll("li")].map((l) => l.textContent)).toEqual(["This week", "Last week"]);
+    expect([...card("days").querySelectorAll("svg text")].map((t) => t.textContent)).toEqual(["Sun", "Today"]);
+    // The amounts are for screen readers, in a table that is not seen.
     expect(card("days").querySelector(".sr-only table")!.textContent).toContain("₹100");
     expect(card("days").querySelector("details")).toBeNull();
   });
 
-  it("draws more than 7 days as the line, as before", async () => {
+  it("gives more than 7 days their axis and their figures", async () => {
     const eight = Array.from({ length: 8 }, (_, i) => ({ from: `2026-12-${21 + i}`, to: `2026-12-${21 + i}`, sales: "10.00", before: null }));
     await show({ "GET /dashboard/days": json(200, { unit: "day", items: eight }) });
     await drawn();
     expect(card("days").querySelector(".recharts-area")).not.toBeNull();
-    expect(card("days").querySelector("path.recharts-rectangle")).toBeNull();
+    expect(card("days").querySelector("[data-last]")).toBeNull();
+    expect(card("days").querySelector("details")).not.toBeNull();
   });
 });
 
@@ -877,15 +878,30 @@ describe("today by the hour", () => {
   });
 });
 
-describe("the week's columns from 1024 px", () => {
-  it("have the weekdays, today by its name, and today's full amount", async () => {
-    wideScreen();
-    vi.stubGlobal("requestAnimationFrame", (cb: (t: number) => void) => setTimeout(() => cb(performance.now()), 16));
-    vi.stubGlobal("cancelAnimationFrame", (id: number) => clearTimeout(id));
-    await show({ "GET /dashboard/days": json(200, { ...answers.days, items: answers.days.items.map((d) => ({ ...d, sales: "12450.00" })) }) });
-    await act(() => new Promise((done) => setTimeout(done, 1000)));
-    expect([...card("days").querySelectorAll("svg text")].map((t) => t.textContent)).toEqual(["Sun", "Today", "₹12,450"]);
-    expect(rowsOf(card("days"))).toEqual(["SalesThe 7 days before", expect.stringMatching(/27 .*₹12,450₹50$/), expect.stringMatching(/28 .*₹12,450₹0$/)]);
+describe("how it was paid", () => {
+  it("shows each way with its amount beside a ring around the number of bills, udhaar in yellow", async () => {
+    await show();
+    const paid = card("paid");
+    expect(paid.querySelector("h2")!.textContent).toBe("How it was paid");
+    expect(paid.querySelector('[role="group"]')!.textContent).toContain("40bills");
+    expect([...paid.querySelectorAll("dl > div")].map((d) => d.textContent)).toEqual(["Cash₹8,120", "UPI₹7,240", "Udhaar₹550"]);
+    expect(paid.querySelectorAll(".recharts-pie-sector")).toHaveLength(3);
+    expect(paid.querySelectorAll<HTMLElement>("[data-dot]")[2]!.style.background).toBe("var(--color-warn-bg)");
+  });
+
+  it("draws the ring for one way too, and says so when nothing was paid", async () => {
+    await show({ "GET /dashboard/paid": json(200, { bills: 1, ways: [{ method: "cash", amount: "50.00" }] }) });
+    expect(card("paid").querySelectorAll(".recharts-pie-sector")).toHaveLength(1);
+    expect(card("paid").textContent).toContain("1bill");
+    view!.unmount();
+    await show({ "GET /dashboard/paid": json(200, { bills: 0, ways: [] }) });
+    expect(card("paid").textContent).toContain("Nothing was paid on bills.");
+    expect(card("paid").querySelector("svg.recharts-surface")).toBeNull();
+  });
+
+  it("is left out when the API is older and has no such card", async () => {
+    await show({ "GET /dashboard/paid": () => apiError(404, "NOT_FOUND", "Not found.") });
+    expect(card("paid")).toBeNull();
   });
 });
 
@@ -926,19 +942,6 @@ describe("the latest bills", () => {
     view!.unmount();
     await show({ "GET /dashboard/bills": json(200, { items: [bill(["udhaar"], "0.00")] }) });
     expect(card("bills").textContent).not.toContain("Paid by Udhaar");
-  });
-});
-
-describe("a day with more returns than sales", () => {
-  it("has its amount above the zero line, not in the bar", async () => {
-    vi.stubGlobal("requestAnimationFrame", (cb: (t: number) => void) => setTimeout(() => cb(performance.now()), 16));
-    vi.stubGlobal("cancelAnimationFrame", (id: number) => clearTimeout(id));
-    await show({ "GET /dashboard/days": json(200, { ...answers.days, items: answers.days.items.map((d, i) => (i === 1 ? { ...d, sales: "-900.00" } : d)) }) });
-    await act(() => new Promise((done) => setTimeout(done, 1000)));
-    const label = [...card("days").querySelectorAll("svg text")].find((t) => t.textContent === "−₹900" && t.getAttribute("text-anchor") === "middle")!;
-    // Where the other day's column stands is the zero line: the axis is not drawn.
-    const bar = card("days").querySelector("path.recharts-rectangle")!;
-    expect(Number(label.getAttribute("y"))).toBeLessThan(Number(bar.getAttribute("y")) + Number(bar.getAttribute("height")));
   });
 });
 
