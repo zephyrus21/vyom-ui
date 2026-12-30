@@ -98,6 +98,16 @@
     color: var(--color-ink);
     outline: none;
   }
+  /* On an iPhone a date box keeps a width of its own, wider than its column, unless it is drawn plain. Drawn so it
+     loses its height while it is empty, and centres its text. */
+  input:is([type="date"], [type="time"], [type="month"], [type="datetime-local"]) {
+    appearance: none;
+    min-height: 50px;
+  }
+  input::-webkit-date-and-time-value {
+    margin: 0;
+    text-align: left;
+  }
   input::placeholder,
   textarea::placeholder {
     color: var(--color-ink-muted);
