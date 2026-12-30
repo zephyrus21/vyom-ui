@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Topbar } from "@/components/layout/Topbar.tsx";
 import { button, json } from "@/test/dom.tsx";
 import { id, makeMe, renderStock, settle, server } from "@/test/stock.tsx";
 import type { Reply } from "@/test/products.tsx";
@@ -227,8 +228,8 @@ describe("What I have", () => {
   const hidden = () => makeMe({ role: "Staff", ownPay: false, linked: true });
 
   it("is the whole page where the shop hides pay, which is not asked for", async () => {
-    await show(<MyPay />, { "GET /me/assets": held }, hidden());
-    expect(document.querySelector("h1")!.textContent).toBe("What I have");
+    await show(<><Topbar /><MyPay /></>, { "GET /me/assets": held }, hidden()); // the page's name is in the top
+    expect(document.querySelector("h1")!.firstChild!.textContent).toBe("What I have"); // the branch stands beside it
     expect(section()!.textContent).toContain("A-0007 Phone");
     expect(sent.map((s) => s.path)).toEqual(["/me/assets"]);
     expect(document.body.textContent).not.toContain("attendance");

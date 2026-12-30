@@ -11,7 +11,7 @@ import { useGet } from "@/lib/cashbook.ts";
 import { toast } from "@/lib/ui-store.ts";
 import { accountBody, type bankAccountsResponse } from "@/shared/cashbook-schemas.ts";
 import { secondaryButton } from "./Field.tsx";
-import { openSection } from "@/components/ui/Strip.tsx";
+import { card } from "@/components/ui/Page.tsx";
 
 type Answer = z.infer<typeof bankAccountsResponse>;
 type Account = Answer["accounts"][number];
@@ -56,8 +56,8 @@ export function BankAccountsCard() {
   };
 
   return (
-    <section aria-labelledby="banks-title" className={openSection}>
-      <h2 id="banks-title" className="text-lg font-semibold text-ink">
+    <section aria-labelledby="banks-title" className={card}>
+      <h2 id="banks-title" className="text-[19px] font-bold text-ink">
         Bank accounts
       </h2>
       <p className="mt-1 text-[13px] text-ink-muted">Each branch says which account its UPI and card money goes to.</p>

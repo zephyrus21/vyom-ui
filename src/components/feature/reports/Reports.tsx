@@ -1,6 +1,8 @@
 "use client";
 
 // One page for every report: the list, the chosen one's choices, and its answer. What is chosen is in the address.
+import { ChartColumn } from "lucide-react";
+import { Block, DarkPanel } from "@/components/ui/DarkPanel.tsx";
 import { allBranches } from "@/components/feature/dashboard/words";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -11,7 +13,7 @@ import { loadPaperFont, printPaper } from "@/components/feature/bills/print.ts";
 import { labelClass, secondaryButton, selectClass } from "@/components/feature/settings/Field.tsx";
 import { RetryNotice } from "@/components/feature/stock/RetryNotice.tsx";
 import { useSession } from "@/components/system/SessionProvider.tsx";
-import { Page } from "@/components/ui/Page.tsx";
+import { card, Page } from "@/components/ui/Page.tsx";
 import { PeriodPicker, periodOf, type Period, type PeriodKind } from "@/components/ui/PeriodPicker.tsx";
 import { Tabs } from "@/components/ui/Tabs.tsx";
 import { api, messageOf } from "@/lib/api.ts";
@@ -45,7 +47,7 @@ export function Reports() {
     };
   }, [attempt]);
   return (
-    <Page title="Reports">
+    <Page>
       {error !== null && <RetryNotice message={error} onRetry={() => setAttempt((n) => n + 1)} />}
       {list === null && error === null && (
         <p role="status" className="text-[14px] font-semibold text-ink-muted">
@@ -140,7 +142,7 @@ function Chosen({ list }: { list: Listed[] }) {
   };
 
   const groups = [...new Set(list.map((r) => r.group))];
-  const pill = `${selectClass} !rounded-full sm:!w-64`;
+  const pill = `${selectClass} sm:!w-64`;
   const which = (name: "use" | "show", label: string, value: string, options: [string, string][]) => (
     <select aria-label={label} value={value} onChange={(e) => choose({ [name]: e.target.value })} className={pill}>
       {options.map(([option, text]) => (
@@ -152,12 +154,12 @@ function Chosen({ list }: { list: Listed[] }) {
   );
 
   return (
-    <div className="min-w-0 lg:grid lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-8">
+    <div className="min-w-0 lg:grid lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-5">
       <div className="mb-4 lg:hidden">
         <label htmlFor="report" className={labelClass}>
           Report
         </label>
-        <select id="report" aria-label="Report" value={report.key} onChange={(e) => choose({ report: e.target.value })} className={selectClass}>
+        <select id="report" aria-label="Report" value={report.key} onChange={(e) => choose({ report: e.target.value })} className={`${selectClass} bg-panel font-semibold ring-1 ring-line`}>
           {groups.map((group) => (
             <optgroup key={group} label={group}>
               {list
@@ -171,7 +173,7 @@ function Chosen({ list }: { list: Listed[] }) {
           ))}
         </select>
       </div>
-      <nav aria-label="Reports" className="hidden space-y-4 divide-y divide-line border-r border-line-soft pr-5 lg:block">
+      <nav aria-label="Reports" className={`${card} hidden space-y-4 self-start divide-y divide-line lg:block`}>
         {groups.map((group) => (
           <div key={group} className="pb-4 last:pb-0">
             <h2 className="mb-1 px-3 text-lg font-bold text-primary-ink">{group}</h2>
@@ -195,7 +197,19 @@ function Chosen({ list }: { list: Listed[] }) {
         ))}
       </nav>
 
-      <section aria-label={report.title} className="min-w-0 space-y-5">
+      <div className="min-w-0 space-y-[11px]">
+      {answer && error === null && answer.summary.length > 0 && (
+        <DarkPanel name={`${report.title} in numbers`} label={answer.summary[0]!.label} value={cellText(answer.summary[0]!.value, answer.summary[0]!.kind, me.shop.currency)} aside={datesText(answer)} dim={stale}>
+          {answer.summary.length > 1 && (
+            <div className="mt-3 grid grid-cols-2 gap-2.5 lg:mt-4 lg:grid-cols-[repeat(auto-fit,minmax(180px,1fr))] lg:gap-3">
+              {answer.summary.slice(1).map((s) => (
+                <Block key={s.label} icon={ChartColumn} label={s.label} value={cellText(s.value, s.kind, me.shop.currency)} words={s.kind === "text"} />
+              ))}
+            </div>
+          )}
+        </DarkPanel>
+      )}
+      <section aria-label={report.title} className={`${card} space-y-5`}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="min-w-0 text-xl font-semibold text-ink">{report.title}</h2>
           <div className="flex flex-wrap items-center gap-2">
@@ -223,7 +237,7 @@ function Chosen({ list }: { list: Listed[] }) {
             {has("use") && bothUses && which("use", "Goods", use, [["", "For sale and own use"], ["sale", "For sale"], ["own", "Own use"]])}
             {has("show") && which("show", "Purchases of", show, [["", "Goods and assets"], ["goods", "Goods"], ["assets", "Assets"]])}
             {has("gstin") && (report.gstins?.length ?? 0) > 0 && (
-              <select aria-label="GSTIN" value={gstin} onChange={(e) => choose({ gstin: e.target.value })} className={`${selectClass} !rounded-full sm:!w-64`}>
+              <select aria-label="GSTIN" value={gstin} onChange={(e) => choose({ gstin: e.target.value })} className={`${selectClass} sm:!w-64`}>
                 {report.gstins!.map((g) => (
                   <option key={g} value={g}>
                     {g}
@@ -232,7 +246,7 @@ function Chosen({ list }: { list: Listed[] }) {
               </select>
             )}
             {has("branch") && me.branches.length >= 2 && (
-              <select aria-label="Branch" value={branch} onChange={(e) => choose({ branch: e.target.value })} className={`${selectClass} !rounded-full sm:!w-64`}>
+              <select aria-label="Branch" value={branch} onChange={(e) => choose({ branch: e.target.value })} className={`${selectClass} sm:!w-64`}>
                 <option value="">{allBranches(me.user.role)}</option>
                 {me.branches.map((b) => (
                   <option key={b.id} value={b.id}>
@@ -257,16 +271,6 @@ function Chosen({ list }: { list: Listed[] }) {
               <p className="min-w-0">{answer.branches}</p>
               <p>{madeText(answer)}</p>
             </div>
-            {answer.summary.length > 0 && (
-              <dl className="flex flex-wrap gap-x-10 gap-y-3">
-                {answer.summary.map((s) => (
-                  <div key={s.label} className="min-w-0">
-                    <dt className="text-sm text-ink-muted">{s.label}</dt>
-                    <dd className={`text-2xl font-semibold text-ink [overflow-wrap:anywhere] ${s.kind === "text" ? "" : "num"}`}>{cellText(s.value, s.kind, me.shop.currency)}</dd>
-                  </div>
-                ))}
-              </dl>
-            )}
             {tabbed ? (
               <>
                 <Tabs label="Sheets" options={answer.tables.map((t) => [t.name, t.name] as const)} value={open!.name} onPick={setTab} />
@@ -284,6 +288,7 @@ function Chosen({ list }: { list: Listed[] }) {
           </div>
         )}
       </section>
+      </div>
 
       {printing && answer && (
         <div ref={paper} hidden>

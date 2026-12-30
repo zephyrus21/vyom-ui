@@ -45,7 +45,7 @@ export const nothing = () => new Response(null, { status: 204 });
 export function routes(extra: Record<string, Reply> = {}, stored = customer()): Record<string, Reply> {
   return {
     "POST /customers/search": answer({ total: 1, items: [row()] }),
-    "GET /customers/owing": answer({ total: 1, owed: "1500.00", items: [{ id: C1, name: "Nimmi Traders", phone: "9876543210", balance: "1500.00", since: "2026-12-12", days: 12 }] }),
+    "GET /customers/owing": answer({ total: 1, owed: "1500.00", paidBack: "500.00", items: [{ id: C1, name: "Nimmi Traders", phone: "9876543210", balance: "1500.00", since: "2026-12-12", days: 12 }] }),
     [`GET /customers/${C1}`]: answer(stored),
     [`GET /customers/${C1}/entries`]: answer({ items: [PAYMENT, SALE], next: null }),
     "POST /bills/search": answer({ items: [billRow()], next: null, staff: [] }),

@@ -307,8 +307,10 @@ describe("on the Billing screen", () => {
 
   it("stands in the column beside the bill, so the bill starts at the top of a wide screen", async () => {
     await open();
-    const column = view!.container.querySelector("h1")!.parentElement!;
+    const column = view!.container.querySelector("#bill-scan")!.closest<HTMLElement>('[class*="lg:flex-1"]')!;
     expect(column.contains(strip())).toBe(true);
+    expect(column.querySelector(".bill-panel")).toBeNull();
+    expect(column.parentElement!.querySelector(":scope > .bill-panel")).not.toBeNull();
   });
 
   it("can't be taken back or held: a held bill stays held", async () => {

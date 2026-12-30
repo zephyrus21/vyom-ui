@@ -14,7 +14,7 @@ import { onRefused } from "./form.ts";
 import { useFocusAfterDialog } from "./focus.ts";
 import { dangerButton, dangerSubmit, primaryButton, secondaryButton } from "./Field.tsx";
 import { StaffModal } from "./StaffModal.tsx";
-import { openSection } from "@/components/ui/Strip.tsx";
+import { card } from "@/components/ui/Page.tsx";
 
 type Action = "archive" | "restore" | "delete";
 type Loaded = { staff: StaffRow[]; branches: BranchRow[] };
@@ -112,7 +112,7 @@ export function StaffList() {
 
   if (data === null) {
     return (
-      <section aria-labelledby="staff" className={openSection}>
+      <section aria-labelledby="staff" className={card}>
         <Heading headingRef={headingRef} onAdd={undefined} />
         {loadError ? (
           <div className="mt-4 flex flex-wrap items-center gap-3">
@@ -213,7 +213,7 @@ export function StaffList() {
   };
 
   return (
-    <section aria-labelledby="staff" className={openSection}>
+    <section aria-labelledby="staff" className={card}>
       <Heading headingRef={headingRef} onAdd={() => setEditing("new")} />
       {loadError && (
         <div className="mt-4 flex flex-wrap items-center gap-3">
@@ -286,7 +286,7 @@ export function StaffList() {
 function Heading({ onAdd, headingRef }: { onAdd: (() => void) | undefined; headingRef: RefObject<HTMLHeadingElement | null> }) {
   return (
     <div className="flex items-center justify-between gap-3">
-      <h2 id="staff" ref={headingRef} tabIndex={-1} className="rounded text-lg font-semibold text-ink outline-none">
+      <h2 id="staff" ref={headingRef} tabIndex={-1} className="rounded text-[19px] font-bold text-ink outline-none">
         Logins and roles
       </h2>
       {onAdd && (

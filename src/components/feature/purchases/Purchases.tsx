@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Loader2, Plus } from "lucide-react";
+import { Loader2, Plus, Truck, Hammer, Armchair } from "lucide-react";
+import { rowButton, rowCard, RowIcon, rowList } from "@/components/ui/Row.tsx";
+import { DarkPanel } from "@/components/ui/DarkPanel.tsx";
 import type { z } from "zod";
 import { useTypeToBox } from "@/components/feature/billing/ScanBox.tsx";
 import type { Unsent } from "@/components/feature/expenses/ExpenseForm.tsx";
@@ -130,7 +132,7 @@ function BranchPurchases({ tabs, state = "" }: { tabs?: ReactNode; state?: strin
       <label htmlFor={`purchases-${id}`} className="sr-only">
         {label}
       </label>
-      <select id={`purchases-${id}`} value={filters[id]} onChange={(e) => set({ [id]: e.target.value })} className={`${selectClass} !rounded-full`}>
+      <select id={`purchases-${id}`} value={filters[id]} onChange={(e) => set({ [id]: e.target.value })} className={selectClass}>
         {options.map(([value, option]) => (
           <option key={value} value={value}>
             {option}
@@ -157,26 +159,32 @@ function BranchPurchases({ tabs, state = "" }: { tabs?: ReactNode; state?: strin
   ];
 
   const found = result?.found ?? null;
+  // Of the answer shown, not of the filters: the next answer may still be on its way.
+  const filtered = result !== null && Object.keys((JSON.parse(result.key) as [object])[0]).length > 0;
   return (
     <Page
-      title="Purchases"
+      tabs={tabs}
       actions={
         mayRecord && (
-          <>
-            <button type="button" aria-haspopup="dialog" onClick={(e) => (e.currentTarget.focus(), setAdding("made"))} className={secondaryButton}>
-              Made here
-            </button>
-            <button type="button" aria-haspopup="dialog" onClick={(e) => (e.currentTarget.focus(), setAdding("purchase"))} className={primaryButton}>
-              <Plus size={18} aria-hidden />
-              New purchase
-            </button>
-          </>
+          <button type="button" aria-haspopup="dialog" onClick={(e) => (e.currentTarget.focus(), setAdding("made"))} className={secondaryButton}>
+            Made here
+          </button>
+        )
+      }
+      main={
+        mayRecord && (
+          <button type="button" aria-haspopup="dialog" onClick={(e) => (e.currentTarget.focus(), setAdding("purchase"))} className={primaryButton}>
+            <Plus size={18} aria-hidden />
+            New purchase
+          </button>
         )
       }
       detail={viewing !== null && <PurchaseView key={viewing.id} place="beside" id={viewing.id} notice={viewing.notice} unsent={viewing.unsent} onClose={() => setViewing(null)} onChanged={changed} />}
     >
-      <div className="min-w-0 space-y-4">
-        {tabs}
+      <div className="min-w-0 space-y-[11px]">
+        {found?.total !== undefined && found.rows.length > 0 && (
+          <DarkPanel name="Total of these purchases" label={filtered ? "These purchases" : "All purchases"} value={money(found.total, currency)} dim={current === null} />
+        )}
         {unpriced > 0 && filters.state !== "prices_missing" && (
           <button
             type="button"
@@ -190,7 +198,7 @@ function BranchPurchases({ tabs, state = "" }: { tabs?: ReactNode; state?: strin
             {`${unpriced} waiting for prices. Show ${unpriced === 1 ? "it" : "them"}`}
           </button>
         )}
-        <section aria-label="All purchases" className="space-y-3">
+        <section aria-label="All purchases" className="space-y-[11px]">
           <Filters
             id="purchases"
             search={
@@ -198,7 +206,7 @@ function BranchPurchases({ tabs, state = "" }: { tabs?: ReactNode; state?: strin
                 <label htmlFor="purchases-search" className="sr-only">
                   Search by supplier, bill number, own number or product
                 </label>
-                <input ref={searchRef} id="purchases-search" type="search" value={typed} onChange={(e) => setTyped(e.target.value)} maxLength={120} placeholder="Search purchases" autoComplete="off" className={`${inputClass} w-full !rounded-full`} />
+                <input ref={searchRef} id="purchases-search" type="search" value={typed} onChange={(e) => setTyped(e.target.value)} maxLength={120} placeholder="Search purchases" autoComplete="off" className={`${inputClass} w-full`} />
               </>
             }
             tuck
@@ -238,16 +246,10 @@ function BranchPurchases({ tabs, state = "" }: { tabs?: ReactNode; state?: strin
                 <p className="text-[14px] text-ink-muted">{Object.keys(body).length > 0 ? "No purchases match." : "No purchases yet in this branch."}</p>
               ) : (
                 <>
-                  {found.total !== undefined && (
-                    <p className="num pt-2">
-                      <span className="block text-ink-muted">Total </span>
-                      <span className="block text-[clamp(36px,10vw,60px)] leading-none font-bold text-ink [overflow-wrap:anywhere]">{money(found.total, currency)}</span>
-                    </p>
-                  )}
                   <div className="@container">
-                    <ul className="divide-y divide-line-soft">
+                    <ul className={rowList}>
                       {found.rows.map((row) => (
-                        <li key={row.id} className="py-0.5">
+                        <li key={row.id} className={rowCard}>
                           <button
                             type="button"
                             id={`purchase-${row.id}`}
@@ -258,23 +260,26 @@ function BranchPurchases({ tabs, state = "" }: { tabs?: ReactNode; state?: strin
                               last.current = row.id;
                               setViewing({ id: row.id, notice: null });
                             }}
-                            className={`grid min-h-11 w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 rounded-[14px] px-3 py-3 text-left max-sm:-mx-3 max-sm:w-[calc(100%+24px)] hover:bg-ink/5 aria-[current]:bg-tint ${COLUMNS}`}
+                            className={rowButton}
                           >
-                            <span className={`min-w-0 font-semibold text-ink [overflow-wrap:anywhere] ${row.cancelled ? "line-through" : ""}`}>{row.kind === "made" ? "Made here" : row.supplierName}</span>
+                            <RowIcon icon={row.kind === "made" ? Hammer : row.kind === "assets" ? Armchair : Truck} />
+                            <span className={`grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 ${COLUMNS}`}>
+                            <span className={`min-w-0 text-[17px] font-semibold text-ink [overflow-wrap:anywhere] ${row.cancelled ? "line-through" : ""}`}>{row.kind === "made" ? "Made here" : row.supplierName}</span>
                             <span className={`num text-right text-lg font-bold whitespace-nowrap text-ink @2xl:col-start-4 @2xl:row-start-1 ${row.cancelled ? "line-through" : ""}`}>{row.total === undefined ? "" : money(row.total, currency)}</span>
                             <span className="col-span-2 min-w-0 text-sm text-ink-muted [overflow-wrap:anywhere] @2xl:col-span-1 @2xl:col-start-2 @2xl:row-start-1">{`${billText(row)} · ${row.number}`}</span>
                             <span className="col-span-2 flex flex-wrap gap-1.5 not-empty:mt-1.5 @2xl:col-span-1 @2xl:not-empty:mt-0 @2xl:col-start-3 @2xl:row-start-1">
-                              {row.kind === "assets" && <span className="rounded-full bg-tint px-2.5 py-0.5 text-sm font-medium text-ink">Assets</span>}
+                              {row.kind === "assets" && <span className="rounded-tag bg-tint px-2.5 py-0.5 text-sm font-medium text-ink">Assets</span>}
                               {chips(row).map((c) => (
-                                <span key={c} className={`rounded-full px-2.5 py-0.5 text-sm font-medium ${c === "Cancelled" ? "bg-danger-bg text-danger" : "bg-warn-bg text-warn"}`}>
+                                <span key={c} className={`rounded-tag px-2.5 py-0.5 text-sm font-medium ${c === "Cancelled" ? "bg-danger-bg text-danger" : "bg-warn-bg text-warn"}`}>
                                   {c}
                                 </span>
                               ))}
                               {row.money && !row.cancelled && row.money.state !== "paid" && (
-                                <span className={`num rounded-full px-2.5 py-0.5 text-sm font-medium ${row.money.state === "overdue" ? "bg-danger-bg text-danger" : "text-ink-muted"}`}>
+                                <span className={`num rounded-tag px-2.5 py-0.5 text-sm font-medium ${row.money.state === "overdue" ? "bg-danger-bg text-danger" : "text-ink-muted"}`}>
                                   {`${row.money.state === "overdue" ? "Overdue" : "Unpaid"} ${money(row.money.left, currency)}`}
                                 </span>
                               )}
+                            </span>
                             </span>
                           </button>
                         </li>

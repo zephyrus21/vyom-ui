@@ -48,8 +48,8 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           </div>
           <AdminSignOut />
         </header>
-        <main className="flex min-w-0 flex-1 flex-col lg:px-[var(--edge)] lg:pb-[var(--edge)]">
-          <Sheet className="lg:rounded-[22px]!">{children}</Sheet>
+        <main className="flex min-w-0 flex-1 flex-col lg:px-2.5 lg:pb-2.5">
+          <Sheet white className="lg:rounded-[22px]!">{children}</Sheet>
         </main>
       </div>
     </>

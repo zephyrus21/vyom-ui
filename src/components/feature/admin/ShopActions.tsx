@@ -105,7 +105,7 @@ export function ShopActions({ id }: { id: string }) {
       </Link>
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="min-w-0 text-[26px] font-semibold leading-tight text-ink [overflow-wrap:anywhere]">{shop.name}</h1>
-        <span className={`rounded-full px-3 py-1 text-[12.5px] font-medium text-ink ${shop.status === "suspended" ? "bg-danger-bg" : "bg-success-bg"}`}>
+        <span className={`rounded-tag px-3 py-1 text-[12.5px] font-medium text-ink ${shop.status === "suspended" ? "bg-danger-bg" : "bg-success-bg"}`}>
           {shop.status === "suspended" ? "Suspended" : "Active"}
         </span>
       </div>

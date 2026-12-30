@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Topbar } from "@/components/layout/Topbar.tsx";
 import { useUIStore } from "@/lib/ui-store.ts";
 import { button, field, json, makeMe, typeInto } from "@/test/dom.tsx";
 import { down } from "@/test/stock.tsx";
@@ -19,10 +20,16 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function open(extra = {}, o: { address?: string; me?: ReturnType<typeof makeMe>; rows?: ReturnType<typeof rollRow>[] } = {}) {
+async function open(extra = {}, o: { address?: string; me?: ReturnType<typeof makeMe>; top?: boolean; rows?: ReturnType<typeof rollRow>[] } = {}) {
   const api = server(routes(extra, o.rows));
   vi.stubGlobal("fetch", api.fetchMock);
-  const mounted = renderStock(<Consumables address={o.address ?? ""} />, o.me);
+  const mounted = renderStock(
+    <>
+      {o.top && <Topbar />}
+      <Consumables address={o.address ?? ""} />
+    </>,
+    o.me,
+  );
   unmount = mounted.unmount;
   await settle();
   return { ...api, container: mounted.container };
@@ -41,10 +48,10 @@ const click = async (el: HTMLElement) => {
 
 describe("the consumables list", () => {
   it("lists what is for own use, with no price", async () => {
-    const { sent, container } = await open();
+    const { sent, container } = await open({}, { top: true }); // the page's name is in the top
     expect(paths(sent)).toContain("/products?sort=added&offset=0&use=own");
     expect(paths(sent)).toContain("/products/summary?use=own");
-    expect(container.querySelector("h1")?.textContent).toBe("Consumables");
+    expect(container.querySelector("h1")?.firstChild?.textContent).toBe("Consumables"); // the branch stands beside it
     expect(texts()).toContain("Till roll");
     expect(texts()).toContain("20 pcs");
     expect(texts()).not.toContain("₹0");

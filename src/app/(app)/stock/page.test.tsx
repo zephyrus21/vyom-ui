@@ -5,6 +5,7 @@ import { BranchGate } from "@/components/system/BranchGate.tsx";
 import { ROLE_PRESETS } from "@/shared/permissions.ts";
 import { ERROR_MESSAGES } from "@/shared/errors.ts";
 import { makeMe, mount } from "@/test/dom.tsx";
+import { Topbar } from "@/components/layout/Topbar.tsx";
 import StockPage from "./page.tsx";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }), usePathname: () => "/stock", useSearchParams: () => new URLSearchParams() }));
@@ -30,6 +31,8 @@ describe("Stock page", () => {
   it("shows its heading to someone with stock.view and a branch", () => {
     mounted = mount(
       <SessionProvider me={makeMe({ role: "Staff", permissions: ROLE_PRESETS.Storekeeper, branches: [{ id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", name: "Main", code: "MN", isOpen: true }] })}>
+        {/* The page's name is in the top. */}
+        <Topbar />
         <StockPage />
       </SessionProvider>,
     );

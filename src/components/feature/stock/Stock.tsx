@@ -1,15 +1,16 @@
 "use client";
 
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { ClipboardCheck, Ellipsis, Loader2, PackageMinus, PackagePlus, Plus, Upload } from "lucide-react";
+import { ClipboardCheck, Ellipsis, Loader2, PackageMinus, PackagePlus, Plus, Upload, Boxes, CalendarClock, TriangleAlert, PackageX } from "lucide-react";
+import { Block, blocks, DarkPanel } from "@/components/ui/DarkPanel.tsx";
 import { useRouter } from "next/navigation";
 import type { z } from "zod";
 import { useSession } from "@/components/system/SessionProvider.tsx";
-import { pill } from "@/components/feature/customers/PagedList.tsx";
+import { chip } from "@/components/ui/Tabs.tsx";
 import { dangerSubmit, inputClass, labelClass, primaryButton, secondaryButton, selectClass } from "@/components/feature/settings/Field.tsx";
 import { Filters } from "@/components/ui/Filters.tsx";
 import { Modal } from "@/components/ui/Modal.tsx";
-import { Page, useMedia } from "@/components/ui/Page.tsx";
+import { card, Page, useMedia } from "@/components/ui/Page.tsx";
 import { useBranch } from "@/lib/branch-store.ts";
 import { ApiError, api, messageOf } from "@/lib/api.ts";
 import { moneyText } from "@/lib/money.ts";
@@ -18,7 +19,7 @@ import { toast } from "@/lib/ui-store.ts";
 import { toneOf } from "@/lib/tone.ts";
 import { hasPermission, type PermissionKey } from "@/shared/permissions.ts";
 import type { productListResponse, summaryResponse } from "@/shared/product-schemas.ts";
-import { ProductRow, ROW_COLUMNS, type ProductListRow } from "./ProductRow.tsx";
+import { ProductRow, type ProductListRow } from "./ProductRow.tsx";
 import { ProductModal } from "./ProductModal.tsx";
 import { ImportModal } from "./ImportModal.tsx";
 import { ProductDetail } from "./ProductDetail.tsx";
@@ -63,7 +64,7 @@ const SORTS: { value: Sort; label: string }[] = [
 ];
 const menuItemClass = `${secondaryButton} w-full justify-start`;
 // As tall as the category box beside them.
-const pillClass = `${pill} !min-h-12`;
+const pillClass = `${chip} min-h-12!`;
 
 const STATUSES = ["low", "out", "expiring"] as const;
 // The consumables page keeps its filters in its address, so that other screens can open it filtered.
@@ -121,7 +122,7 @@ function foundText(row: ProductListRow, code: string): string {
 // The stock screen: search and filters, and the products of the active branch, 50 at a time. With `own` (the page's
 // address) it is the consumables screen: the same list of what is for own use, used and counted instead of sold.
 // Each load carries the key it answers; only the newest load's answer is kept, and a branch change clears the rows.
-export function Stock({ initialStatus = null, own, openId = null }: { initialStatus?: "low" | "expiring" | null; own?: string; openId?: string | null }) {
+export function Stock({ initialStatus = null, own, openId = null, takeIn = false }: { initialStatus?: "low" | "expiring" | null; own?: string; openId?: string | null; takeIn?: boolean }) {
   const { me } = useSession();
   const router = useRouter();
   // The address without its id: the list with the status it had.
@@ -161,7 +162,11 @@ export function Stock({ initialStatus = null, own, openId = null }: { initialSta
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const [found, setFound] = useState<string | null>(null);
   const [menuRow, setMenuRow] = useState<ProductListRow | null>(null);
-  const [dialog, setDialog] = useState<StockDialog | null>(null);
+  const [dialog, setDialog] = useState<StockDialog | null>(takeIn && canIn ? { kind: "stockIn" } : null);
+  // Asked for once: a reload does not open it again.
+  useEffect(() => {
+    if (takeIn) window.history.replaceState(null, "", window.location.pathname);
+  }, [takeIn]);
   // The product whose detail is open: beside the list on a wide screen, so the list and its dialogs stay in use.
   const [detailId, setDetailId] = useState<string | null>(null);
   // Counts the presses on the product that is already open.
@@ -511,7 +516,7 @@ export function Stock({ initialStatus = null, own, openId = null }: { initialSta
           event.currentTarget.focus();
           setMenuRow(row);
         }}
-        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink-muted"
+        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-control text-ink-muted"
       >
         <Ellipsis size={20} aria-hidden />
       </button>
@@ -544,7 +549,7 @@ export function Stock({ initialStatus = null, own, openId = null }: { initialSta
       <label htmlFor="stock-category" className={pill ? "sr-only" : labelClass}>
         Category
       </label>
-      <select id="stock-category" value={query.categoryId} onChange={(event) => setFilter({ categoryId: event.target.value })} className={pill ? `${selectClass} !rounded-full` : selectClass}>
+      <select id="stock-category" value={query.categoryId} onChange={(event) => setFilter({ categoryId: event.target.value })} className={selectClass}>
         <option value="">All categories</option>
         {categories.map((category) => (
           <option key={category.id} value={category.id}>
@@ -555,16 +560,24 @@ export function Stock({ initialStatus = null, own, openId = null }: { initialSta
     </>
   );
 
+  // What is done most here: a consumable is used, a product is added.
+  const mainAction = isOwn
+    ? canIn && (
+        <button type="button" onClick={() => setDialog({ kind: "use" })} className={primaryButton}>
+          <PackageMinus size={18} aria-hidden />
+          Use
+        </button>
+      )
+    : may("create") && (
+        <button type="button" onClick={() => setDialog({ kind: "product" })} className={primaryButton}>
+          <Plus size={18} aria-hidden />
+          Add product
+        </button>
+      );
   const headerActions = (
     <>
       {isOwn ? (
         <>
-          {canIn && (
-            <button type="button" onClick={() => setDialog({ kind: "use" })} className={primaryButton}>
-              <PackageMinus size={18} aria-hidden />
-              Use
-            </button>
-          )}
           {canOut && (
             <button type="button" onClick={() => setDialog({ kind: "countAll" })} className={secondaryButton}>
               <ClipboardCheck size={18} aria-hidden />
@@ -594,10 +607,10 @@ export function Stock({ initialStatus = null, own, openId = null }: { initialSta
           <span className="sr-only sm:not-sr-only">Import</span>
         </button>
       )}
-      {may("create") && (
-        <button type="button" onClick={() => setDialog({ kind: "product" })} className={isOwn ? secondaryButton : primaryButton}>
+      {isOwn && may("create") && (
+        <button type="button" onClick={() => setDialog({ kind: "product" })} className={secondaryButton}>
           <Plus size={18} aria-hidden />
-          {isOwn ? "Add consumable" : "Add product"}
+          Add consumable
         </button>
       )}
     </>
@@ -605,7 +618,7 @@ export function Stock({ initialStatus = null, own, openId = null }: { initialSta
 
   return (
     <Page
-      title={isOwn ? "Consumables" : "Stock"}
+      main={mainAction}
       actions={headerActions}
       detail={
         detailId !== null &&
@@ -616,7 +629,23 @@ export function Stock({ initialStatus = null, own, openId = null }: { initialSta
         ))
       }
     >
-    <div className="min-w-0 space-y-3">
+    <div className="min-w-0 space-y-[11px]">
+      {shown !== null && (
+        <DarkPanel
+          name={isOwn ? "Consumables in numbers" : "Stock in numbers"}
+          label={isOwn ? "Consumables" : "Stock value"}
+          value={isOwn ? shown.summary.products : moneyText(shown.summary.stockValue, currency)}
+          aside={isOwn ? undefined : "at the selling price"}
+          dim={stale}
+        >
+          <div className={blocks}>
+            {!isOwn && <Block icon={Boxes} label="Products" value={shown.summary.products} />}
+            <Block icon={TriangleAlert} label={isOwn ? "Low" : "Low or out"} value={isOwn ? shown.summary.lowOrOut - (shown.summary.out ?? 0) : shown.summary.lowOrOut} />
+            {isOwn && <Block icon={PackageX} label="Out" value={shown.summary.out ?? 0} />}
+            {shopShown?.usesExpiry && <Block icon={CalendarClock} label={isOwn ? "Expires soon" : "Expiring"} value={shown.summary.expiring} />}
+          </div>
+        </DarkPanel>
+      )}
       {closed && <p className="rounded-xl bg-warn-bg px-4 py-3 text-[15px] font-medium text-warn">{"This branch is closed. Its stock can't be changed."}</p>}
 
       <Filters
@@ -636,7 +665,7 @@ export function Stock({ initialStatus = null, own, openId = null }: { initialSta
               maxLength={120}
               placeholder="Search or scan…"
               autoComplete="off"
-              className={`${inputClass} min-h-12 w-full !rounded-full !px-5`}
+              className={`${inputClass} min-h-12 w-full !px-5`}
             />
           </>
         }
@@ -677,14 +706,6 @@ export function Stock({ initialStatus = null, own, openId = null }: { initialSta
             </div>
             {!roomy && <div className="min-w-0">{categoryBox(false)}</div>}
             {warnings.filter((w) => !w.shown).map((w) => w.pill)}
-            {shown !== null && !isOwn && (
-              <>
-                <div className="min-w-0">
-                  <p className={labelClass}>Stock value</p>
-                  <p className="num flex min-h-12 items-center text-xl font-bold text-ink [overflow-wrap:anywhere]">{moneyText(shown.summary.stockValue, currency)}</p>
-                </div>
-              </>
-            )}
           </>
         }
         chosen={chosenCount}
@@ -727,13 +748,7 @@ export function Stock({ initialStatus = null, own, openId = null }: { initialSta
           ) : (
             // The container is the list only: older Safari and Android hold a `position: fixed` dialog inside one.
             <div className="@container">
-              <div aria-hidden className={`hidden items-center gap-x-3 pb-2 text-[14px] font-semibold text-ink @min-[52rem]:grid ${ROW_COLUMNS}`}>
-                <span className="col-span-2">{isOwn ? "Consumable" : "Product"}</span>
-                <span>Category</span>
-                <span className="text-right">{isOwn ? "Unit" : "Price"}</span>
-                <span className="text-right">In stock</span>
-              </div>
-              <ul className="divide-y divide-line-soft">
+              <ul className="space-y-[11px]">
                 {shown.list.items.map((row) => (
                   <ProductRow
                     key={row.id}

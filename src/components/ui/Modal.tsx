@@ -19,11 +19,11 @@ const PLACES = {
   // Exactly over the bill's sheet (globals.css holds its measures); the whole screen on a phone.
   bill: {
     outer: "fixed inset-0 z-[220] flex bg-panel/35",
-    panel: "bill-panel h-dvh w-full bg-panel lg:fixed lg:top-[calc(var(--bar)+16px)] lg:right-[calc(var(--edge)+var(--page-x))] lg:bottom-[calc(var(--edge)+16px)] lg:h-auto lg:w-[var(--bill-w)] lg:rounded-[22px]",
+    panel: "bill-panel h-dvh w-full bg-panel lg:fixed lg:top-[calc(var(--bar)+4px)] lg:right-[var(--page-x)] lg:bottom-4 lg:h-auto lg:w-[var(--bill-w)] lg:rounded-[18px] lg:ring-1 lg:ring-line",
   },
   // Beside its list on a wide screen; else a dialog over the whole screen.
   beside: { outer: "fixed inset-0 z-[220] flex", panel: "h-dvh w-full bg-panel" },
-  region: { outer: undefined, panel: "relative z-[2] max-h-[calc(100dvh-var(--bar)-56px)] w-full rounded-[22px] bg-surface" },
+  region: { outer: undefined, panel: "relative z-[2] max-h-[calc(100dvh-var(--bar)-28px)] w-full rounded-[18px] bg-panel shadow-sm ring-1 ring-line" },
 };
 
 // Over the bill a press on the dimmed page closes nothing: it covers the products, and what was typed would be lost.
@@ -148,7 +148,7 @@ export function Modal({
       >
         {/* On a phone an arrow back at the left, and the head stays as the rest scrolls, so the way out is always in sight. */}
         <div className="mb-4 flex items-center gap-3 max-lg:sticky max-lg:-top-5 max-lg:z-20 max-lg:-mx-5 max-lg:-mt-5 max-lg:mb-2 max-lg:bg-panel max-lg:px-4 max-lg:pt-3 max-lg:pb-2 lg:justify-between">
-          <h2 ref={headingRef} id={titleId} tabIndex={-1} className="min-w-0 text-lg font-semibold text-ink outline-none [overflow-wrap:anywhere]">
+          <h2 ref={headingRef} id={titleId} tabIndex={-1} className="min-w-0 text-[19px] font-bold text-ink outline-none [overflow-wrap:anywhere]">
             {title}
           </h2>
           <button
@@ -157,7 +157,7 @@ export function Modal({
             onClick={close}
             disabled={busy}
             aria-label="Close"
-            className="press flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-ink/5 text-ink-muted max-lg:order-first max-lg:text-ink disabled:opacity-50"
+            className="press flex h-11 w-11 shrink-0 items-center justify-center rounded-control bg-ink/5 text-ink-muted max-lg:order-first max-lg:text-ink disabled:opacity-50"
           >
             <ArrowLeft size={20} aria-hidden className="lg:hidden" />
             <X size={18} aria-hidden className="max-lg:hidden" />

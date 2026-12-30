@@ -5,10 +5,11 @@ import { Minus, Plus, Trash2 } from "lucide-react";
 import { lineName, linePrice, lineUnit, priceProblem, qtyOf, qtyProblem, stepQty, type CartDiscount, type CartLine as Line, type Unit } from "@/lib/cart.ts";
 import { moneyText } from "@/lib/money.ts";
 import { formatMoney, formatQty, parseMoney } from "@/shared/decimal.ts";
+import { ProductThumb } from "@/components/ui/ProductThumb.tsx";
 import { useScanGuard } from "./ScanBox.tsx";
 import { selectClass } from "@/components/feature/settings/Field.tsx";
 
-const square = "flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink aria-disabled:opacity-40";
+const square = "flex h-11 w-11 shrink-0 items-center justify-center rounded-control text-ink";
 const smallInput = "num min-h-11 min-w-0 px-2 py-2 aria-invalid:border-danger";
 const problemClass = "mt-1 text-[13px] font-medium text-danger [overflow-wrap:anywhere]";
 
@@ -23,11 +24,14 @@ export function CartLine({
   onRemove,
   onScan,
   onTrouble,
+  tone,
   swapped = 0n,
 }: {
   // How much of the line is a swap, in thousandths.
   swapped?: bigint;
   line: Line;
+  // The colour of its category, behind its letters.
+  tone: string;
   // What the line comes to, after its discount; null while it can't be worked out.
   amount: bigint | null;
   warning: string | null;
@@ -48,22 +52,32 @@ export function CartLine({
   const priceGuard = useScanGuard(line.typedPrice ?? "", (v) => onChange({ typedPrice: v }), onScan);
   const step = (by: 1 | -1) => onChange({ qty: stepQty(line.qty, by) });
   const atOne = stepQty(line.qty, -1) === line.qty;
+  // What is seldom needed of a line is under it, once its name is pressed; at once where it must be filled in or says something.
+  const [asked, setAsked] = useState(line.discount !== null);
+  const always = line.discount !== null || line.row.asksPrice || line.row.packSize !== null;
+  const more = asked || always;
   const allSwapped = swapped > 0n && swapped === qtyOf(line);
 
   return (
     // A new line slides in.
-    <li data-line aria-label={name} className="py-1 transition-[opacity,translate] duration-200 starting:translate-y-2.5 starting:opacity-0 motion-reduce:transition-none">
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="min-w-16 flex-1">
-          <p className="text-base font-semibold leading-tight text-ink [overflow-wrap:anywhere]">{name}</p>
+    <li data-line aria-label={name} className="py-[5px] transition-[opacity,translate] duration-200 starting:translate-y-2.5 starting:opacity-0 motion-reduce:transition-none">
+      <div className="flex items-center gap-3 lg:gap-2">
+        <span className="lg:hidden">
+          <ProductThumb productId={line.row.id} name={line.row.name} photoVersion={line.row.photoVersion} size={52} tone={tone} />
+        </span>
+        <button type="button" aria-expanded={always ? undefined : more} title={always ? undefined : "Discount or remove"} onClick={() => setAsked(!asked)} className="min-h-11 min-w-0 flex-1 rounded-lg text-left">
+          <span className="block leading-tight font-semibold text-ink [overflow-wrap:anywhere]">{name}</span>
           {!line.row.asksPrice && price !== null && !allSwapped && (
-            <p className="num text-[14px] text-ink-muted [overflow-wrap:anywhere]">{`${moneyText(formatMoney(price), currency)} / ${lineUnit(line)}`}</p>
+            <span className="num block text-sm text-ink-muted max-lg:hidden [overflow-wrap:anywhere]">{`${moneyText(formatMoney(price), currency)}${lineUnit(line) === "pcs" ? "" : ` / ${lineUnit(line)}`}`}</span>
           )}
-          {swapped > 0n && <p className="text-[13px] font-medium text-ink-muted">{allSwapped ? "Swapped, at what was paid" : `${formatQty(swapped)} of these swapped, at what was paid`}</p>}
-        </div>
-        <div className="flex shrink-0 items-center rounded-full bg-ink/5">
-          <button type="button" aria-label={`One less ${name}`} aria-disabled={atOne} onClick={() => step(-1)} className={square}>
-            <Minus size={18} aria-hidden />
+          <span aria-hidden className="num block font-bold text-ink lg:hidden">
+            {amount === null ? "—" : moneyText(formatMoney(amount), currency)}
+          </span>
+          {swapped > 0n && <span className="block text-[13px] font-medium text-ink-muted">{allSwapped ? "Swapped, at what was paid" : `${formatQty(swapped)} of these swapped, at what was paid`}</span>}
+        </button>
+        <div className="flex shrink-0 items-center rounded-chip bg-ink/5 max-lg:rounded-control max-lg:bg-tint">
+          <button type="button" aria-label={atOne ? `One less ${name}, which removes it` : `One less ${name}`} onClick={() => (atOne ? onRemove() : step(-1))} className={square}>
+            <Minus size={17} aria-hidden />
           </button>
           <label htmlFor={`${id}-qty`} className="sr-only">
             {`Quantity of ${name}`}
@@ -76,20 +90,18 @@ export function CartLine({
             onChange={(event) => onChange({ qty: event.target.value })}
             {...qtyGuard}
             aria-invalid={qty !== null}
-            className="num min-h-11 bg-transparent px-0.5 py-1 text-center font-semibold aria-invalid:border-danger"
-            // The whole quantity is read: the box grows with it (and its padding and border).
-            style={{ width: `calc(max(40px, ${line.qty.length + 1}ch) + 7px)` }}
+            className="num min-h-11 bg-transparent! px-0! py-1! text-center font-bold aria-invalid:border-danger"
+            // The whole quantity is read: the box grows with it.
+            style={{ width: `max(26px, ${line.qty.length + 1.5}ch)` }}
           />
-          <button type="button" aria-label={`One more ${name}`} onClick={() => step(1)} className={square}>
-            <Plus size={18} aria-hidden />
+          <button type="button" aria-label={`One more ${name}`} onClick={() => step(1)} className={`${square} max-lg:h-12 max-lg:bg-primary max-lg:text-on-primary`}>
+            <Plus size={17} aria-hidden />
           </button>
         </div>
-        <p className="num ml-auto max-w-full text-right text-lg font-bold text-ink [overflow-wrap:anywhere]">
-          {amount === null ? "—" : moneyText(formatMoney(amount), currency)}
-        </p>
+        <p className="num max-w-[40%] min-w-[52px] text-right font-bold text-ink max-lg:sr-only [overflow-wrap:anywhere]">{amount === null ? "—" : moneyText(formatMoney(amount), currency)}</p>
       </div>
 
-      <div className="-mt-2 flex flex-wrap items-center gap-x-3 lg:has-[input[inputmode]]:mt-1">
+      <div className={`${more ? "flex" : "hidden"} flex-wrap items-center gap-x-3`}>
         {line.row.asksPrice && (
           <span className="flex items-center gap-1.5">
             <span aria-hidden className="text-[14px] font-medium text-ink-muted">

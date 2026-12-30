@@ -76,7 +76,14 @@ export function qtyProblem(l: CartLine, units: Unit[]): string | null {
 }
 export const priceProblem = (l: CartLine): string | null => (linePrice(l) === null ? "Enter the price, above zero." : null);
 
-// − and + on a line. It never goes to nothing: a line is taken off with its own button.
+/** "7 items": how many there are, or, where something is weighed or measured, how many lines. */
+export function itemsText(lines: CartLine[]): string {
+  const all = lines.map(qtyOf);
+  const n = all.every((q) => q !== null && q % 1_000n === 0n) ? Number(all.reduce<bigint>((sum, q) => sum + (q ?? 0n), 0n) / 1_000n) : lines.length;
+  return n === 1 ? "1 item" : `${n} items`;
+}
+
+// − and + on a line. It never goes to nothing: − at the last one takes the line off instead.
 export function stepQty(qty: string, by: 1 | -1): string {
   const q = read(parseQty, qty);
   if (q === null || q <= 0n) return "1";

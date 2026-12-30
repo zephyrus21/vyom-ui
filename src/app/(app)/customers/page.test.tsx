@@ -36,6 +36,17 @@ const down = () => {
   throw new TypeError("Failed to fetch");
 };
 const PAY = `/customers/${C1}/payments`;
+const chip = (name: string) => button(document.querySelector('[aria-label="Show"]')!, name);
+const select = (label: string) => document.querySelector<HTMLSelectElement>(`select[aria-label="${label}"]`)!;
+const choose = async (label: string, value: string) => {
+  await act(async () => {
+    select(label).value = value;
+    select(label).dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await settle();
+};
+const remindLink = () => document.querySelector<HTMLAnchorElement>('a[aria-label="Remind on WhatsApp"]');
+const moreButton = () => document.querySelector<HTMLButtonElement>('button[aria-label="More for this account"]');
 
 describe("who sees what", () => {
   it("is not allowed without customers.view or credit.receive", async () => {
@@ -46,7 +57,8 @@ describe("who sees what", () => {
 
   it("gives someone with only credit.receive a phone field and neither list", async () => {
     await show({ "POST /customers/lookup": answer({ customer: { id: C1, name: "Nimmi Traders", balance: "1500.00", limitLeft: null } }) }, { permissions: ["credit.receive"] });
-    expect(has("Udhaar")).toBe(false);
+    expect(document.querySelector('[aria-label="Show"]')).toBeNull();
+    expect(document.getElementById("customer-search")).toBeNull();
     expect(screen!.sent).toEqual([]);
     await type(field(document.body, "Phone number") as HTMLInputElement, "+91 98765 43210");
     await press(button(document.body, "Find"));
@@ -137,11 +149,16 @@ describe("who sees what", () => {
     expect(text()).not.toContain("Old answer");
   });
 
-  it("has the quick way on the Udhaar tab only with credit.receive", async () => {
+  it("has the quick way under Owing only with credit.receive", async () => {
     await show({}, { permissions: ["customers.view"] });
-    await press(button(document.body, "Udhaar"));
+    await press(chip("Owing 1"));
     expect(document.body.querySelector("#quick-phone")).toBeNull();
     expect(text()).toContain("₹1,500");
+    screen!.unmount();
+    await show();
+    expect(document.querySelector("#quick-phone")).toBeNull();
+    await press(chip("Owing 1"));
+    expect(document.querySelector("#quick-phone")).not.toBeNull();
   });
 });
 
@@ -153,7 +170,7 @@ describe("the list", () => {
         return answer({ total: 51, items: offset === 0 ? Array.from({ length: 50 }, (_, i) => row({ id: E(i), name: `Person ${i}` })) : [row({ name: "Last one" })] });
       },
     });
-    const last = () => screen!.sent.at(-1)!;
+    const last = () => sentTo("POST", "/customers/search").at(-1)!;
     expect(last().body).toEqual({ sort: "name", offset: 0 });
     expect(text()).toContain("Showing 50 of 51 customers");
     await press(button(document.body, "Show more"));
@@ -166,32 +183,57 @@ describe("the list", () => {
     await settle();
     expect(last()).toMatchObject({ path: "/customers/search", body: { search: "9876", offset: 0 } });
     expect(window.location.search).toBe("");
-    for (const [label, value] of [["Sort by", "spend"], ["Show", "90"], ["Show", "owing"]] as const) {
-      const select = field(document.body, label) as unknown as HTMLSelectElement;
-      await act(async () => {
-        select.value = value;
-        select.dispatchEvent(new Event("change", { bubbles: true }));
-      });
-      await settle();
-    }
+    await choose("Sort by", "spend");
+    await press(chip("Not seen lately"));
+    expect(last().body).toEqual({ search: "9876", sort: "spend", lapsed: 30, offset: 0 });
+    await choose("Not seen for", "60");
+    expect(last().body).toEqual({ search: "9876", sort: "spend", lapsed: 60, offset: 0 });
+    await choose("Not seen for", "90");
+    expect(last().body).toEqual({ search: "9876", sort: "spend", lapsed: 90, offset: 0 });
+    // With words in the search, "Owing" is the ordinary list of those who owe.
+    await press(chip("Owing 1"));
+    expect(chip("Owing 1").getAttribute("aria-pressed")).toBe("true");
     expect(last().body).toEqual({ search: "9876", sort: "spend", owing: true, offset: 0 });
-    expect(screen!.sent.map((s) => s.body)).toContainEqual({ search: "9876", sort: "spend", lapsed: 90, offset: 0 });
+    expect(document.querySelector("#quick-phone")).toBeNull();
+    expect(document.querySelector('[id^="c-"]')).not.toBeNull();
+    await press(chip("Everyone"));
+    expect(last().body).toEqual({ search: "9876", sort: "spend", offset: 0 });
   });
 
   it("keeps the newest answer when an older one comes later", async () => {
     let release!: (r: Response) => void;
     let calls = 0;
     await show({ "POST /customers/search": () => (++calls === 1 ? new Promise<Response>((r) => (release = r)) : answer({ total: 1, items: [row({ name: "Newer" })] })) });
-    const select = field(document.body, "Sort by") as unknown as HTMLSelectElement;
-    await act(async () => {
-      select.value = "visits";
-      select.dispatchEvent(new Event("change", { bubbles: true }));
-    });
-    await settle();
+    await choose("Sort by", "visits");
     await act(async () => release(answer({ total: 1, items: [row({ name: "Older" })] })));
     await settle();
     expect(text()).toContain("Newer");
     expect(text()).not.toContain("Older");
+  });
+
+  it("says on a row how many bills, when the last was, and that nothing is owed", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-24T06:00:00Z"));
+    const items = [
+      row({ id: E(1), visits: 4, lastVisit: "2026-12-24", balance: "0.00" }),
+      row({ id: E(2), visits: 1, lastVisit: "2026-12-20" }),
+      row({ id: E(3), visits: 2, lastVisit: "2025-12-20" }),
+      row({ id: E(4), visits: 0, lastVisit: null }),
+    ];
+    await show({ "POST /customers/search": answer({ total: 4, items }) });
+    const said = items.map((i) => document.getElementById(`c-${i.id}`)!.textContent);
+    expect(said[0]).toContain("4 bills, last today");
+    expect(said[0]).toContain("Owes nothing");
+    expect(said[1]).toContain("1 bill, last 20 Dec");
+    expect(said[1]).not.toContain("2026");
+    expect(said[2]).toContain("2 bills, last 20 Dec 2025");
+    expect(said[3]).toContain("No bills yet");
+  });
+
+  it("opens who owes from ?tab=udhaar", async () => {
+    await show({}, { path: "/customers?tab=udhaar" });
+    expect(chip("Owing 1").getAttribute("aria-pressed")).toBe("true");
+    expect(document.getElementById(`o-${C1}`)).not.toBeNull();
   });
 
   it("opens a customer by id and comes back", async () => {
@@ -231,12 +273,12 @@ describe("a customer", () => {
       await customerPage({ [`GET /customers/${C1}/entries`]: answer({ items, next: null }) });
       return [...document.querySelectorAll("[data-entry]")].map((li) => li.textContent!);
     };
-    let [paid, undone] = await lines([undo("500.00"), PAYMENT]);
+    let [undone, paid] = await lines([undo("500.00"), PAYMENT]);
     expect(undone).toContain("Undone: payment of ₹500, 20 Dec");
     expect(paid).toContain("Undone");
     expect(paid).not.toContain("Partly undone");
     screen!.unmount();
-    [paid, undone] = await lines([undo("200.00"), PAYMENT]);
+    [undone, paid] = await lines([undo("200.00"), PAYMENT]);
     expect(paid).toContain("Partly undone");
     screen!.unmount();
     [undone] = await lines([undo("500.00")]);
@@ -252,31 +294,51 @@ describe("a customer", () => {
     ];
     await customerPage({ [`GET /customers/${C1}/entries`]: answer({ items, next: null }) });
     const shown = [...document.querySelectorAll("[data-entry]")].map((e) => e.textContent!);
-    expect(shown[2]).toContain("Money handed back");
+    expect(shown[0]).toContain("Money handed back");
     expect(shown[1]).toContain("Used for exchange");
-    expect(shown[0]).toContain("Goods returned");
-    expect(shown[0]).toContain("MN/N2627/0004");
+    expect(shown[2]).toContain("Goods returned");
+    expect(shown[2]).toContain("MN/N2627/0004");
   });
 
-  it("shows the account oldest first, with the debt-adding entries at the right, in plain words, with balances, who and where", async () => {
+  it("shows the account newest first, each entry with its icon, in plain words, with balances, who and where", async () => {
     await customerPage({
       [`GET /customers/${C1}/entries`]: answer({ items: [entry(3, { type: "write_off", amount: "-100.00", balance: "1400.00", note: "Old friend" }), PAYMENT, SALE], next: null }),
     });
     const items = [...document.querySelectorAll<HTMLElement>("[data-entry]")];
     const lines = items.map((li) => li.textContent!);
-    expect(lines.map((l) => l.slice(0, 6))).toEqual(["Bill o", "Paymen", "Let go"]);
-    expect(items.map((li) => li.dataset.side)).toEqual(["gave", "got", "got"]);
-    expect(items[0].classList.contains("ml-auto")).toBe(true);
-    expect(items[1].classList.contains("mr-auto")).toBe(true);
-    expect(lines[2]).toContain("−₹100");
-    expect(lines[2]).toContain("Old friend");
-    expect(lines[2]).toContain("Owes ₹1,400");
+    expect(lines.map((l) => l.slice(0, 6))).toEqual(["Let go", "Paid b", "Bill o"]);
+    expect(items.map((li) => li.dataset.side)).toEqual(["got", "got", "gave"]);
+    for (const item of items) expect(item.querySelector("[aria-hidden] svg")).not.toBeNull();
+    expect(lines[0]).toContain("−₹100");
+    expect(lines[0]).toContain("Old friend");
+    expect(lines[0]).toContain("Then owes ₹1,400");
     expect(lines[1]).toContain("UPI");
     expect(lines[1]).toContain("MN/R2627/0001");
-    expect(lines[0]).toContain("+₹2,000");
-    expect(lines[0]).toContain("20 Dec 2026");
-    expect(lines[0]).toContain("Ravi");
-    expect(lines[0]).toContain("Main");
+    expect(lines[2]).toContain("+₹2,000");
+    expect(lines[2]).toContain("20 Dec 2026");
+    expect(lines[2]).toContain("Ravi");
+    expect(lines[2]).toContain("Main");
+    // In few words on the line; the rest is inside, shown once it is pressed.
+    const summaries = items.map((li) => li.querySelector("details > summary")!.textContent!);
+    expect(summaries[1]).toContain("Paid by UPI");
+    expect(summaries[2]).toContain("MN/N2627/0004, ");
+    expect(summaries[2]).not.toContain("Ravi");
+    for (const item of items) expect(item.querySelector("details")!.open).toBe(false);
+  });
+
+  it.each([["cash", "Paid in cash"], ["upi", "Paid by UPI"], ["card", "Paid by card"]])("names a payment by %s", async (method, said) => {
+    await customerPage({ [`GET /customers/${C1}/entries`]: answer({ items: [{ ...PAYMENT, method }], next: null }) });
+    expect(document.querySelector("[data-entry] summary")!.textContent).toContain(said);
+  });
+
+  it("says a day as today, without this year, and with another year", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-24T06:00:00Z"));
+    await customerPage({
+      [`GET /customers/${C1}/entries`]: answer({ items: [entry(3, { on: "2026-12-24", billNumber: "MN/N3" }), entry(2, { on: "2026-12-20", billNumber: "MN/N2" }), entry(1, { on: "2025-12-20", billNumber: "MN/N1" })], next: null }),
+    });
+    const meta = [...document.querySelectorAll("[data-entry] summary > span > span:last-child")].map((e) => e.textContent);
+    expect(meta).toEqual(["MN/N3, today", "MN/N2, 20 Dec", "MN/N1, 20 Dec 2025"]);
   });
 
   it("says what the shop holds, never a negative debt, and hands back only then", async () => {
@@ -294,7 +356,8 @@ describe("a customer", () => {
   it("shows buttons and bills only with their rights", async () => {
     // The API gives a bill's id only to someone with bill.history.
     await customerPage({ [`GET /customers/${C1}/entries`]: answer({ items: [PAYMENT, { ...SALE, billId: null }], next: null }) }, { permissions: ["customers.view"] });
-    for (const name of ["Receive udhaar", "Let go", "Old balance", "Limit", "Undo", "Edit", "Delete", "Print a copy", "MN/N2627/0004"]) expect(has(name), name).toBe(false);
+    for (const name of ["Receive payment", "Let go", "Old balance", "Limit", "Undo", "Edit", "Delete", "Print a copy", "MN/N2627/0004"]) expect(has(name), name).toBe(false);
+    expect(moreButton()).toBeNull();
     expect(sentTo("POST", "/bills/search")).toEqual([]);
     expect(document.querySelector('[aria-label="Customer"]')!.textContent).not.toContain("Bills");
     screen!.unmount();
@@ -303,7 +366,7 @@ describe("a customer", () => {
     expect(has("Print a copy")).toBe(false);
     screen!.unmount();
     await customerPage();
-    for (const name of ["Receive udhaar", "Let go", "Old balance", "Undo", "Print a copy"]) expect(has(name), name).toBe(true);
+    for (const name of ["Receive payment", "Let go", "Old balance", "Undo", "Print a copy"]) expect(has(name), name).toBe(true);
     await press(button(document.body, "Details"));
     for (const name of ["Limit", "Edit", "Delete"]) expect(has(name), name).toBe(true);
     expect(sentTo("POST", "/bills/search")[0].body).toEqual({ customerId: C1 });
@@ -317,7 +380,7 @@ describe("a customer", () => {
     });
     expect(text()).toContain("AN/N2627/0009");
     expect(has("AN/N2627/0009")).toBe(false);
-    await press(button(document.querySelectorAll("[data-entry]")[1]!, "MN/N2627/0004"));
+    await press(button(document.querySelectorAll("[data-entry]")[0]!, "MN/N2627/0004"));
     expect(sentTo("GET", `/bills/${BILL}`)).toHaveLength(1);
     expect(dialog().textContent).toContain("MN/N2627/0004");
   });
@@ -360,7 +423,7 @@ describe("a customer", () => {
       [`GET /customers/${C1}`]: () => answer(++reads === 1 ? customer({ loyalty: { points: 120, birthday: null, anniversary: null, offer: null } }) : customer()),
       [`POST ${PAY}`]: answer(receipt()),
     });
-    await press(button(document.body, "Receive udhaar"));
+    await press(button(document.body, "Receive payment"));
     // The Points tab is pressed while the payment is open; the payment's reload then finds loyalty off.
     await press(button(document.body, "Points"));
     await press(button(dialog(), "Receive"));
@@ -377,40 +440,58 @@ describe("a customer", () => {
     expect(document.querySelector('[aria-label="Customer"] button[aria-pressed="true"]')!.textContent).toBe("Details");
   });
 
-  it("puts the older entries above the first, and the list stays at the newest", async () => {
+  it("puts the older entries under the others", async () => {
     await customerPage({
       [`GET /customers/${C1}/entries`]: (_init, url) => answer(url.searchParams.get("before") ? { items: [SALE], next: null } : { items: [PAYMENT], next: PAYMENT.id }),
     });
     await press(button(document.body, "Show older entries"));
-    expect([...document.querySelectorAll("[data-entry]")].map((li) => li.textContent!.slice(0, 6))).toEqual(["Bill o", "Paymen"]);
+    expect([...document.querySelectorAll("[data-entry]")].map((li) => li.textContent!.slice(0, 6))).toEqual(["Paid b", "Bill o"]);
   });
 
   it("offers a WhatsApp reminder only while money is owed", async () => {
     await customerPage();
-    const remind = () => [...document.querySelectorAll<HTMLAnchorElement>("a")].find((a) => a.textContent === "Remind on WhatsApp");
-    const link = remind()!;
+    const link = remindLink()!;
+    expect(link.textContent).toBe("Remind");
     expect(link.getAttribute("href")).toContain("https://wa.me/919876543210?text=");
     expect(decodeURIComponent(link.getAttribute("href")!)).toContain("₹1,500 is due");
     expect(link.target).toBe("_blank");
     expect(link.rel).toContain("noopener");
     screen!.unmount();
     await customerPage({}, { stored: customer({ balance: "-200.00" }) });
-    expect(remind()).toBeUndefined();
+    expect(remindLink()).toBeNull();
   });
 
-  it("keeps Receive udhaar, Let go and Old balance on Account, and Edit, Limit and Delete on Details", async () => {
+  it("keeps Let go and Old balance behind More for this account until it is pressed", async () => {
     await customerPage();
-    for (const name of ["Receive udhaar", "Let go", "Old balance"]) expect(has(name), name).toBe(true);
+    expect(text()).toContain("Owes ₹1,500");
+    const hidden = (name: string) => button(document.body, name).parentElement!.classList.contains("hidden");
+    expect(moreButton()!.getAttribute("aria-expanded")).toBe("false");
+    for (const name of ["Let go", "Old balance"]) expect(hidden(name), name).toBe(true);
+    await press(moreButton()!);
+    expect(moreButton()!.getAttribute("aria-expanded")).toBe("true");
+    for (const name of ["Let go", "Old balance"]) expect(hidden(name), name).toBe(false);
+    await press(moreButton()!);
+    expect(hidden("Let go")).toBe(true);
+    screen!.unmount();
+    await customerPage({}, { stored: customer({ balance: "-200.00" }) });
+    expect(hidden("Hand back")).toBe(true);
+    await press(moreButton()!);
+    expect(hidden("Hand back")).toBe(false);
+  });
+
+  it("keeps Receive payment, Let go and Old balance on Account, and Edit, Limit and Delete on Details", async () => {
+    await customerPage();
+    for (const name of ["Receive payment", "Let go", "Old balance"]) expect(has(name), name).toBe(true);
     for (const name of ["Edit", "Limit", "Delete"]) expect(has(name), name).toBe(false);
     await press(button(document.body, "Details"));
     for (const name of ["Edit", "Limit", "Delete"]) expect(has(name), name).toBe(true);
-    expect(has("Receive udhaar")).toBe(false);
+    expect(has("Receive payment")).toBe(false);
   });
 
   it("keeps the chosen tab after a payment", async () => {
     await customerPage({ [`POST ${PAY}`]: answer(receipt()) });
     await press(button(document.body, "Account"));
-    await press(button(document.body, "Receive udhaar"));
+    await press(button(document.body, "Receive payment"));
     await press(button(dialog(), "Receive"));
     expect(tabPressed("Account")).toBe("true");
     expect(sentTo("GET", `/customers/${C1}`)).toHaveLength(2);
@@ -428,7 +509,7 @@ describe("a customer", () => {
 describe("receiving a payment", () => {
   const start = async (extra: Parameters<typeof open>[0] = {}, o: Partial<Parameters<typeof open>[1]> = {}) => {
     await customerPage({ [`POST ${PAY}`]: answer(receipt()), ...extra }, o);
-    await press(button(document.body, "Receive udhaar"));
+    await press(button(document.body, "Receive payment"));
   };
 
   it("suggests the whole balance, shows what will still be owed, and refuses more or nothing", async () => {
@@ -558,6 +639,7 @@ describe("receiving a payment", () => {
 describe("udhaar actions", () => {
   const act_ = async (name: string, extra: Parameters<typeof open>[0], o: Partial<Parameters<typeof open>[1]> = {}) => {
     await customerPage(extra, o);
+    if (name !== "Undo") await press(moreButton()!);
     await press(button(document.body, name));
   };
 
@@ -738,21 +820,67 @@ describe("editing and deleting", () => {
 });
 
 describe("who owes", () => {
+  const head = () => document.querySelector(".dark-panel");
+  const total = () => head()?.textContent;
+  const bar = () => head()!.querySelector<HTMLElement>("i");
+  const owedRequests = () => sentTo("GET", "/customers/owing?sort=amount&offset=0");
+  const owedAnswer = (o: Record<string, unknown>) => ({ "GET /customers/owing": answer({ total: 1, owed: "1500.00", items: [], ...o }) });
+
+  it("says what is owed and paid back at the head, on everyone and on owing, and nothing where that is not known", async () => {
+    await show();
+    expect(total()).toBe("Owed to you₹1,500₹500 paid backthis month");
+    expect(owedRequests()).toHaveLength(1);
+    await press(chip("Owing 1"));
+    expect(total()).toBe("Owed to you₹1,500₹500 paid backthis month");
+    screen!.unmount();
+    await show({ "GET /customers/owing": down });
+    expect(total()).toBeUndefined();
+    expect(chip("Owing").textContent).toBe("Owing");
+    expect(text()).toContain("Nimmi Traders");
+  });
+
+  it("draws the bar as far as what was paid is of paid and owed", async () => {
+    await show();
+    expect(bar()!.style.width).toBe("25%");
+    screen!.unmount();
+    await show(owedAnswer({ paidBack: "0.00" }));
+    expect(bar()!.style.width).toBe("0%");
+    expect(total()).toContain("₹0 paid back");
+  });
+
+  it("has no paid back and no bar for an answer without it", async () => {
+    await show(owedAnswer({}));
+    expect(total()).toBe("Owed to you₹1,500");
+    expect(bar()).toBeNull();
+  });
+
+  it("counts on Owing how many owe, and says no count of none", async () => {
+    await show(owedAnswer({ total: 3 }));
+    expect(chip("Owing 3").getAttribute("aria-pressed")).toBe("false");
+    screen!.unmount();
+    await show(owedAnswer({ total: 0 }));
+    expect(chip("Owing").textContent).toBe("Owing");
+  });
+
   it("shows the total, two sorts, how old, and call and reminder links that open only on a press", async () => {
     await show();
-    await press(button(document.body, "Udhaar"));
+    await press(chip("Owing 1"));
+    expect(text()).toContain("Receive a payment");
     expect(text()).toContain("₹1,500");
-    expect(text()).toContain("1 customer");
+    expect(text()).toContain("1 customer owes");
     expect(text()).toContain("12 days");
     const links = [...document.querySelectorAll("a")];
     expect(links.find((a) => a.textContent === "Call")!.getAttribute("href")).toBe("tel:9876543210");
-    const remind = links.find((a) => a.textContent === "Remind on WhatsApp")!;
+    const remind = remindLink()!;
+    expect(remind.textContent).toBe("Remind");
     expect(remind.getAttribute("href")).toContain("https://wa.me/919876543210?text=");
     expect(decodeURIComponent(remind.getAttribute("href")!)).toContain("₹1,500 is due");
     expect(remind.target).toBe("_blank");
     expect(remind.rel).toContain("noopener");
-    expect(sentTo("GET", "/customers/owing?sort=amount&offset=0")).toHaveLength(1);
-    await press(button(document.body, "Oldest first"));
+    // Once for the total at the head of the page, once for the list.
+    expect(owedRequests()).toHaveLength(2);
+    expect([...select("Sort by").options].map((o) => o.textContent)).toEqual(["Largest first", "Oldest first"]);
+    await choose("Sort by", "age");
     expect(sentTo("GET", "/customers/owing?sort=age&offset=0")).toHaveLength(1);
   });
 });
@@ -766,7 +894,7 @@ describe("where a customer opens", () => {
     await press(document.getElementById(`c-${C1}`)!);
     expect(document.getElementById(`c-${C1}`)!.getAttribute("aria-current")).toBe("true");
     const before = sentTo("POST", "/customers/search").length;
-    await press(button(document.body, "Receive udhaar"));
+    await press(button(document.body, "Receive payment"));
     await press(button(dialog(), "Receive"));
     expect(sentTo("POST", "/customers/search").length).toBeGreaterThan(before);
     vi.unstubAllGlobals();
@@ -774,7 +902,7 @@ describe("where a customer opens", () => {
 
   it("says what is owed in words, and its payment dialog lies outside any container", async () => {
     await show({ "POST /customers/lookup": answer({ customer: { id: C1, name: "Nimmi Traders", balance: "1500.00", limitLeft: null } }) });
-    await press(button(document.body, "Udhaar"));
+    await press(chip("Owing 1"));
     expect(document.getElementById(`o-${C1}`)!.textContent).toContain("Owes ₹1,500");
     await type(field(document.body, "Phone number") as HTMLInputElement, "9876543210");
     await press(button(document.body, "Find"));
@@ -785,7 +913,6 @@ describe("where a customer opens", () => {
 
   it("is alone on a phone, with the way back", async () => {
     await customerPage();
-    expect(document.querySelector("h1 span")!.className).toBe("max-lg:sr-only");
     expect(list().className).toContain("max-lg:hidden");
     await press(button(document.body, "All customers"));
     expect(list().className).not.toContain("max-lg:hidden");
@@ -793,15 +920,9 @@ describe("where a customer opens", () => {
 });
 
 describe("the tabs of a customer, reviewed", () => {
-  it("shows Receive udhaar and no Bills tab to someone with customers.view and credit.receive only", async () => {
+  it("shows Receive payment and no Bills tab to someone with customers.view and credit.receive only", async () => {
     await customerPage({}, { permissions: ["customers.view", "credit.receive"] });
-    expect(has("Receive udhaar")).toBe(true);
+    expect(has("Receive payment")).toBe(true);
     expect(document.querySelector('[aria-label="Customer"]')!.textContent).not.toContain("Bills");
-  });
-
-  it("keeps the account's list in a column that is laid out from its newest end", async () => {
-    await customerPage({ [`GET /customers/${C1}/entries`]: answer({ items: [PAYMENT], next: PAYMENT.id }) });
-    const region = document.querySelector<HTMLElement>('[role="region"][aria-labelledby="customer-tab-account"]')!;
-    expect(region.className).toContain("flex-col-reverse");
   });
 });

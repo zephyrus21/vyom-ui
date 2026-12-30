@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Loader2, Plus, ChevronDown } from "lucide-react";
+import { Loader2, Plus, ChevronDown, Wallet } from "lucide-react";
+import { rowButton, rowCard, RowIcon, rowList } from "@/components/ui/Row.tsx";
+import { DarkPanel } from "@/components/ui/DarkPanel.tsx";
 import type { z } from "zod";
 import { useTypeToBox } from "@/components/feature/billing/ScanBox.tsx";
 import { inputClass, labelClass, primaryButton, secondaryButton, selectClass } from "@/components/feature/settings/Field.tsx";
@@ -30,12 +32,16 @@ const SEARCH_WAIT_MS = 250;
 const COLUMNS = "@2xl:grid @2xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_110px_130px]";
 
 // The expenses of the active branch. Another branch starts the screen afresh.
-export function Expenses({ state = "" }: { state?: "" | "waiting" }) {
+export function Expenses({ state = "", add = false }: { state?: "" | "waiting"; add?: boolean }) {
   const branchId = useBranch((state) => state.activeBranchId);
-  return <BranchExpenses key={branchId} state={state} />;
+  // Asked for once: neither a reload nor another branch opens the form again.
+  useEffect(() => {
+    if (add) window.history.replaceState(null, "", window.location.pathname);
+  }, [add]);
+  return <BranchExpenses key={branchId} state={state} add={add} />;
 }
 
-function BranchExpenses({ state }: { state: string }) {
+function BranchExpenses({ state, add }: { state: string; add: boolean }) {
   const { me } = useSession();
   const { currency } = me.shop;
   const waiting = useWaiting();
@@ -46,7 +52,7 @@ function BranchExpenses({ state }: { state: string }) {
   const [result, setResult] = useState<{ key: string; found: ExpenseSearchResponse } | null>(null);
   const [failure, setFailure] = useState<{ key: string; message: string } | null>(null);
   const [more, setMore] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState(add && hasPermission(me.user, "expense.create"));
   const [viewing, setViewing] = useState<{ id: string; notice: string | null; unsent?: Unsent[] } | null>(null);
   const [listing, setListing] = useState(false);
   // For the filters; asked again with the list, and after the categories dialog.
@@ -121,7 +127,7 @@ function BranchExpenses({ state }: { state: string }) {
       <label htmlFor={`expenses-${id}`} className={quick ? "sr-only" : labelClass}>
         {label}
       </label>
-      <select id={`expenses-${id}`} value={filters[id]} onChange={(e) => set({ [id]: e.target.value })} className={`${selectClass} ${quick ? "!rounded-full" : ""}`}>
+      <select id={`expenses-${id}`} value={filters[id]} onChange={(e) => set({ [id]: e.target.value })} className={selectClass}>
         {options.map(([value, option]) => (
           <option key={value} value={value}>
             {option}
@@ -140,29 +146,56 @@ function BranchExpenses({ state }: { state: string }) {
   );
 
   const found = result?.found ?? null;
+  // Of the answer shown, not of the filters: the next answer may still be on its way.
+  const filtered = result !== null && Object.keys((JSON.parse(result.key) as [object])[0]).length > 0;
   return (
     <Page
-      title="Expenses"
       actions={
-        <>
-          {hasPermission(me.user, "store.lists") && (
-            <button type="button" aria-haspopup="dialog" onClick={() => setListing(true)} className={secondaryButton}>
-              Categories
-            </button>
-          )}
-          {hasPermission(me.user, "expense.create") && (
-            <button type="button" aria-haspopup="dialog" onClick={() => setAdding(true)} className={primaryButton}>
-              <Plus size={18} aria-hidden />
-              Add expense
-            </button>
-          )}
-        </>
+        hasPermission(me.user, "store.lists") && (
+          <button type="button" aria-haspopup="dialog" onClick={() => setListing(true)} className={secondaryButton}>
+            Categories
+          </button>
+        )
+      }
+      main={
+        hasPermission(me.user, "expense.create") && (
+          <button type="button" aria-haspopup="dialog" onClick={() => setAdding(true)} className={primaryButton}>
+            <Plus size={18} aria-hidden />
+            Add expense
+          </button>
+        )
       }
       detail={
         viewing !== null && <ExpenseView key={viewing.id} place="beside" expenseId={viewing.id} notice={viewing.notice} unsent={viewing.unsent} onClose={() => setViewing(null)} onChanged={changed} />
       }
     >
-    <div className="min-w-0 space-y-4">
+    <div className="min-w-0 space-y-[11px]">
+      {found !== null && found.items.length > 0 && (
+        <DarkPanel name="Total of these expenses" label={filtered ? "These expenses" : hasPermission(me.user, "expense.view") ? "All expenses" : "Your expenses"} value={money(found.total, currency)} aside="Refused and cancelled ones are not counted" dim={current === null}>
+                  <div aria-hidden className="mt-3.5 flex h-3.5 gap-1">
+                    {found.categories.map((c) => (
+                      <i key={c.id} className={`min-w-1 rounded-full ${toneOf(c.id, categories)}`} style={{ flexGrow: Number(c.total), flexBasis: 0 }} />
+                    ))}
+                  </div>
+                  <details className="group">
+                    <summary className="flex min-h-11 w-fit cursor-pointer list-none items-center gap-2 text-[15px] font-medium text-ink [&::-webkit-details-marker]:hidden">
+                      <ChevronDown size={18} aria-hidden className="shrink-0 group-open:rotate-180 motion-safe:transition-transform" />
+                      Total by category
+                    </summary>
+                    <ul className="flex flex-wrap gap-x-10 gap-y-2 pt-2">
+                      {found.categories.map((c) => (
+                        <li key={c.id} className="min-w-0">
+                          <span className="flex items-center gap-2 text-[15px] text-ink-muted">
+                            <i aria-hidden className={`h-2.5 w-2.5 shrink-0 rounded-full ${toneOf(c.id, categories)}`} />
+                            <span className="min-w-0 [overflow-wrap:anywhere]">{c.name}</span>
+                          </span>
+                          <span className="num block text-[22px] font-bold text-ink">{money(c.total, currency)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+        </DarkPanel>
+      )}
       {!hasPermission(me.user, "expense.view") && <p className="text-[14px] text-ink-muted">These are the expenses you recorded.</p>}
       {/* Without expense.view the list holds one's own only, so the number would not match it. */}
       {hasPermission(me.user, "expense.view") && waiting > 0 && filters.state !== "waiting" && (
@@ -175,7 +208,7 @@ function BranchExpenses({ state }: { state: string }) {
         </button>
       )}
 
-      <section aria-label="All expenses" className="space-y-3">
+      <section aria-label="All expenses" className="space-y-[11px]">
         <Filters
           id="expenses"
           search={
@@ -183,7 +216,7 @@ function BranchExpenses({ state }: { state: string }) {
               <label htmlFor="expenses-search" className="sr-only">
                 Search by number, person, bill number or note
               </label>
-              <input ref={searchRef} id="expenses-search" type="search" value={typed} onChange={(e) => setTyped(e.target.value)} maxLength={120} placeholder="Search expenses" autoComplete="off" className={`${inputClass} w-full !rounded-full`} />
+              <input ref={searchRef} id="expenses-search" type="search" value={typed} onChange={(e) => setTyped(e.target.value)} maxLength={120} placeholder="Search expenses" autoComplete="off" className={`${inputClass} w-full`} />
             </>
           }
           tuck
@@ -235,46 +268,10 @@ function BranchExpenses({ state }: { state: string }) {
               <p className="text-[14px] text-ink-muted">{Object.keys(body).length > 0 ? "No expenses match." : "No expenses yet in this branch."}</p>
             ) : (
               <>
-                {/* The total large, and what it is made of, as on the Bills page. */}
-                <section aria-label="Total of these expenses" className="space-y-3 pt-2 pb-3">
-                  <p className="num">
-                    <span className="block text-ink-muted [font-stretch:100%]">Total </span>
-                    <span className="block text-[clamp(40px,12vw,74px)] leading-none font-bold text-ink [overflow-wrap:anywhere]">{money(found.total, currency)}</span>
-                  </p>
-                  <div aria-hidden className="flex h-3.5 gap-1">
-                    {found.categories.map((c) => (
-                      <i key={c.id} className={`min-w-1 rounded-full ${toneOf(c.id, categories)}`} style={{ flexGrow: Number(c.total), flexBasis: 0 }} />
-                    ))}
-                  </div>
-                  <details className="group">
-                    <summary className="flex min-h-11 w-fit cursor-pointer list-none items-center gap-2 text-[15px] font-medium text-ink [&::-webkit-details-marker]:hidden">
-                      <ChevronDown size={18} aria-hidden className="shrink-0 group-open:rotate-180 motion-safe:transition-transform" />
-                      Total by category
-                    </summary>
-                    <ul className="flex flex-wrap gap-x-10 gap-y-2 pt-2">
-                      {found.categories.map((c) => (
-                        <li key={c.id} className="min-w-0">
-                          <span className="flex items-center gap-2 text-[15px] text-ink-muted">
-                            <i aria-hidden className={`h-2.5 w-2.5 shrink-0 rounded-full ${toneOf(c.id, categories)}`} />
-                            <span className="min-w-0 [overflow-wrap:anywhere]">{c.name}</span>
-                          </span>
-                          <span className="num block text-[22px] font-bold text-ink">{money(c.total, currency)}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </details>
-                  <p className="text-sm text-ink-muted">Refused and cancelled expenses are not counted.</p>
-                </section>
                 <div className="@container">
-                  <div aria-hidden className={`hidden gap-x-4 px-3 pb-2 text-sm font-semibold text-ink ${COLUMNS}`}>
-                    <span>For</span>
-                    <span>Day and number</span>
-                    <span>State</span>
-                    <span className="text-right">Amount</span>
-                  </div>
-                  <ul className="divide-y divide-line-soft">
+                  <ul className={rowList}>
                     {found.items.map((row) => (
-                      <li key={row.id} className="py-0.5">
+                      <li key={row.id} className={rowCard}>
                         <button
                           type="button"
                           id={`expense-${row.id}`}
@@ -285,10 +282,12 @@ function BranchExpenses({ state }: { state: string }) {
                             last.current = row.id;
                             setViewing({ id: row.id, notice: null });
                           }}
-                          className={`grid min-h-11 w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 rounded-[14px] px-3 py-3 text-left max-sm:-mx-3 max-sm:w-[calc(100%+24px)] hover:bg-ink/5 aria-[current]:bg-tint ${COLUMNS}`}
+                          className={rowButton}
                         >
+                          <RowIcon icon={Wallet} tone={toneOf(row.categoryId, categories)} />
+                          <span className={`grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 ${COLUMNS}`}>
                           <span className="min-w-0 [overflow-wrap:anywhere]">
-                            <span className="block font-semibold text-ink">{row.categoryName}</span>
+                            <span className="block text-[17px] leading-tight font-semibold text-ink">{row.categoryName}</span>
                             {(row.asset || row.payee || row.note) && (
                               <span className="line-clamp-2 text-[15px] text-ink">
                                 {[row.asset && `${assetNo(row.asset.no)} ${row.asset.name ?? ""}`.trim(), row.payee, row.note].filter(Boolean).join(" · ")}
@@ -299,10 +298,11 @@ function BranchExpenses({ state }: { state: string }) {
                           <span className="col-span-2 min-w-0 text-sm text-ink-muted [overflow-wrap:anywhere] @2xl:col-span-1 @2xl:col-start-2 @2xl:row-start-1">{`${dayText(row.costDate)} · ${row.number}${row.mine ? "" : ` · ${row.recordedBy}`}`}</span>
                           <span className="col-span-2 @2xl:col-span-1 @2xl:col-start-3 @2xl:row-start-1">
                             {row.state !== "paid" ? (
-                              <span className={`mt-1 inline-block rounded-full px-2.5 py-0.5 text-sm font-medium @2xl:mt-0 ${row.state === "waiting" ? "bg-warn-bg text-warn" : "bg-danger-bg text-danger"}`}>{stateText(row)}</span>
+                              <span className={`mt-1 inline-block rounded-tag px-2.5 py-0.5 text-sm font-medium @2xl:mt-0 ${row.state === "waiting" ? "bg-warn-bg text-warn" : "bg-danger-bg text-danger"}`}>{stateText(row)}</span>
                             ) : (
                               <span className="hidden text-sm text-ink-muted @2xl:inline">Paid</span>
                             )}
+                          </span>
                           </span>
                         </button>
                       </li>

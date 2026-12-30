@@ -10,7 +10,7 @@ import { Sheet } from "@/components/ui/Page.tsx";
 // The menu hides this page without stock.view; this covers a typed address.
 export default function StockPage() {
   const { me } = useSession();
-  // `?status=` is the dashboard's way here.
+  // `?status=` and `?do=in` are the dashboard's ways here.
   const params = useSearchParams();
   const status = params.get("status");
   // `?id=` is a product the search opened; only an id is ever passed on.
@@ -24,5 +24,6 @@ export default function StockPage() {
       </Sheet>
     );
   }
-  return <Stock initialStatus={status === "low" || status === "expiring" ? status : null} openId={id !== null && /^[0-9a-f-]{36}$/i.test(id) ? id : null} />;
+  // Keyed: the top's "Needs you" leads here from this page too.
+  return <Stock key={status} takeIn={params.get("do") === "in"} initialStatus={status === "low" || status === "expiring" ? status : null} openId={id !== null && /^[0-9a-f-]{36}$/i.test(id) ? id : null} />;
 }

@@ -32,9 +32,9 @@ export function Attendance({ tabs }: { tabs?: ReactNode }) {
     document.getElementById("attendance-day")?.focus(); // the button pressed went with the month
   };
   return (
-    <Page title="Staff">
-      <div className="min-w-0 space-y-5">
-        {tabs}
+    <Page tabs={tabs}>
+      <div className="min-w-0 space-y-[11px]">
+        <div className="space-y-[11px]">
         <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
           <Switch label="View" id="attendance" options={[["day", "Day"], ["month", "Month"]]} value={view} onPick={setView} className="w-full sm:w-52" />
           {view === "day" ? (
@@ -43,7 +43,7 @@ export function Attendance({ tabs }: { tabs?: ReactNode }) {
                 <ChevronLeft size={18} aria-hidden />
               </button>
               {/* The browser's own date field lies unseen over the words, and opens its calendar at a tap. */}
-              <div className="relative flex min-h-11 min-w-0 flex-1 items-center justify-center text-center sm:min-w-56 sm:flex-none rounded-full px-3 font-semibold text-ink focus-within:ring-2 focus-within:ring-ink hover:bg-ink/5">
+              <div className="relative flex min-h-11 min-w-0 flex-1 items-center justify-center text-center sm:min-w-56 sm:flex-none rounded-control px-3 font-semibold text-ink focus-within:ring-2 focus-within:ring-ink hover:bg-ink/5">
                 <span aria-hidden>{`${date === today ? "Today, " : ""}${weekday(date).slice(0, 3)} ${dayText(date)}`}</span>
                 <input
                   type="date"
@@ -70,6 +70,7 @@ export function Attendance({ tabs }: { tabs?: ReactNode }) {
           <Day date={date} onDate={go} hidden={view === "month"} />
         </div>
         {view === "month" && <Month month={month} onDay={open} />}
+        </div>
       </div>
     </Page>
   );

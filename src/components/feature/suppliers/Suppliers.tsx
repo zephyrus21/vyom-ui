@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Loader2, Plus } from "lucide-react";
+import { Avatar } from "@/components/feature/customers/Avatar.tsx";
+import { rowButton, rowCard, rowList } from "@/components/ui/Row.tsx";
 import type { z } from "zod";
 import { useTypeToBox } from "@/components/feature/billing/ScanBox.tsx";
 import { inputClass, labelClass, primaryButton, secondaryButton, selectClass } from "@/components/feature/settings/Field.tsx";
@@ -81,8 +83,8 @@ export function Suppliers({ tabs, sort: startSort = "name" }: { tabs?: ReactNode
 
   return (
     <Page
-      title="Purchases"
-      actions={
+      tabs={tabs}
+      main={
         hasPermission(me.user, "suppliers.create") && (
           <button type="button" aria-haspopup="dialog" onClick={(e) => (e.currentTarget.focus(), setAdding(true))} className={primaryButton}>
             <Plus size={18} aria-hidden />
@@ -92,9 +94,8 @@ export function Suppliers({ tabs, sort: startSort = "name" }: { tabs?: ReactNode
       }
       detail={viewing !== null && <SupplierView key={viewing} place="beside" id={viewing} onClose={() => setViewing(null)} onChanged={changed} onOpen={setViewing} />}
     >
-      <div className="min-w-0 space-y-4">
-        {tabs}
-        <section aria-label="Suppliers" className="space-y-3">
+      <div className="min-w-0 space-y-[11px]">
+        <section aria-label="Suppliers" className="space-y-[11px]">
           <Filters
             id="suppliers"
             search={
@@ -102,7 +103,7 @@ export function Suppliers({ tabs, sort: startSort = "name" }: { tabs?: ReactNode
                 <label htmlFor="suppliers-search" className="sr-only">
                   Search by name, contact, phone or GSTIN
                 </label>
-                <input ref={searchRef} id="suppliers-search" type="search" value={typed} onChange={(e) => setTyped(e.target.value)} maxLength={120} placeholder="Search suppliers" autoComplete="off" className={`${inputClass} w-full !rounded-full`} />
+                <input ref={searchRef} id="suppliers-search" type="search" value={typed} onChange={(e) => setTyped(e.target.value)} maxLength={120} placeholder="Search suppliers" autoComplete="off" className={`${inputClass} w-full`} />
               </>
             }
             tuck
@@ -112,7 +113,7 @@ export function Suppliers({ tabs, sort: startSort = "name" }: { tabs?: ReactNode
                   <label htmlFor="suppliers-sort" className="sr-only">
                     Order
                   </label>
-                  <select id="suppliers-sort" value={sort} onChange={(e) => setSort(e.target.value)} className={`${selectClass} !rounded-full`}>
+                  <select id="suppliers-sort" value={sort} onChange={(e) => setSort(e.target.value)} className={selectClass}>
                     <option value="name">By name</option>
                     <option value="owed">Most owed</option>
                     <option value="overdue">Most overdue</option>
@@ -150,9 +151,9 @@ export function Suppliers({ tabs, sort: startSort = "name" }: { tabs?: ReactNode
           {found !== null && (
             <div aria-busy={busy} className={`space-y-3 transition-opacity ${current === null ? "opacity-60" : ""}`}>
               {found.items.length === 0 && <p className="text-[14px] text-ink-muted">{search ? "No suppliers match." : archived ? "No supplier is put away." : "No suppliers yet."}</p>}
-              <ul className="divide-y divide-line-soft">
+              <ul className={rowList}>
                 {found.items.map((row) => (
-                  <li key={row.id} className="py-0.5">
+                  <li key={row.id} className={rowCard}>
                     <button
                       type="button"
                       aria-haspopup="dialog"
@@ -161,18 +162,21 @@ export function Suppliers({ tabs, sort: startSort = "name" }: { tabs?: ReactNode
                         e.currentTarget.focus();
                         setViewing(row.id);
                       }}
-                      className="flex min-h-11 w-full flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-[14px] px-3 py-3 text-left max-sm:-mx-3 max-sm:w-[calc(100%+24px)] hover:bg-ink/5 aria-[current]:bg-tint"
+                      className={rowButton}
                     >
-                      <span className="min-w-0 flex-1 basis-40">
-                        <span className="block font-semibold text-ink [overflow-wrap:anywhere]">{row.name}</span>
+                      <Avatar id={row.id} name={row.name} />
+                      <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1">
+                      <span className="min-w-0 flex-1 basis-36">
+                        <span className="block text-[17px] leading-tight font-semibold text-ink [overflow-wrap:anywhere]">{row.name}</span>
                         <span className="block text-sm text-ink-muted [overflow-wrap:anywhere]">{[row.contact, row.phone].filter(Boolean).join(" · ")}</span>
                       </span>
                       {row.money && (
                         <span className="num ml-auto text-right">
-                          <span className="block font-bold whitespace-nowrap text-ink">{`${owedText(row.money.balance, currency)}${row.money.final ? "" : ", not final"}`}</span>
-                          {isAbove(row.money.overdue) && <span className="block text-sm font-semibold whitespace-nowrap text-danger">{`Overdue ${money(row.money.overdue, currency)}`}</span>}
+                          <span className="block font-bold text-ink">{`${owedText(row.money.balance, currency)}${row.money.final ? "" : ", not final"}`}</span>
+                          {isAbove(row.money.overdue) && <span className="block text-sm font-semibold text-danger">{`Overdue ${money(row.money.overdue, currency)}`}</span>}
                         </span>
                       )}
+                      </span>
                     </button>
                   </li>
                 ))}

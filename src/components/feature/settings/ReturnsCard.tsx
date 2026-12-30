@@ -8,7 +8,7 @@ import { toast } from "@/lib/ui-store.ts";
 import { settingsBody, settingsResponse } from "@/shared/product-schemas.ts";
 import { changedFields, fieldErrors, useSavedForm } from "./form.ts";
 import { partTitle, FieldNotes, fieldAria, inputClass, labelClass, primaryButton, secondaryButton } from "./Field.tsx";
-import { openSection } from "@/components/ui/Strip.tsx";
+import { card } from "@/components/ui/Page.tsx";
 
 type Settings = z.infer<typeof settingsResponse>;
 type Ways = Pick<Settings, "returnMoney" | "returnExchange" | "returnCredit">;
@@ -63,8 +63,8 @@ export function ReturnsCard() {
   }, [load]);
 
   return (
-    <section aria-labelledby="return-rules" className={openSection}>
-      <h2 id="return-rules" className="text-lg font-semibold text-ink">
+    <section aria-labelledby="return-rules" className={card}>
+      <h2 id="return-rules" className="text-[19px] font-bold text-ink">
         Returns
       </h2>
 

@@ -2,14 +2,17 @@
 
 // "My attendance and pay": one's own month and what one holds, read only. "What I have" where the shop hides pay.
 import { useEffect, useState, type ReactNode } from "react";
+import { Banknote, HandCoins } from "lucide-react";
 import type { z } from "zod";
 import { MonthStepper } from "@/components/feature/attendance/MonthStepper.tsx";
 import { HereLoading } from "@/components/feature/cashbook/MoneyDialog.tsx";
 import { Calendar } from "@/components/feature/people/PersonAttendance.tsx";
 import { partTitle } from "@/components/feature/settings/Field.tsx";
 import { useSession } from "@/components/system/SessionProvider.tsx";
+import { Block, blocks, DarkPanel } from "@/components/ui/DarkPanel.tsx";
 import { Modal } from "@/components/ui/Modal.tsx";
-import { Page, Sheet } from "@/components/ui/Page.tsx";
+import { lineHover } from "@/components/ui/Row.tsx";
+import { card, Page } from "@/components/ui/Page.tsx";
 import { CONDITION_TEXT } from "@/components/feature/assets/words.ts";
 import { RetryNotice } from "@/components/feature/stock/RetryNotice.tsx";
 import { api, ApiError, messageOf } from "@/lib/api.ts";
@@ -26,7 +29,7 @@ import { halfText, periodText, wrap } from "./words.tsx";
 
 type Read = z.infer<typeof myPayResponse>;
 const PAYMENT_TEXT = { pay: "Payment", advance: "Advance given", back: "Advance paid back" } as const;
-const row = "flex w-full flex-wrap items-baseline justify-between gap-x-3 py-2";
+const row = "flex flex-wrap items-baseline justify-between gap-x-3 py-2";
 
 function MyPayslip({ id, onClose }: { id: string; onClose: () => void }) {
   const [slip, setSlip] = useState<Slip | null>(null);
@@ -79,7 +82,7 @@ function WhatIHave({ alone = false }: { alone?: boolean }) {
   if (alone && held === null) return <HereLoading error={error} onRetry={retry} />;
   if (error === null && !held?.length) return alone ? <p className="text-[14px] text-ink-muted">Nothing is with you at the moment.</p> : null;
   return (
-    <section aria-label="What I have" className={`text-[14px] ${alone ? "" : "border-t border-line pt-3"}`}>
+    <section aria-label="What I have" className={`text-[14px] ${alone ? "" : card}`}>
       {!alone && <h2 className={`mb-2 ${partTitle}`}>What I have</h2>}
       {error !== null && <RetryNotice message={error} onRetry={retry} />}
       <ul className="divide-y divide-line-soft">
@@ -98,12 +101,10 @@ export function MyPay() {
   const { me } = useSession();
   if (!me.linked || me.ownPay) return <PayPage />;
   return (
-    <Page title="What I have">
-      <Sheet>
-        <div className="max-w-3xl">
-          <WhatIHave alone />
-        </div>
-      </Sheet>
+    <Page>
+      <div className={`${card} max-w-3xl`}>
+        <WhatIHave alone />
+      </div>
     </Page>
   );
 }
@@ -133,14 +134,8 @@ function PayPage() {
   const p = read?.month === month ? read : null;
   // The month they started. From the answer before, while the next one is on its way.
   const first = read?.stretches[0]?.from.slice(0, 7);
-  const figure = (label: string, amount: string) => (
-    <div className="min-w-0 flex-1 basis-36">
-      <p className="text-[13px] font-medium text-ink-muted">{label}</p>
-      <p className={`num text-[26px] leading-tight font-bold text-ink ${wrap}`}>{m(amount)}</p>
-    </div>
-  );
   const section = (title: string, children: ReactNode) => (
-    <section aria-label={title} className="border-t border-line pt-3 text-[14px]">
+    <section aria-label={title} className={`${card} text-[14px]`}>
       <h2 className={`mb-2 ${partTitle}`}>{title}</h2>
       {children}
     </section>
@@ -148,17 +143,15 @@ function PayPage() {
   const count = (mark: string) => Object.values(p?.marks ?? {}).filter((x) => x === mark).length;
 
   return (
-    <Page title="My attendance and pay">
-      <Sheet>
-        <div className="max-w-3xl space-y-4">
+    <Page>
+      <div className="min-w-0 space-y-[11px]">
           {p && (
-            <>
-              <div className="flex flex-wrap gap-x-5 gap-y-2">
-                {figure("Still to be paid to you", p.due)}
-                {figure("Advance to pay back", p.advance)}
-                {p.earnedSoFar !== undefined && figure("Earned, not confirmed yet", p.earnedSoFar)}
+            <DarkPanel name="My pay in numbers" label="Still to be paid to you" value={m(p.due)}>
+              <div className={blocks}>
+                <Block icon={HandCoins} label="Advance to pay back" value={m(p.advance)} />
+                {p.earnedSoFar !== undefined && <Block icon={Banknote} label="Earned, not confirmed yet" value={m(p.earnedSoFar)} />}
               </div>
-            </>
+            </DarkPanel>
           )}
           <MonthStepper month={month} first={first} last={today.slice(0, 7)} onPick={(next) => (setError(null), setMonth(next))} />
           {p === null ? (
@@ -183,7 +176,7 @@ function PayPage() {
                   <ul className="divide-y divide-line-soft">
                     {p.payslips.map((s) => (
                       <li key={s.id}>
-                        <button type="button" aria-haspopup="dialog" onClick={(e) => (e.currentTarget.focus(), setOpen(s.id))} className={`${row} min-h-11 text-left hover:bg-ink/5`}>
+                        <button type="button" aria-haspopup="dialog" onClick={(e) => (e.currentTarget.focus(), setOpen(s.id))} className={`${row} min-h-11 text-left ${lineHover}`}>
                           <span className={`min-w-0 text-link ${wrap}`}>{s.number}</span>
                           <span className={`num ml-auto font-bold whitespace-nowrap text-ink ${s.undone ? "line-through" : ""}`}>{m(s.toPay)}</span>
                           <span className="w-full text-ink-muted">
@@ -219,7 +212,6 @@ function PayPage() {
           )}
           <WhatIHave />
         </div>
-      </Sheet>
       {open !== null && <MyPayslip id={open} onClose={() => setOpen(null)} />}
     </Page>
   );

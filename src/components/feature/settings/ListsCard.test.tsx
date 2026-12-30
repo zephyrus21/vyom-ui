@@ -114,7 +114,7 @@ describe("ListsCard display", () => {
     serve();
     await renderCard();
     const up = button(document.body, "Move Bread up");
-    expect(up.className).toContain("rounded-full");
+    expect(up.className).toContain("rounded-control");
     expect(up.className).toContain("min-w-11");
   });
 

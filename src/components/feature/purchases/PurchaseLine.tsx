@@ -66,7 +66,7 @@ export const PurchaseLine = memo(function PurchaseLine({
     <li aria-label={p.name} className={`grid grid-cols-[minmax(0,1fr)_auto_44px] items-center gap-x-2 gap-y-1 py-2 ${COLUMNS}`}>
       <span className="min-w-0 font-semibold text-ink [overflow-wrap:anywhere]">{p.name}</span>
       <span className="num text-right font-bold whitespace-nowrap text-ink @3xl:col-start-3 @3xl:row-start-1">{total}</span>
-      <button type="button" aria-label={`Remove ${p.name}`} onClick={() => onRemove(line.key)} className="press flex h-11 w-11 items-center justify-center rounded-full bg-ink/5 text-ink-muted @3xl:col-start-4 @3xl:row-start-1">
+      <button type="button" aria-label={`Remove ${p.name}`} onClick={() => onRemove(line.key)} className="press flex h-11 w-11 items-center justify-center rounded-control bg-ink/5 text-ink-muted @3xl:col-start-4 @3xl:row-start-1">
         <X size={18} aria-hidden />
       </button>
       <div className="col-span-3 flex flex-wrap items-end gap-2 @3xl:col-span-1 @3xl:col-start-2 @3xl:row-start-1 @3xl:flex-nowrap">

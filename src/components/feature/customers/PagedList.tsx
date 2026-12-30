@@ -4,11 +4,21 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Loader2 } from "lucide-react";
 import { secondaryButton } from "@/components/feature/settings/Field.tsx";
 import { RetryNotice } from "@/components/feature/stock/RetryNotice.tsx";
+import { rowCard, rowList } from "@/components/ui/Row.tsx";
 import { messageOf } from "@/lib/api.ts";
 
-/** A tab or choice in a row of pills; pressed is dark. */
-export const pill =
-  "press flex min-h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-panel px-4 text-[15.5px] font-medium text-ink ring-1 ring-inset ring-ink/20 aria-pressed:bg-ink aria-pressed:text-panel";
+/** How a list is ordered: a quiet choice beside its count. */
+export function SortBy<T extends string>({ label = "Sort by", options, value, onPick }: { label?: string; options: readonly (readonly [T, string])[]; value: T; onPick: (value: T) => void }) {
+  return (
+    <select aria-label={label} value={value} onChange={(event) => onPick(event.target.value as T)} className="-mr-2 min-h-11 max-w-[60%] rounded-chip bg-transparent pr-8 pl-2 text-right text-[15px] font-semibold text-ink [background-position:right_8px_center]">
+      {options.map(([key, text]) => (
+        <option key={key} value={key}>
+          {text}
+        </option>
+      ))}
+    </select>
+  );
+}
 
 const PAGE = 50;
 type Page<Row> = { total: number; items: Row[] };
@@ -16,7 +26,7 @@ type Page<Row> = { total: number; items: Row[] };
 // Pages can overlap when the list has shifted, so each row appears once.
 const unique = <Row extends { id: string }>(rows: Row[]) => [...new Map(rows.map((r) => [r.id, r])).values()];
 
-// A list the server pages, 50 at a time. A new `query` starts from the first page; a new `stamp` asks again for as
+// A list the server pages, 50 at a time, a card for each. A new `query` starts from the first page; a new `stamp` asks again for as
 // many pages as are on screen. Only the newest load's answer is kept, and the rows stay while it loads.
 export function PagedList<Row extends { id: string }, P extends Page<Row>>({
   query,
@@ -24,7 +34,7 @@ export function PagedList<Row extends { id: string }, P extends Page<Row>>({
   load,
   noun,
   empty,
-  summary,
+  sort,
   row,
 }: {
   // What the rows answer: a change of it is a new list.
@@ -33,7 +43,8 @@ export function PagedList<Row extends { id: string }, P extends Page<Row>>({
   load: (offset: number) => Promise<P>;
   noun: [one: string, many: string];
   empty: string;
-  summary?: (page: P) => ReactNode;
+  // At the right of the count.
+  sort?: ReactNode;
   row: (item: Row) => ReactNode;
 }) {
   const [result, setResult] = useState<{ key: string; page: P } | null>(null);
@@ -89,15 +100,17 @@ export function PagedList<Row extends { id: string }, P extends Page<Row>>({
   return (
     <div className="min-w-0 space-y-3">
       {error !== null && <RetryNotice message={error} onRetry={() => setAttempt((n) => n + 1)} />}
-      {page !== null && summary && <div className={current ? "" : "opacity-60"}>{summary(page)}</div>}
-      <p role="status" className="flex items-center gap-2 text-[14px] font-semibold text-ink-muted">
-        {busy && <Loader2 size={16} className="animate-spin" aria-hidden />}
-        {busy && page === null ? "Loading…" : error === null ? count : ""}
-      </p>
+      <div className="-my-1 flex min-h-11 items-center justify-between gap-3">
+        <p role="status" className="flex items-center gap-2 text-sm text-ink-muted">
+          {busy && <Loader2 size={16} className="animate-spin" aria-hidden />}
+          {busy && page === null ? "Loading…" : error === null ? count : ""}
+        </p>
+        {sort}
+      </div>
       {page !== null && page.items.length > 0 && (
-        <ul aria-busy={busy} className={`@container divide-y divide-line-soft ${current ? "" : "opacity-60"}`}>
+        <ul aria-busy={busy} className={`${rowList} ${current ? "" : "opacity-60"}`}>
           {page.items.map((item) => (
-            <li key={item.id} className="py-0.5">
+            <li key={item.id} className={rowCard}>
               {row(item)}
             </li>
           ))}

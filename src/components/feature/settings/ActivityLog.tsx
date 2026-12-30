@@ -137,7 +137,7 @@ export function ActivityLog() {
             <label htmlFor="activity-kind" className="sr-only">
               Kind
             </label>
-            <select id="activity-kind" value={filters.kind} onChange={(event) => set({ kind: event.target.value })} className={`${selectClass} !rounded-full`}>
+            <select id="activity-kind" value={filters.kind} onChange={(event) => set({ kind: event.target.value })} className={selectClass}>
               <option value="">All kinds</option>
               {Object.entries(KINDS)
                 .filter(([value]) => {

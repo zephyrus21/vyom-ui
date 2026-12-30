@@ -34,7 +34,7 @@ const MANAGER_BRANCH_ERROR = "Choose at least one of your branches.";
 const USER_ID_HINT = "Used with the shop code to sign in. It can't be changed later.";
 const ARCHIVED_NOTE = "Archived branches aren't listed here. They stay assigned.";
 const roleChip = (pressed: boolean) =>
-  `min-h-11 rounded-full border px-4 text-[14px] font-semibold text-ink disabled:cursor-not-allowed disabled:opacity-60 ${
+  `min-h-11 rounded-chip border px-4 text-[14px] font-semibold text-ink disabled:cursor-not-allowed disabled:opacity-60 ${
     pressed ? "border-primary-ink bg-tint" : "border-line bg-panel"
   }`;
 

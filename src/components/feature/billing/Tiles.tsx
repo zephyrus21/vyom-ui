@@ -1,9 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { LayoutGrid, List, Loader2 } from "lucide-react";
+import { LayoutGrid, List, Loader2, Minus, Plus } from "lucide-react";
 import type { z } from "zod";
 import { secondaryButton } from "@/components/feature/settings/Field.tsx";
+import { card } from "@/components/ui/Page.tsx";
+import { chip } from "@/components/ui/Tabs.tsx";
 import { ProductThumb } from "@/components/ui/ProductThumb.tsx";
 import { api, messageOf } from "@/lib/api.ts";
 import { priceRange } from "@/lib/money.ts";
@@ -13,9 +15,6 @@ import type { BillingProduct, billingProductsResponse } from "@/shared/billing-s
 type Page = z.infer<typeof billingProductsResponse>;
 type Loaded = { key: string; total: number; items: BillingProduct[] };
 
-// A category: its own colour, the chosen one outlined; "All" is black when chosen.
-const chip =
-  "flex min-h-11 max-w-full shrink-0 items-center rounded-full px-4 text-[15px] font-medium text-ink [overflow-wrap:anywhere] ring-1 ring-inset ring-ink/10 aria-pressed:ring-2 aria-pressed:ring-ink";
 // The choice of the two views, remembered on this device as the last way of paying is.
 const VIEW_KEY = "vyom-products-view";
 type View = "tiles" | "list";
@@ -42,8 +41,10 @@ export function Tiles({
   categories,
   currency,
   counts,
+  stepped,
   first,
   onPick,
+  onStep,
 }: {
   search: string;
   showTiles: boolean;
@@ -54,6 +55,9 @@ export function Tiles({
   // The one Enter would add: shown first and outlined, whatever category is chosen.
   first: BillingProduct | null;
   onPick: (row: BillingProduct) => void;
+  // The products that are on the bill in one line only: in the list, minus and plus change that line.
+  stepped: ReadonlySet<string>;
+  onStep: (productId: string, by: 1 | -1) => void;
 }) {
   const [categoryId, setCategoryId] = useState("");
   const [view, setView] = useState<View>(readView);
@@ -120,17 +124,17 @@ export function Tiles({
                 type="button"
                 aria-pressed={categoryId === c.id}
                 onClick={() => setCategoryId(c.id)}
-                className={`${c.id === "" ? "bg-panel aria-pressed:bg-ink aria-pressed:text-panel" : toneOf(c.id, categories)} ${chip}`}
+                className={chip}
               >
                 {c.name}
               </button>
             ))}
           </div>
         )}
-        <div role="group" aria-label="View" className="ml-auto flex shrink-0 gap-1 rounded-full bg-ink/5 p-1">
+        <div role="group" aria-label="View" className="ml-auto flex shrink-0 rounded-control bg-surface-dark p-[3px]">
           {([["tiles", "Tiles", LayoutGrid], ["list", "List", List]] as const).map(([value, label, Icon]) => (
             // Icons only below a phone's sm width, so the row keeps its categories in view; the name is still read out.
-            <button key={value} type="button" aria-pressed={view === value} onClick={() => choose(value)} className="flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-full px-2.5 text-[15px] font-medium text-ink sm:px-3 aria-pressed:bg-panel aria-pressed:shadow-card">
+            <button key={value} type="button" aria-pressed={view === value} onClick={() => choose(value)} className="flex min-h-11 min-w-11 items-center justify-center gap-[7px] rounded-segment px-3 font-semibold text-ink-muted sm:px-[15px] aria-pressed:bg-panel aria-pressed:text-ink aria-pressed:shadow-sm">
               <Icon size={18} aria-hidden />
               <span className="sr-only sm:not-sr-only">{label}</span>
             </button>
@@ -159,7 +163,8 @@ export function Tiles({
         {wanted && loaded !== null && (
           <div aria-busy={stale} className={`space-y-3 ${stale ? "opacity-60" : ""}`}>
             {rows.length === 0 && <p className="text-[15px] text-ink-muted">{search ? "No products match." : "No products yet."}</p>}
-            <ul className={view === "list" ? "divide-y divide-line-soft" : "grid grid-cols-[repeat(auto-fill,minmax(104px,1fr))] gap-2 lg:grid-cols-[repeat(auto-fill,minmax(128px,1fr))] lg:gap-2.5 min-[1181px]:grid-cols-[repeat(auto-fill,minmax(132px,1fr))]"}>
+            <div className="@container">
+            <ul className={view === "list" ? `${card} divide-y divide-line-soft px-1.5! py-1! @xl:grid @xl:grid-cols-2 @xl:gap-x-5 @xl:divide-y-0 @xl:py-2! lg:px-2.5!` : "grid grid-cols-[repeat(auto-fill,minmax(104px,1fr))] gap-2.5 lg:grid-cols-[repeat(auto-fill,minmax(150px,1fr))] lg:gap-3"}>
               {rows.map((row) => {
                 const price = row.asksPrice ? null : priceRange(row.variants.map((v) => v.price), currency);
                 const count = counts[row.id];
@@ -168,7 +173,7 @@ export function Tiles({
                 const label = `Add ${row.name}, ${price ?? "price asked"}${count ? `, ${count} on the bill` : ""}`;
                 if (view === "list")
                   return (
-                    <li key={row.id} className="min-w-0">
+                    <li key={row.id} className={`flex min-w-0 items-center rounded-2xl py-1 hover:bg-ink/5 ${first?.id === row.id ? "ring-[3px] ring-inset ring-ink" : ""}`}>
                       <button
                         type="button"
                         aria-label={label}
@@ -176,13 +181,38 @@ export function Tiles({
                           event.currentTarget.focus();
                           onPick(row);
                         }}
-                        className={`flex min-h-12 w-full items-center gap-3 rounded-2xl px-2 py-2 text-left hover:bg-ink/5 ${first?.id === row.id ? "ring-[3px] ring-inset ring-ink" : ""}`}
+                        className="flex min-h-[60px] min-w-0 flex-1 items-center gap-3 rounded-2xl px-2 py-1.5 text-left"
                       >
-                        {photo ? <ProductThumb productId={row.id} name={row.name} photoVersion={row.photoVersion} size={34} tone={tone} /> : <span aria-hidden className={`${tone} h-3.5 w-3.5 shrink-0 rounded-full`} />}
-                        <span className="min-w-0 flex-1 text-[16px] font-semibold [overflow-wrap:anywhere]">{row.name}</span>
-                        <span className="num min-w-0 shrink-0 text-right text-[16px] font-bold">{price === null ? "Price asked" : `${price} / ${row.unitName}`}</span>
-                        {count && <em className="num grid h-[30px] min-w-[30px] shrink-0 place-items-center rounded-full bg-ink px-2 text-base font-bold not-italic text-panel">{count}</em>}
+                        <ProductThumb productId={row.id} name={row.name} photoVersion={row.photoVersion} size={54} tone={tone} />
+                        <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                          <span className="block text-[16px] font-semibold leading-tight">{row.name}</span>
+                          <span className="block text-sm text-ink-muted">
+                            {price === null ? "Price asked" : (
+                              <>
+                                <span className="num text-base font-bold text-ink">{price}</span>
+                                {` / ${row.unitName}`}
+                              </>
+                            )}
+                          </span>
+                        </span>
+                        {count && !stepped.has(row.id) && <em className="num grid h-7 min-w-7 shrink-0 place-items-center rounded-full bg-deep px-[7px] text-base font-bold not-italic text-white">{count}</em>}
+                        {!stepped.has(row.id) && (
+                          <span aria-hidden className="grid h-12 w-11 shrink-0 place-items-center rounded-[14px] ring-1 ring-inset ring-ink/20">
+                            <Plus size={19} />
+                          </span>
+                        )}
                       </button>
+                      {stepped.has(row.id) && (
+                        <span className="mr-2 flex shrink-0 items-center rounded-[14px] bg-tint">
+                          <button type="button" aria-label={`Take one ${row.name} off`} onClick={() => onStep(row.id, -1)} className="press grid h-12 w-11 place-items-center rounded-[14px]">
+                            <Minus size={18} aria-hidden />
+                          </button>
+                          <span className="num min-w-7 px-0.5 text-center text-lg font-bold">{count}</span>
+                          <button type="button" aria-label={`Put one more ${row.name} on`} onClick={() => onStep(row.id, 1)} className="press grid h-12 w-11 place-items-center rounded-[14px] bg-primary text-on-primary">
+                            <Plus size={19} aria-hidden />
+                          </button>
+                        </span>
+                      )}
                     </li>
                   );
                 // A long price is written smaller; it breaks only at the spaces of a range.
@@ -197,21 +227,22 @@ export function Tiles({
                         event.currentTarget.focus();
                         onPick(row);
                       }}
-                      className={`${tone} flex h-full min-h-[112px] w-full flex-col items-start justify-between gap-1 rounded-[20px] px-3 py-[11px] text-left hover:brightness-[.97] motion-safe:transition-transform motion-safe:active:scale-95 lg:min-h-[116px] lg:rounded-[22px] lg:px-3.5 lg:py-[13px] ${first?.id === row.id ? "ring-[3px] ring-ink" : ""}`}
+                      className={`${tone} flex h-full min-h-[112px] w-full flex-col items-start justify-between gap-1 rounded-[18px] p-[13px] text-left hover:brightness-[.97] motion-safe:transition-transform motion-safe:active:scale-95 lg:min-h-[132px] ${first?.id === row.id ? "ring-[3px] ring-ink" : ""}`}
                     >
                       {photo && <ProductThumb productId={row.id} name={row.name} photoVersion={row.photoVersion} size={34} tone={tone} />}
-                      <span className={`w-full text-[15px] font-semibold leading-[1.14] [overflow-wrap:anywhere] lg:text-base ${photo ? "line-clamp-2" : "line-clamp-3"}`}>{row.name}</span>
+                      <span className={`w-full font-semibold leading-[1.15] [overflow-wrap:anywhere] ${photo ? "line-clamp-2" : "line-clamp-3"}`}>{row.name}</span>
                       <span className="mt-auto flex w-full flex-wrap items-end justify-between gap-1">
                         {price === null ? (
                           <span className="min-w-0 text-[15px] font-medium">Price asked</span>
                         ) : (
-                          <span className={`num min-w-0 max-w-full font-bold ${long > 13 ? "text-[12px] lg:text-[15px]" : long > 10 ? "text-[14px] lg:text-[17px]" : "text-[17px] lg:text-[19px]"}`}>
+                          <span className={`num min-w-0 max-w-full font-bold ${long > 13 ? "text-[12px] lg:text-[15px]" : long > 10 ? "text-[14px] lg:text-[17px]" : "text-[18px]"}`}>
                             {price}
-                            <small className="hidden whitespace-nowrap text-[14px] font-normal opacity-85 lg:inline">{` / ${row.unitName}`}</small>
+                            {/* Sold by the piece goes without saying. */}
+                            {row.unitName !== "pcs" && <small className="whitespace-nowrap text-[13px] font-normal opacity-85">{` / ${row.unitName}`}</small>}
                           </span>
                         )}
                         {count && (
-                          <em className="num ml-auto grid h-[30px] min-w-[30px] shrink-0 place-items-center rounded-full bg-ink px-2 text-base font-bold not-italic text-panel lg:h-[34px] lg:min-w-[34px]">{count}</em>
+                          <em className="num ml-auto grid h-7 min-w-7 shrink-0 place-items-center rounded-full bg-deep px-[7px] text-base font-bold not-italic text-white">{count}</em>
                         )}
                       </span>
                     </button>
@@ -219,6 +250,7 @@ export function Tiles({
                 );
               })}
             </ul>
+            </div>
             {!stale && loaded.items.length < loaded.total && (
               <div className="flex justify-center">
                 <button type="button" onClick={more} aria-disabled={busy} className={`${secondaryButton} aria-disabled:opacity-60`}>

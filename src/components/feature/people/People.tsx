@@ -2,6 +2,9 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Loader2, Plus } from "lucide-react";
+import { DarkPanel } from "@/components/ui/DarkPanel.tsx";
+import { Avatar } from "@/components/feature/customers/Avatar.tsx";
+import { rowButton, rowCard, rowList } from "@/components/ui/Row.tsx";
 import type { z } from "zod";
 import { inputClass, labelClass, primaryButton, secondaryButton, selectClass } from "@/components/feature/settings/Field.tsx";
 import { useSession } from "@/components/system/SessionProvider.tsx";
@@ -49,8 +52,8 @@ export function People({ tabs, open }: { tabs?: ReactNode; open?: string }) {
 
   return (
     <Page
-      title="Staff"
-      actions={
+      tabs={tabs}
+      main={
         hasPermission(me.user, "staff.manage") && (
           <button type="button" aria-haspopup="dialog" onClick={(e) => (e.currentTarget.focus(), setAdding(true))} className={primaryButton}>
             <Plus size={18} aria-hidden />
@@ -77,9 +80,11 @@ export function People({ tabs, open }: { tabs?: ReactNode; open?: string }) {
         )
       }
     >
-      <div className="min-w-0 space-y-4">
-        {tabs}
-        <section aria-label="People" className="space-y-3">
+      <div className="min-w-0 space-y-[11px]">
+        {people !== null && !wanted && people.length > 0 && (
+          <DarkPanel name="Staff in numbers" label={result!.left ? "Left" : "On the staff"} value={people.length} aside={`${people.filter((p) => p.login).length} with a login`} />
+        )}
+        <section aria-label="People" className="space-y-[11px]">
           <Filters
             id="people"
             search={
@@ -87,7 +92,7 @@ export function People({ tabs, open }: { tabs?: ReactNode; open?: string }) {
                 <label htmlFor="people-search" className="sr-only">
                   Search by name or phone
                 </label>
-                <input ref={searchRef} id="people-search" type="search" value={search} onChange={(e) => setSearch(e.target.value)} maxLength={80} placeholder="Search people" autoComplete="off" className={`${inputClass} w-full !rounded-full`} />
+                <input ref={searchRef} id="people-search" type="search" value={search} onChange={(e) => setSearch(e.target.value)} maxLength={80} placeholder="Search people" autoComplete="off" className={`${inputClass} w-full`} />
               </>
             }
             more={
@@ -120,23 +125,26 @@ export function People({ tabs, open }: { tabs?: ReactNode; open?: string }) {
           {people !== null && (
             <div aria-busy={loading} className={loading ? "opacity-60" : ""}>
               {people.length === 0 && <p className="text-[14px] text-ink-muted">{wanted ? "No one matches." : result!.left ? "No one has left." : "No one is on the staff yet."}</p>}
-              <ul className="divide-y divide-line-soft">
+              <ul className={rowList}>
                 {people.map((p) => (
-                  <li key={p.id} className="py-0.5">
+                  <li key={p.id} className={rowCard}>
                     <button
                       type="button"
                       aria-haspopup="dialog"
                       aria-current={viewing?.id === p.id ? "true" : undefined}
                       onClick={(e) => (e.currentTarget.focus(), setViewing({ id: p.id }))}
-                      className={`grid min-h-11 w-full grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-0.5 rounded-[14px] px-3 py-3 text-left max-sm:-mx-3 max-sm:w-[calc(100%+24px)] hover:bg-ink/5 aria-[current]:bg-tint ${columns}`}
+                      className={rowButton}
                     >
+                      <Avatar id={p.id} name={p.name} />
+                      <span className={`grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-0.5 ${columns}`}>
                       <span className={`min-w-0 ${wrap}`}>
-                        <span className="block font-semibold text-ink">{p.name}</span>
+                        <span className="block text-[17px] leading-tight font-semibold text-ink">{p.name}</span>
                         <span className="num block text-sm text-ink-muted">{p.phone}</span>
                       </span>
                       <span className={`min-w-0 text-sm text-ink max-lg:text-right ${wrap}`}>{p.branchName}</span>
                       <span className={`min-w-0 text-sm text-ink-muted ${wrap}`}>{p.login ? `Login ${p.login.userId}` : "No login"}</span>
                       <span className="text-right text-sm text-ink-muted">{p.lastDay ? `Left ${dayText(p.lastDay)}` : `Since ${dayText(p.firstDay)}`}</span>
+                      </span>
                     </button>
                   </li>
                 ))}

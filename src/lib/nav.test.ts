@@ -1,33 +1,44 @@
 import { describe, expect, it } from "vitest";
 import { ALL_PERMISSIONS, PRESET_ROLES, ROLE_PRESETS, type Access } from "@/shared/permissions.ts";
-import { navItems, landingPath, fitMenu, menuGroups } from "./nav.ts";
+import { bottomMenu, navItems, landingPath, fitMenu, sideMenu, menuLabel } from "./nav.ts";
 
 const owner: Access = { role: "Owner", permissions: ALL_PERMISSIONS };
 const storekeeper: Access = { role: "Staff", permissions: ROLE_PRESETS.Storekeeper };
 const cashier: Access = { role: "Staff", permissions: ROLE_PRESETS.Cashier };
 
-describe("menuGroups", () => {
-  const shape = (who: Access) => menuGroups(navItems(who)).map((g) => [g.title, g.items.map((i) => i.key)]);
-  it("groups every entry for the Owner", () => {
-    expect(shape(owner)).toEqual([
-      [null, ["dashboard"]],
-      ["Sell", ["billing", "bills", "customers"]],
-      ["Goods", ["stock", "consumables", "assets", "purchases"]],
-      ["Money", ["cashbook", "expenses", "reports"]],
-      [null, ["staff", "settings"]],
-    ]);
+describe("sideMenu", () => {
+  const keys = (who: Access) => {
+    const { shown, more } = sideMenu(who);
+    return [shown.map((i) => i.key), more.map((i) => i.key)];
+  };
+  it("gives the Owner the daily pages, and the rest under More", () => {
+    expect(keys(owner)).toEqual([["dashboard", "billing", "bills", "customers", "stock", "purchases", "cashbook"], ["consumables", "assets", "expenses", "reports", "staff"]]);
   });
-  it("leaves out empty groups", () => {
-    expect(shape({ role: "Staff", permissions: ["credit.receive"] })).toEqual([["Sell", ["customers"]], [null, ["settings"]]]);
+  it("shows everything, without More, where it fits", () => {
+    expect(keys(cashier)).toEqual([["billing", "bills", "customers", "cashbook", "expenses"], []]);
   });
-  it("loses no entry", () => {
-    expect(menuGroups(navItems(owner)).flatMap((g) => g.items)).toHaveLength(navItems(owner).length);
+  it("loses no entry but Settings and Vyom AI, which the top of the page has", () => {
+    const { shown, more } = sideMenu(owner);
+    expect([...shown, ...more]).toHaveLength(navItems(owner).length - 2);
+  });
+});
+
+describe("bottomMenu", () => {
+  it("leaves the middle to the scan button of whoever may bill", () => {
+    const { shown, more } = bottomMenu(owner, true);
+    expect(shown.map((i) => i.key)).toEqual(["dashboard", "billing", "stock"]);
+    expect(more.map((i) => i.key)).toEqual(["bills", "consumables", "assets", "purchases", "customers", "cashbook", "expenses", "reports", "staff"]);
+    expect(bottomMenu(cashier, true).shown.map((i) => i.key)).toEqual(["billing", "bills", "customers"]);
+  });
+  it("has four places and More without the right to bill", () => {
+    expect(bottomMenu(storekeeper, true).shown.map((i) => i.key)).toEqual(["stock", "consumables", "assets", "purchases"]);
+    expect(bottomMenu({ role: "Staff", permissions: ["reports.view"] }, false)).toEqual({ shown: navItems({ role: "Staff", permissions: ["reports.view"] }).filter((item) => item.key === "reports"), more: [] });
   });
 });
 
 describe("navItems", () => {
   it("shows every entry to the Owner", () => {
-    expect(navItems(owner).map((item) => item.key)).toEqual(["dashboard", "billing", "bills", "stock", "consumables", "assets", "purchases", "customers", "cashbook", "expenses", "reports", "staff", "settings"]);
+    expect(navItems(owner).map((item) => item.key)).toEqual(["dashboard", "billing", "bills", "stock", "consumables", "assets", "purchases", "customers", "cashbook", "expenses", "reports", "ai", "staff", "settings"]);
   });
 
   it("shows Stock first, then Settings, to a Storekeeper", () => {
@@ -56,6 +67,15 @@ describe("the dashboard and reports entries", () => {
     const manager: Access = { role: "Staff", permissions: ["bill.create", "dashboard.view"] };
     expect(navItems(manager).map((item) => item.href)).toEqual(["/dashboard", "/billing", "/settings"]);
     expect(landingPath(manager)).toBe("/billing");
+  });
+
+  it("shows Vyom AI with ai.use alone, and lands no one there", () => {
+    expect(navItems({ role: "Staff", permissions: ["ai.use"] }).map((item) => [item.href, item.label])).toEqual([["/ai", "Vyom AI"], ["/settings", "Settings"]]);
+    expect(landingPath({ role: "Staff", permissions: ["ai.use"] })).toBe("/settings");
+  });
+
+  it("calls the dashboard Today in a menu, and leaves the others their names", () => {
+    expect(navItems(owner).slice(0, 2).map(menuLabel)).toEqual(["Today", "Billing"]);
   });
 
   it.each(["reports.view", "cashbook.reports", "suppliers.reports"] as const)("shows Reports with %s alone, and lands no one there", (key) => {
@@ -105,7 +125,7 @@ describe("fitMenu", () => {
 
   it("keeps the order", () => {
     const menu = fitMenu(navItems(owner), 5);
-    expect([menu.shown.map((item) => item.key), menu.more.map((item) => item.key)]).toEqual([["dashboard", "billing", "bills", "stock"], ["consumables", "assets", "purchases", "customers", "cashbook", "expenses", "reports", "staff", "settings"]]);
+    expect([menu.shown.map((item) => item.key), menu.more.map((item) => item.key)]).toEqual([["dashboard", "billing", "bills", "stock"], ["consumables", "assets", "purchases", "customers", "cashbook", "expenses", "reports", "ai", "staff", "settings"]]);
   });
 });
 

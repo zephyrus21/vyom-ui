@@ -15,7 +15,15 @@ export default function PurchasesPage() {
   const { me } = useSession();
   // `?state=` and `?tab=suppliers&sort=overdue` are the dashboard's way here.
   const params = useSearchParams();
-  const [tab, setTab] = useState<"purchases" | "suppliers">(params.get("tab") === "suppliers" ? "suppliers" : "purchases");
+  const asked = params.get("tab") === "suppliers" ? "suppliers" : "purchases";
+  const [tab, setTab] = useState<"purchases" | "suppliers">(asked);
+  // The top's "Needs you" leads here from this page too: a new address chooses the tab again, and the keys below its filter.
+  const address = params.toString();
+  const [seen, setSeen] = useState(address);
+  if (seen !== address) {
+    setSeen(address);
+    setTab(asked);
+  }
   if (!hasPermission(me.user, "suppliers.view")) {
     return (
       <Sheet>
@@ -27,9 +35,9 @@ export default function PurchasesPage() {
   }
   const tabs = <Tabs label="Purchases" options={[["purchases", "Purchases"], ["suppliers", "Suppliers"]]} value={tab} onPick={setTab} />;
   return tab === "purchases" ? (
-    <Purchases tabs={tabs} state={params.get("state") === "prices_missing" ? "prices_missing" : undefined} />
+    <Purchases key={address} tabs={tabs} state={params.get("state") === "prices_missing" ? "prices_missing" : undefined} />
   ) : (
     // Sorting by what is overdue needs the right to see it: the API refuses it, for ever, otherwise.
-    <Suppliers tabs={tabs} sort={params.get("sort") === "overdue" && hasPermission(me.user, "suppliers.financial") ? "overdue" : "name"} />
+    <Suppliers key={address} tabs={tabs} sort={params.get("sort") === "overdue" && hasPermission(me.user, "suppliers.financial") ? "overdue" : "name"} />
   );
 }

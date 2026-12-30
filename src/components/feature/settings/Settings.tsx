@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Page } from "@/components/ui/Page.tsx";
+import { card, Page } from "@/components/ui/Page.tsx";
 import { Tabs } from "@/components/ui/Tabs.tsx";
 import { useSession } from "@/components/system/SessionProvider.tsx";
 import { hasPermission } from "@/shared/permissions.ts";
@@ -45,13 +45,13 @@ export function Settings({ tab }: { tab?: string } = {}) {
   const current = tabs.some((tab) => tab.key === picked) ? picked : tabs[0].key;
 
   return (
-    <Page title="Settings">
+    <Page>
       <div className="min-w-0 space-y-6">
         {tabs.length > 1 && <Tabs label="Settings sections" options={tabs.map((t) => [t.key, t.label] as const)} value={current} onPick={setPicked} />}
 
         <div className="min-w-0">
           {current === "shop" && (
-            <div className="grid items-start gap-9 lg:grid-cols-2 lg:gap-x-11">
+            <div className="grid items-start gap-4 lg:grid-cols-2 lg:gap-5">
               {storeTabs && (
                 <>
                   <ShopProfileCard />
@@ -66,14 +66,18 @@ export function Settings({ tab }: { tab?: string } = {}) {
           )}
           {current === "branches" && <BranchesCard />}
           {current === "products" && (
-            <div className="grid items-start gap-9 lg:grid-cols-2 lg:gap-x-11">
+            <div className="grid items-start gap-4 lg:grid-cols-2 lg:gap-5">
               {listsAllowed && <ListsCard />}
               {settingsAllowed && <StockSettingsCard />}
             </div>
           )}
           {current === "staff" && <StaffList />}
           {current === "account" && <MyAccount />}
-          {current === "activity" && <ActivityLog />}
+          {current === "activity" && (
+            <div className={card}>
+              <ActivityLog />
+            </div>
+          )}
         </div>
       </div>
     </Page>

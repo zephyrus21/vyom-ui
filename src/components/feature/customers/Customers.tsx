@@ -1,46 +1,47 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { MessageCircle, Plus } from "lucide-react";
+import { MessageCircle, Search, UserPlus } from "lucide-react";
 import type { z } from "zod";
-import { inputClass, primaryButton, secondaryButton, selectClass } from "@/components/feature/settings/Field.tsx";
+import { primaryButton, secondaryButton } from "@/components/feature/settings/Field.tsx";
 import { useSession } from "@/components/system/SessionProvider.tsx";
-import { Filters } from "@/components/ui/Filters.tsx";
 import { Page, useWide } from "@/components/ui/Page.tsx";
-import { Tabs } from "@/components/ui/Tabs.tsx";
+import { rowButton } from "@/components/ui/Row.tsx";
+import { chip } from "@/components/ui/Tabs.tsx";
 import { api } from "@/lib/api.ts";
 import { MONTHS, greetingText, pointsText, useLoyalty } from "@/lib/loyalty.ts";
-import { dayText, money, whatsAppUrl } from "@/lib/receipt-text.ts";
+import { whatsAppUrl } from "@/lib/receipt-text.ts";
+import { shortDate } from "@/lib/short-date.ts";
 import { occasionDays, type LoyaltySettings, type Occasion } from "@/shared/loyalty.ts";
 import { todayIn } from "@/shared/stock-rules.ts";
 import type { customerSearchResponse } from "@/shared/customer-schemas.ts";
 import { hasPermission } from "@/shared/permissions.ts";
 import { CustomerForm } from "./AccountForms.tsx";
 import { CustomerPage } from "./CustomerPage.tsx";
-import { Owing, QuickReceive } from "./Owing.tsx";
-import { PagedList } from "./PagedList.tsx";
+import { Avatar } from "./Avatar.tsx";
+import { Owed, Owing, QuickReceive, useOwed } from "./Owing.tsx";
+import { PagedList, SortBy } from "./PagedList.tsx";
 import { nameOf, owesText, paiseOf } from "./PaymentForm.tsx";
 
 type Found = z.infer<typeof customerSearchResponse>;
 type Sort = "name" | "spend" | "visits" | "lastVisit";
-type Show = "all" | "owing" | "30" | "60" | "90" | "today" | "week";
+type View = "all" | "owing" | "away" | "occasion";
+const SORTS = [["name", "Name (A–Z)"], ["spend", "Spent most"], ["visits", "Most visits"], ["lastVisit", "Last visit"]] as const;
 const SEARCH_WAIT_MS = 250;
 const wrap = "[overflow-wrap:anywhere]";
-// Where the list is wide enough, a row is a line of a table.
-const COLUMNS = "@xl:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_minmax(0,160px)]";
-
 // One menu entry, two tabs: Customers and Udhaar (who owes). A customer is opened by id, in the address bar.
 export function Customers() {
   const { me } = useSession();
   const views = hasPermission(me.user, "customers.view");
   const receives = hasPermission(me.user, "credit.receive");
   const router = useRouter();
-  const linked = useSearchParams().get("id");
+  const params = useSearchParams();
+  const linked = params.get("id");
   // Only an id is ever put in a path.
   const openId = views && linked !== null && /^[0-9a-f-]{36}$/i.test(linked) ? linked : null;
-  const [tab, setTab] = useState<"customers" | "udhaar">("customers");
   const [stamp, setStamp] = useState(0);
+  const owed = useOwed(stamp, views);
   const [adding, setAdding] = useState(false);
   const left = useRef<string | null>(null);
   const open = (id: string) => router.push(`/customers?id=${id}`, { scroll: false });
@@ -66,7 +67,7 @@ export function Customers() {
 
   if (!views) {
     return (
-      <Page title="Udhaar">
+      <Page>
         <QuickReceive onDone={() => {}} />
       </Page>
     );
@@ -76,8 +77,7 @@ export function Customers() {
   const behind = openId !== null ? "max-lg:hidden" : "";
   return (
     <Page
-      title={<span className={openId !== null ? "max-lg:sr-only" : ""}>Customers</span>}
-      actions={
+      main={
         hasPermission(me.user, "customers.edit") && (
           <button
             type="button"
@@ -87,25 +87,22 @@ export function Customers() {
             }}
             className={`${primaryButton} ${openId !== null ? "max-lg:hidden" : ""}`}
           >
-            <Plus size={18} aria-hidden />
+            <UserPlus size={20} aria-hidden />
             Add customer
           </button>
         )
       }
-      wideDetail
       detail={openId !== null && <CustomerPage key={openId} id={openId} onBack={() => router.push("/customers", { scroll: false })} onOpen={open} onChanged={changed} />}
     >
       {/* Kept while a customer is open, so the search and the place in the list are still there on the way back. */}
-      <div data-list className={`min-w-0 space-y-3 ${behind}`}>
-        <Tabs label="Customers" options={[["customers", "Customers"], ["udhaar", "Udhaar"]]} value={tab} onPick={setTab} />
-        {tab === "customers" ? (
-          <Directory stamp={stamp} openId={openId} onOpen={open} />
-        ) : (
-          <>
+      <div data-list className={`min-w-0 space-y-[11px] ${behind}`}>
+        {owed && <Owed page={owed} />}
+        <Directory stamp={stamp} owing={owed?.total ?? null} first={params.get("tab") === "udhaar" ? "owing" : "all"} openId={openId} onOpen={open}>
+          <div className="space-y-[11px]">
             {receives && <QuickReceive onDone={() => setStamp((n) => n + 1)} />}
             <Owing stamp={stamp} openId={openId} onOpen={open} />
-          </>
-        )}
+          </div>
+        </Directory>
       </div>
       {adding && (
         <CustomerForm
@@ -137,72 +134,52 @@ function nextOccasion(dates: { birthday: string | null; anniversary: string | nu
   return null;
 }
 
-function Directory({ stamp, openId, onOpen }: { stamp: number; openId: string | null; onOpen: (id: string) => void }) {
+const SHOWN: [View, string][] = [["all", "Everyone"], ["owing", "Owing"], ["away", "Not seen lately"]];
+
+// The list: everyone, who owes, who was not seen lately, or whose day it is; and among them who is searched for.
+function Directory({ stamp, owing, first, openId, onOpen, children }: { stamp: number; owing: number | null; first: View; openId: string | null; onOpen: (id: string) => void; children: ReactNode }) {
   // A row says `loyalty` only while the shop's is on: then, and only then, the rates are read and the occasions offered.
   const [rewarding, setRewarding] = useState(false);
   const rates = useLoyalty(rewarding);
   const { me } = useSession();
-  const currency = me.shop.currency;
+  const { currency } = me.shop;
+  const today = todayIn(me.shop.timezone);
   const [typed, setTyped] = useState("");
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<Sort>("name");
-  const [show, setShow] = useState<Show>("all");
+  const [view, setView] = useState<View>(first);
+  const [days, setDays] = useState<"30" | "60" | "90">("30");
+  const [occasion, setOccasion] = useState<"today" | "week">("week");
   useEffect(() => {
     const timer = setTimeout(() => setSearch(typed.trim()), SEARCH_WAIT_MS);
     return () => clearTimeout(timer);
   }, [typed]);
-  const occasions = show === "today" || show === "week";
-  const body = { ...(search && { search }), sort, ...(show === "owing" ? { owing: true } : occasions ? { occasion: show } : show !== "all" && { lapsed: Number(show) }) };
+  const occasions = view === "occasion";
+  const body = { ...(search && { search }), sort, ...(view === "owing" ? { owing: true } : occasions ? { occasion } : view === "away" && { lapsed: Number(days) }) };
+  const chips = rates ? [...SHOWN, ["occasion", "Birthdays"] as [View, string]] : SHOWN;
 
   return (
-    <div className="min-w-0 space-y-3">
-      <Filters
-        id="customer"
-        search={
-          <>
-            <label htmlFor="customer-search" className="sr-only">
-              Search by name or phone
-            </label>
-            <input id="customer-search" type="search" value={typed} onChange={(event) => setTyped(event.target.value)} maxLength={120} placeholder="Name or phone" autoComplete="off" className={`${inputClass} w-full !rounded-full`} />
-          </>
-        }
-        quick={
-          <>
-            <div className="flex-1 basis-36 sm:w-44 sm:flex-none">
-              <label htmlFor="customer-sort" className="sr-only">
-                Sort by
-              </label>
-              <select id="customer-sort" value={sort} onChange={(event) => setSort(event.target.value as Sort)} className={`${selectClass} !rounded-full`}>
-                <option value="name">Name (A–Z)</option>
-                <option value="spend">Spent most</option>
-                <option value="visits">Most visits</option>
-                <option value="lastVisit">Last visit</option>
-              </select>
-            </div>
-            {/* The occasions have long names: a row of its own on a phone. */}
-            <div className={`flex-1 basis-36 sm:flex-none ${rates ? "basis-full sm:w-72 sm:basis-auto" : "sm:w-60"}`}>
-              <label htmlFor="customer-show" className="sr-only">
-                Show
-              </label>
-              <select id="customer-show" value={show} onChange={(event) => setShow(event.target.value as Show)} className={`${selectClass} !rounded-full`}>
-                <option value="all">Everyone</option>
-                <option value="owing">Owing money</option>
-                <option value="30">Not seen for 30 days</option>
-                <option value="60">Not seen for 60 days</option>
-                <option value="90">Not seen for 90 days</option>
-                {rates && (
-                  <>
-                    <option value="today">Birthday or anniversary today</option>
-                    <option value="week">Birthday or anniversary, next 7 days</option>
-                  </>
-                )}
-              </select>
-            </div>
-          </>
-        }
-        chosen={show === "all" ? 0 : 1}
-        onClear={() => setShow("all")}
-      />
+    <div className="min-w-0 space-y-[11px]">
+      <div className="flex flex-col gap-[11px] lg:flex-row-reverse lg:items-center lg:justify-between">
+        <div className="relative min-w-0 lg:w-56 lg:shrink">
+          <Search size={20} aria-hidden className="pointer-events-none absolute top-[15px] left-4 text-ink-muted lg:top-[12px]" />
+          <label htmlFor="customer-search" className="sr-only">
+            Search by name or phone
+          </label>
+          <input id="customer-search" type="search" value={typed} onChange={(event) => setTyped(event.target.value)} maxLength={120} placeholder="Name or phone" autoComplete="off" className="h-[50px] bg-panel! pl-[46px] ring-1 ring-line lg:h-11" />
+        </div>
+        <div role="group" aria-label="Show" className="-mx-3 flex min-w-0 gap-2 overflow-x-auto px-3 [scrollbar-width:none] lg:mx-0 lg:px-0">
+          {chips.map(([key, text]) => (
+            <button key={key} type="button" aria-pressed={view === key} onClick={() => setView(key)} className={chip}>
+              {text}
+              {key === "owing" && owing !== null && owing > 0 ? ` ${owing}` : ""}
+            </button>
+          ))}
+        </div>
+      </div>
+      {view === "away" && <SortBy label="Not seen for" options={[["30", "Not seen for 30 days"], ["60", "Not seen for 60 days"], ["90", "Not seen for 90 days"]]} value={days} onPick={setDays} />}
+      {occasions && <SortBy label="When" options={[["week", "Birthday or anniversary, next 7 days"], ["today", "Birthday or anniversary today"]]} value={occasion} onPick={setOccasion} />}
+      {view === "owing" && !search ? children : (
       <PagedList<Found["items"][number], Found>
         query={JSON.stringify(body)}
         stamp={stamp}
@@ -212,9 +189,10 @@ function Directory({ stamp, openId, onOpen }: { stamp: number; openId: string | 
           return page;
         }}
         noun={["customer", "customers"]}
-        empty={search || show !== "all" ? "No customers match" : "No customers yet"}
+        sort={<SortBy options={SORTS} value={sort} onPick={setSort} />}
+        empty={search || view !== "all" ? "No customers match" : "No customers yet"}
         row={(c) => {
-          const next = occasions && rates && c.loyalty ? nextOccasion(c.loyalty, todayIn(me.shop.timezone)) : null;
+          const next = occasions && rates && c.loyalty ? nextOccasion(c.loyalty, today) : null;
           const balance = paiseOf(c.balance);
           const line = (
             <button
@@ -222,14 +200,21 @@ function Directory({ stamp, openId, onOpen }: { stamp: number; openId: string | 
               id={`c-${c.id}`}
               aria-current={openId === c.id ? "true" : undefined}
               onClick={() => onOpen(c.id)}
-              className={`grid min-h-11 w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 rounded-[14px] px-3 py-3 text-left max-sm:-mx-3 max-sm:w-[calc(100%+24px)] hover:bg-ink/5 aria-[current]:bg-tint ${COLUMNS}`}
+              className={rowButton}
             >
-              <span className={`min-w-0 font-semibold text-ink ${wrap}`}>{nameOf(c)}</span>
-              <span className="min-w-0 text-right @xl:col-start-3 @xl:row-start-1">
-                {balance !== 0n && <span className={`num inline-block rounded-full font-bold ${wrap} ${balance > 0n ? "bg-warn-bg px-2.5 py-0.5 text-warn" : "text-ink"}`}>{owesText(balance, currency)}</span>}
+              <Avatar id={c.id} name={c.name} />
+              <span className={`min-w-0 flex-1 ${wrap}`}>
+                <span className="block text-[17px] leading-tight font-semibold text-ink">{nameOf(c)}</span>
+                <span className="block text-sm text-ink-muted">
+                  {c.visits === 0 ? "No bills yet" : `${c.visits === 1 ? "1 bill" : `${c.visits} bills`}${c.lastVisit ? `, last ${shortDate(c.lastVisit, today)}` : ""}`}
+                </span>
               </span>
-              <span className={`col-span-2 min-w-0 text-sm text-ink-muted @xl:col-span-1 @xl:col-start-2 @xl:row-start-1 ${wrap}`}>
-                {[c.name && c.phone, `Spent ${money(c.spend, currency)}`, c.visits === 1 ? "1 visit" : `${c.visits} visits`, c.lastVisit && `Last ${dayText(c.lastVisit)}`].filter(Boolean).join(" · ")}
+              <span className={`max-w-[45%] shrink-0 text-right ${wrap}`}>
+                {balance > 0n ? (
+                  <span className="num inline-block rounded-tag bg-warn-bg px-2 py-0.5 text-[13px] font-bold text-warn">{owesText(balance, currency)}</span>
+                ) : (
+                  <span className={balance === 0n ? "text-sm text-ink-muted" : "num text-sm font-semibold text-ink"}>{owesText(balance, currency)}</span>
+                )}
               </span>
             </button>
           );
@@ -249,6 +234,7 @@ function Directory({ stamp, openId, onOpen }: { stamp: number; openId: string | 
           );
         }}
       />
+      )}
     </div>
   );
 }

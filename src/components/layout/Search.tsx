@@ -75,7 +75,7 @@ export function FindField({ inputRef, onDone = () => {} }: { inputRef?: RefObjec
                 href: `/customers?id=${c.id}`,
                 main: nameOf(c),
                 sub: c.name ? c.phone : "",
-                side: balance > 0n ? <span className="num inline-block rounded-full bg-warn-bg px-2.5 py-0.5 font-bold text-warn">{owesText(balance, currency)}</span> : null,
+                side: balance > 0n ? <span className="num inline-block rounded-tag bg-warn-bg px-2.5 py-0.5 font-bold text-warn">{owesText(balance, currency)}</span> : null,
               };
             }),
           )
@@ -171,7 +171,7 @@ export function FindField({ inputRef, onDone = () => {} }: { inputRef?: RefObjec
         if (!boxRef.current?.contains(event.relatedTarget as Node | null)) setOpen(false);
       }}
     >
-      <label className="flex min-h-11 items-center gap-2.5 rounded-full bg-ink/5 px-4 text-ink focus-within:ring-2 focus-within:ring-primary-ink">
+      <label className="flex min-h-11 items-center gap-2.5 rounded-[14px] bg-ink/5 px-4 text-ink ring-line lg:min-h-12 lg:bg-panel lg:ring-1 focus-within:ring-2 focus-within:ring-primary-ink">
         <SearchIcon size={18} strokeWidth={1.9} aria-hidden className="shrink-0 text-ink-muted" />
         <input
           ref={inputRef}
@@ -195,7 +195,7 @@ export function FindField({ inputRef, onDone = () => {} }: { inputRef?: RefObjec
           aria-activedescendant={showList && active >= 0 ? `find-${active}` : undefined}
           className="min-w-0 flex-1 border-0 bg-transparent p-0 text-base text-ink lg:text-[15px] outline-none! placeholder:text-ink-muted"
         />
-        <kbd className="hidden shrink-0 rounded-md bg-panel px-1.5 text-[13px] text-ink-muted ring-1 ring-line lg:inline" aria-hidden>
+        <kbd className="hidden shrink-0 rounded-md bg-panel px-1.5 text-[13px] text-ink-muted ring-1 ring-line xl:inline" aria-hidden>
           {hint}
         </kbd>
       </label>

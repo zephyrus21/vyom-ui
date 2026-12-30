@@ -4,12 +4,13 @@
 // not there, and its request is not made. What the parts share is asked for here, and dialogs that change something
 // live here, so that everything is read again after them.
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Plus, Landmark, Receipt, ShoppingBag } from "lucide-react";
+import { Block, blocks, DarkPanel } from "@/components/ui/DarkPanel.tsx";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { z } from "zod";
 import { paiseOf } from "@/components/feature/customers/PaymentForm.tsx";
 import { primaryButton, secondaryButton } from "@/components/feature/settings/Field.tsx";
-import { Page } from "@/components/ui/Page.tsx";
-import { Strip, StripFigure } from "@/components/ui/Strip.tsx";
+import { card, Page } from "@/components/ui/Page.tsx";
 import { useSession } from "@/components/system/SessionProvider.tsx";
 import { useBranch } from "@/lib/branch-store.ts";
 import { balanceText, periodText, useGet, useHere } from "@/lib/cashbook.ts";
@@ -92,7 +93,7 @@ export function CashBook() {
   const figure = (amount: string | null | undefined) => (amount == null ? "—" : balanceText(amount, currency));
   const cash = views || can("cashbook.entry") || can("cashbook.close");
 
-  const action = (label: string, kind: "money" | "move", className: string) => (
+  const action = (label: string, kind: "money" | "move", className: string, icon?: ReactNode) => (
     <button
       type="button"
       // Focus moves here first, so the dialog gives it back to this button.
@@ -102,13 +103,13 @@ export function CashBook() {
       }}
       className={`${className} whitespace-nowrap`}
     >
+      {icon}
       {label}
     </button>
   );
 
   return (
     <Page
-      title="Cash book"
       actions={
         (expenses || writes) && (
           <>
@@ -118,12 +119,12 @@ export function CashBook() {
               </Link>
             )}
             {writes && action("Move money", "move", secondaryButton)}
-            {writes && action("Money in / out", "money", primaryButton)}
           </>
         )
       }
+      main={writes && action("Money in / out", "money", primaryButton, <Plus size={18} aria-hidden />)}
     >
-      <div className="min-w-0 space-y-6">
+      <div className="min-w-0 space-y-[11px]">
         {closed && <p className="text-[14px] font-semibold text-ink">This branch is closed. Only the Owner can record anything here.</p>}
         {belowZero && (
           <p ref={notice} tabIndex={-1} role="alert" className="rounded-2xl bg-warn-bg px-3.5 py-2.5 text-[14px] font-semibold text-ink">
@@ -131,17 +132,19 @@ export function CashBook() {
           </p>
         )}
         {(views || can("cashbook.bank")) && (
-          <Strip>
-            {views && <StripFigure label="Cash in hand" value={inHand} words={drawer.data === null || !drawer.data.counted} dim={drawer.error !== null} />}
-            {can("cashbook.bank") && <StripFigure label="Bank balance" value={inBank} dim={banks.error !== null} />}
-            {views && <StripFigure label="Money from sales" value={figure(shown?.sales)} under={[span]} dim={shown?.stale} />}
-            {views && <StripFigure label="Expenses" value={figure(shown?.expenses)} under={[span]} dim={shown?.stale} />}
-          </Strip>
+          <DarkPanel name="Balances" label={views ? "Cash in hand" : "Bank balance"} value={views ? inHand : inBank} dim={views ? drawer.error !== null : banks.error !== null}>
+            {views && (
+              <div className={blocks}>
+                {can("cashbook.bank") && <Block icon={Landmark} label="Bank balance" value={inBank} dim={banks.error !== null} />}
+                <Block icon={ShoppingBag} label="Money from sales" value={figure(shown?.sales)} under={span || undefined} dim={shown?.stale} />
+                <Block icon={Receipt} label="Expenses" value={figure(shown?.expenses)} under={span || undefined} dim={shown?.stale} />
+              </div>
+            )}
+          </DarkPanel>
         )}
         {(cash || can("cashbook.bank")) && (
-          // A thin line parts it on a phone, as openSection does; openSection's first-child rule would hide it here.
-          <div className="max-lg:border-t max-lg:border-line-soft max-lg:pt-6">
-            <h2 className="text-lg font-semibold text-ink">{`Today, ${dayText(today).replace(/ \d{4}$/, "")}`}</h2>
+          <div className={card}>
+            <h2 className="text-[19px] font-bold text-ink">{`Today, ${dayText(today).replace(/ \d{4}$/, "")}`}</h2>
             <div className={`mt-3 grid divide-y divide-line-soft ${cash && can("cashbook.bank") ? `${(banks.data?.accounts.length ?? 0) > 1 ? "lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]" : "lg:grid-cols-2"} lg:divide-x lg:divide-y-0` : ""}`}>
               {cash && (
                 <Drawer

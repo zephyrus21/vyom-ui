@@ -88,7 +88,7 @@ export function ShopList() {
                       </p>
                     </div>
                     <span
-                      className={`self-start rounded-full px-3 py-1 text-[12.5px] font-medium text-ink sm:self-center ${shop.status === "suspended" ? "bg-danger-bg" : "bg-success-bg"}`}
+                      className={`self-start rounded-tag px-3 py-1 text-[12.5px] font-medium text-ink sm:self-center ${shop.status === "suspended" ? "bg-danger-bg" : "bg-success-bg"}`}
                     >
                       {shop.status === "suspended" ? "Suspended" : "Active"}
                     </span>

@@ -9,7 +9,7 @@ import { categoryBody, listsResponse, reasonBody, unitBody, type ListKind } from
 import type { z } from "zod";
 import { fieldErrors, useSavedForm, withoutKeys, type Errors } from "./form.ts";
 import { partTitle, dangerButton, dangerSubmit, FieldNotes, fieldAria, inputClass, labelClass, primaryButton, secondaryButton } from "./Field.tsx";
-import { openSection } from "@/components/ui/Strip.tsx";
+import { card } from "@/components/ui/Page.tsx";
 
 type Lists = z.infer<typeof listsResponse>;
 type Entry = { id: string; name: string; productCount?: number; assetCount?: number; allowsDecimals?: boolean; isLoss?: boolean; isUse?: boolean };
@@ -293,8 +293,8 @@ export function ListsCard() {
   const held = dialog?.mode === "delete" ? heldBy(dialog.snapshot) : 0;
 
   return (
-    <section aria-labelledby="lists-card" aria-busy={locked || undefined} className={openSection}>
-      <h2 id="lists-card" className="text-lg font-semibold text-ink">
+    <section aria-labelledby="lists-card" aria-busy={locked || undefined} className={card}>
+      <h2 id="lists-card" className="text-[19px] font-bold text-ink">
         Lists
       </h2>
       {loadError && (

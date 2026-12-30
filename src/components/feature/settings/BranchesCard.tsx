@@ -13,7 +13,7 @@ import { applyBranch, loadBranches } from "./branches.ts";
 import { onRefused } from "./form.ts";
 import { primaryButton, secondaryButton } from "./Field.tsx";
 import { stateText } from "@/shared/gst-states.ts";
-import { openSection } from "@/components/ui/Strip.tsx";
+import { card } from "@/components/ui/Page.tsx";
 
 // Owners see every branch and can add, archive and restore. Staff see only their own active branches (the API decides).
 export function BranchesCard() {
@@ -71,9 +71,9 @@ export function BranchesCard() {
   };
 
   return (
-    <section aria-labelledby="branches" className={openSection}>
+    <section aria-labelledby="branches" className={card}>
       <div className="flex items-center justify-between gap-3">
-        <h2 id="branches" ref={headingRef} tabIndex={-1} className="rounded text-lg font-semibold text-ink outline-none">
+        <h2 id="branches" ref={headingRef} tabIndex={-1} className="rounded text-[19px] font-bold text-ink outline-none">
           Branches
         </h2>
         {owner && (

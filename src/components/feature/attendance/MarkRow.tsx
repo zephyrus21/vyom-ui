@@ -1,12 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { Avatar } from "@/components/feature/customers/Avatar.tsx";
+import { card } from "@/components/ui/Page.tsx";
 import { flushSync } from "react-dom";
 import { primaryButton, secondaryButton, inputClass } from "@/components/feature/settings/Field.tsx";
 import { MARK_TONE, MARKS, markedText, type Mark, type DayPerson, type Save, type Value } from "@/lib/attendance.ts";
 import { MARK_TEXT } from "@/lib/staff.ts";
 
-const small = "press min-h-11 rounded-full bg-ink/5 px-4 text-[14px] font-medium text-ink";
+const small = "press min-h-11 rounded-control bg-ink/5 px-4 text-[14px] font-medium text-ink";
 const quiet = "min-h-11 px-2 text-[14px] font-medium text-ink-muted underline decoration-line underline-offset-4 hover:text-ink";
 // The mark chosen is filled, so a glance down the list tells the day.
 const CHOSEN: Record<Mark, string> = { present: "bg-success text-panel", half: "bg-warn-bg text-warn", off: "bg-danger text-panel", holiday: "bg-ink-muted text-panel" };
@@ -68,9 +70,11 @@ export function MarkRow({
 
   const about = unsaved ? "" : markedText(person);
   return (
-    <li data-person={person.id} className="grid gap-x-5 gap-y-2 px-4 py-3 sm:px-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,27rem)] lg:items-start">
-      <div className={`min-w-0 ${wrap}`}>
-        <p className="font-semibold text-ink">
+    <li data-person={person.id} className={`${card} grid gap-x-5 gap-y-2.5 px-3.5! py-3! lg:grid-cols-[minmax(0,1fr)_minmax(0,27rem)] lg:items-center`}>
+      <div className="flex min-w-0 items-center gap-3">
+      <Avatar id={person.id} name={person.name} />
+      <div className={`min-w-0 flex-1 ${wrap}`}>
+        <p className="text-[17px] leading-tight font-semibold text-ink">
           {person.name}
           {person.kind === "daily" && <span className="ml-2 text-sm font-normal text-ink-muted">daily</span>}
         </p>
@@ -85,9 +89,10 @@ export function MarkRow({
         )}
         {value.note !== "" && <p className="text-sm text-ink">{value.note}</p>}
       </div>
+      </div>
       <div className="min-w-0 space-y-2">
         {editable ? (
-          <div ref={marks} role="group" aria-label={`Attendance of ${person.name}`} onKeyDown={arrows} className="grid grid-cols-4 rounded-full bg-ink/5 p-1">
+          <div ref={marks} role="group" aria-label={`Attendance of ${person.name}`} onKeyDown={arrows} className="grid grid-cols-4 rounded-control bg-ink/5 p-1">
             {MARKS.map((mark, i) => (
               <button
                 key={mark}
@@ -99,7 +104,7 @@ export function MarkRow({
                   setAt(i);
                   if (value.mark !== mark) onSave({ mark, note: value.note });
                 }}
-                className={`min-h-11 min-w-0 rounded-full px-1 text-[14px] ${value.mark === mark ? `${CHOSEN[mark]} font-bold` : "font-medium text-ink hover:bg-ink/5"}`}
+                className={`min-h-11 min-w-0 rounded-segment px-1 text-[14px] ${value.mark === mark ? `${CHOSEN[mark]} font-bold` : "font-medium text-ink hover:bg-ink/5"}`}
               >
                 {MARK_TEXT[mark]}
               </button>
@@ -107,7 +112,7 @@ export function MarkRow({
           </div>
         ) : (
           <p className="flex flex-wrap items-center gap-2 text-[14px]">
-            <span className={`rounded-full px-3 py-1 font-bold ${value.mark ? MARK_TONE[value.mark] : "bg-ink/5 text-ink"}`}>{value.mark ? MARK_TEXT[value.mark] : "Not marked"}</span>
+            <span className={`rounded-tag px-3 py-1 font-bold ${value.mark ? MARK_TONE[value.mark] : "bg-ink/5 text-ink"}`}>{value.mark ? MARK_TEXT[value.mark] : "Not marked"}</span>
             {may && <span className="text-ink-muted">This mark can&apos;t be changed from this branch.</span>}
           </p>
         )}

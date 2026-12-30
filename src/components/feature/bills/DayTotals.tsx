@@ -95,18 +95,18 @@ export function DayTotals({ date, today, version }: { date: string; today: strin
   const legend: [string, string, string][] = s ? [...WAYS.map(([way, name], i): [string, string, string] => [name, s.net[way], SHADES[i]!]), ["Given on udhaar", s.billPayments.udhaar, "bg-warn-bg ring-1 ring-warn/40"]] : [];
 
   return (
-    <section aria-label="Taken in the day" className="mb-8 space-y-3">
+    <section aria-label="Taken in the day" className="dark-panel on-dark mb-[11px] space-y-3 rounded-[18px] px-[18px] py-4 lg:px-[22px] lg:py-5">
       {error !== null && <RetryNotice message={error} onRetry={() => setAttempt((n) => n + 1)} />}
       {s === null && error === null && <Loader2 size={20} className="animate-spin text-ink-muted" role="img" aria-label="Loading totals" />}
       {s !== null && (error === null || !stale) && (
         <div aria-busy={stale} className={`transition-opacity ${stale ? "opacity-60" : ""}`}>
           <div className="grid gap-x-14 gap-y-4 lg:grid-cols-[auto_minmax(0,1fr)] lg:items-center">
             <div className="min-w-0">
-              <h2 className="flex items-center gap-2 text-base font-semibold text-ink">
+              <h2 className="flex items-center gap-2 text-ink-muted lg:text-[17px]">
                 {`Taken ${s.date === today ? "today" : `on ${dayText(s.date)}`}, after money given back`}
                 {stale && error === null && <Loader2 size={16} className="animate-spin" role="img" aria-label="Loading totals" />}
               </h2>
-              <p className="num text-[clamp(2.25rem,11vw,4.625rem)] font-bold leading-none tracking-tight text-ink [overflow-wrap:anywhere]">{money(s.taken, currency)}</p>
+              <p className="num text-[52px] leading-[1.05] font-bold lg:text-[68px] lg:leading-none text-ink [overflow-wrap:anywhere]">{money(s.taken, currency)}</p>
             </div>
             <div className="min-w-0">
               <div aria-hidden className="mb-3.5 flex h-3.5 gap-1">

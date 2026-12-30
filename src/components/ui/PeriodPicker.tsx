@@ -27,7 +27,13 @@ function problem(from: string, to: string): string | null {
 }
 
 /** Today, 7 days, Month, or two days of one's own. `onChange` gets only periods that can be asked for. */
-export function PeriodPicker({ value, today, onChange }: { value: Period; today: string; onChange: (value: Period) => void }) {
+export function PeriodPicker({ value, today, onChange, look = "switch" }: {
+  value: Period;
+  today: string;
+  onChange: (value: Period) => void;
+  /** On the dashboard's dark panel: a button for each on a computer, one list on a phone. */
+  look?: "switch" | "buttons" | "list";
+}) {
   const id = useId();
   // Dates being typed that cannot be asked for yet.
   const [draft, setDraft] = useState<{ from: string; to: string } | null>(null);
@@ -39,18 +45,31 @@ export function PeriodPicker({ value, today, onChange }: { value: Period; today:
     setDraft(null);
     onChange({ kind: "other", ...next });
   };
+  const pick = (kind: PeriodKind) => {
+    setDraft(null);
+    onChange(periodOf(kind, today, value));
+  };
   return (
-    <div className="flex min-w-0 flex-wrap items-end gap-x-4 gap-y-3 max-sm:w-full">
-      <Switch
-        label="Period"
-        options={KINDS}
-        value={value.kind}
-        onPick={(kind) => {
-          setDraft(null);
-          onChange(periodOf(kind, today, value));
-        }}
-        className="w-full sm:w-auto"
-      />
+    <div className={`flex min-w-0 flex-wrap items-end gap-x-4 gap-y-3 ${look === "switch" ? "max-sm:w-full" : look === "buttons" ? "justify-end" : ""}`}>
+      {look === "list" ? (
+        <select aria-label="Period" value={value.kind} onChange={(e) => pick(e.target.value as PeriodKind)} className="ml-auto min-h-11 rounded-chip bg-white/8 pr-9 pl-3 font-semibold text-ink">
+          {KINDS.map(([kind, text]) => (
+            <option key={kind} value={kind}>
+              {text}
+            </option>
+          ))}
+        </select>
+      ) : look === "buttons" ? (
+        <div role="group" aria-label="Period" className="flex gap-[7px]">
+          {KINDS.map(([kind, text]) => (
+            <button key={kind} type="button" aria-pressed={value.kind === kind} onClick={() => pick(kind)} className="press min-h-11 rounded-chip bg-white/8 px-[15px] font-semibold text-white aria-pressed:bg-white aria-pressed:text-black">
+              {text}
+            </button>
+          ))}
+        </div>
+      ) : (
+        <Switch label="Period" options={KINDS} value={value.kind} onPick={pick} className="w-full sm:w-auto" />
+      )}
       {value.kind === "other" && (
         <div className="grid w-full grid-cols-2 gap-2 sm:w-auto">
           {(["from", "to"] as const).map((key) => (

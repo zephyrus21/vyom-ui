@@ -2,14 +2,15 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { Loader2, Plus } from "lucide-react";
+import { Loader2, Plus, Armchair, ShieldCheck, Store, UserRound, Wrench, Truck, type LucideIcon } from "lucide-react";
+import { rowButton, rowCard, RowIcon, rowList } from "@/components/ui/Row.tsx";
+import { Block, blocks, DarkPanel } from "@/components/ui/DarkPanel.tsx";
 import type { z } from "zod";
 import { useTypeToBox } from "@/components/feature/billing/ScanBox.tsx";
 import { inputClass, labelClass, primaryButton, secondaryButton, selectClass } from "@/components/feature/settings/Field.tsx";
 import { useSession } from "@/components/system/SessionProvider.tsx";
 import { Filters } from "@/components/ui/Filters.tsx";
 import { Page } from "@/components/ui/Page.tsx";
-import { Strip, StripFigure } from "@/components/ui/Strip.tsx";
 import { api, messageOf } from "@/lib/api.ts";
 import { useGet } from "@/lib/cashbook.ts";
 import { dayText, money } from "@/lib/receipt-text.ts";
@@ -163,15 +164,14 @@ export function Assets() {
     </div>
   );
 
-  const tile = (label: string, count: number, patch: Partial<Record<Filter, string>>) => {
+  const tile = (icon: LucideIcon, label: string, count: number, patch: Partial<Record<Filter, string>>) => {
     const on = Object.entries(patch).every(([k, v]) => filters[k as Filter] === v || (v === "" && filters[k as Filter] === ""));
-    return <StripFigure key={label} label={label} value={count} pressed={on} onClick={() => set(on ? { state: "", due: "" } : patch)} />;
+    return <Block key={label} icon={icon} label={label} value={count} pressed={on} onClick={() => set(on ? { state: "", due: "" } : patch)} />;
   };
 
   return (
     <Page
-      title="Assets"
-      actions={
+      main={
         hasPermission(me.user, "assets.create") && (
           <button type="button" aria-haspopup="dialog" onClick={(e) => (e.currentTarget.focus(), setAdding(true))} className={primaryButton}>
             <Plus size={18} aria-hidden />
@@ -198,16 +198,19 @@ export function Assets() {
         )
       }
     >
-      <div className="min-w-0 space-y-5">
+      <div className="min-w-0 space-y-[11px]">
         {tiles && (
-          <Strip cols="grid-cols-3">
-            {tile("In the shop", tiles.shop, { state: "shop", due: "" })}
-            {tile("With people", tiles.person, { state: "person", due: "" })}
-            {tile("Away for repair", tiles.repair, { state: "repair", due: "" })}
-            {tile("Service due", tiles.serviceDue, { due: "service", state: "" })}
-            {tile("Warranty ends soon", tiles.warrantyEnds, { due: "warranty", state: "" })}
-          </Strip>
+          <DarkPanel name="Assets in numbers" label="In the shop, with people or in repair" value={tiles.shop + tiles.person + tiles.repair}>
+            <div className={blocks}>
+              {tile(Store, "In the shop", tiles.shop, { state: "shop", due: "" })}
+              {tile(UserRound, "With people", tiles.person, { state: "person", due: "" })}
+              {tile(Truck, "Away for repair", tiles.repair, { state: "repair", due: "" })}
+              {tile(Wrench, "Service due", tiles.serviceDue, { due: "service", state: "" })}
+              {tile(ShieldCheck, "Warranty ends soon", tiles.warrantyEnds, { due: "warranty", state: "" })}
+            </div>
+          </DarkPanel>
         )}
+        <div className="space-y-[11px]">
         <Filters
           id="assets"
           search={
@@ -225,7 +228,7 @@ export function Assets() {
                 maxLength={120}
                 placeholder="Search or scan…"
                 autoComplete="off"
-                className={`${inputClass} min-h-12 w-full !rounded-full !px-5`}
+                className={`${inputClass} min-h-12 w-full !px-5`}
               />
             </>
           }
@@ -264,29 +267,24 @@ export function Assets() {
               </p>
             ) : (
               <div className="@container">
-                <div aria-hidden className={`hidden gap-x-4 px-3 pb-2 text-[14px] font-semibold text-ink ${COLUMNS}`}>
-                  <span>Number</span>
-                  <span>Name</span>
-                  <span>Where</span>
-                  <span>Due</span>
-                  <span className="text-right">{found.assets.some((a) => a.price !== undefined) ? "Price" : ""}</span>
-                </div>
-                <ul className="divide-y divide-line-soft">
+                <ul className={rowList}>
                   {found.assets.map((a) => (
-                    <li key={a.id} className="py-0.5">
+                    <li key={a.id} className={rowCard}>
                       <button
                         type="button"
                         aria-haspopup="dialog"
                         aria-current={viewing?.id === a.id ? "true" : undefined}
                         onClick={(e) => (e.currentTarget.focus(), setViewing({ id: a.id, notice: null }))}
-                        className={`grid min-h-11 w-full grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-1 rounded-[14px] px-3 py-3 text-left max-sm:-mx-3 max-sm:w-[calc(100%+24px)] hover:bg-ink/5 aria-[current]:bg-tint ${COLUMNS}`}
+                        className={rowButton}
                       >
+                        <RowIcon icon={Armchair} tone={toneOf(a.categoryId, categories)} />
+                        <span className={`grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-1 ${COLUMNS}`}>
                         <span className="@max-2xl:col-start-2 @max-2xl:row-start-2 @max-2xl:text-right">
                           <span className={tagClass}>{assetNo(a.no)}</span>
                         </span>
                         <span className={`min-w-0 max-w-full @max-2xl:col-start-1 @max-2xl:row-start-1 ${wrap}`}>
                           <span className="block font-semibold text-ink">{a.name}</span>
-                          {a.categoryName && <span className={`mt-0.5 inline-block max-w-full rounded-full px-2 text-[13px] font-medium ${toneOf(a.categoryId, categories)}`}>{a.categoryName}</span>}
+                          {a.categoryName && <span className={`mt-0.5 inline-block max-w-full rounded-tag px-2 text-[13px] font-medium ${toneOf(a.categoryId, categories)}`}>{a.categoryName}</span>}
                         </span>
                         <span className={`min-w-0 max-w-full text-sm @max-2xl:col-start-1 @max-2xl:row-start-2 ${wrap}`}>
                           <span className="block font-medium text-ink">{whereText(a)}</span>
@@ -294,6 +292,7 @@ export function Assets() {
                         </span>
                         <span className="min-w-0 text-sm text-ink-muted empty:hidden @max-2xl:col-span-2 @2xl:empty:block">{dueText(a)}</span>
                         <span className="num text-right text-lg font-bold whitespace-nowrap text-ink @max-2xl:col-start-2 @max-2xl:row-start-1 @2xl:text-[15px] @2xl:font-semibold">{a.price != null ? money(a.price, currency) : ""}</span>
+                        </span>
                       </button>
                     </li>
                   ))}
@@ -314,6 +313,7 @@ export function Assets() {
             )}
           </section>
         )}
+        </div>
         {adding && (
           <AssetForm
             // A lost answer may still have added it.

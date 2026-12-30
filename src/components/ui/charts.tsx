@@ -55,32 +55,37 @@ function Says({ active, payload }: { active?: boolean; payload?: readonly { payl
 }
 
 /** The same figures as text, a press away. Left out where the page has them in a table. */
-function Values({ data, dark = false }: { data: { key: string; said: Said }[]; dark?: boolean }) {
+function Values({ data, dark = false, unseen = false }: { data: { key: string; said: Said }[]; dark?: boolean; unseen?: boolean }) {
   const muted = dark ? "text-current" : "text-ink-muted";
   const ink = dark ? "text-current" : "text-ink";
+  const table = (
+    <table className="mt-1 w-full">
+      <thead>
+        <tr className={muted}>
+          <td />
+          {data[0]?.said.lines.map(([what]) => (
+            <th key={what} scope="col" className="py-1 pl-3 text-right font-normal">{what}</th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {data.map(({ key, said }) => (
+          <tr key={key} className="border-t border-line-soft">
+            <th scope="row" className={`py-1.5 text-left font-normal ${muted}`}>{said.name}</th>
+            {said.lines.map(([what, text]) => (
+              <td key={what} className={`num py-1.5 pl-3 text-right font-semibold ${ink}`}>{text}</td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+  // For screen readers only, where the chart is to be read by its bars and what they say when pointed at.
+  if (unseen) return <div className="sr-only">{table}</div>;
   return (
     <details className="mt-2 text-sm">
       <summary className={`w-fit cursor-pointer py-1 ${muted}`}>Show the figures</summary>
-      <table className="mt-1 w-full">
-        <thead>
-          <tr className={muted}>
-            <td />
-            {data[0]?.said.lines.map(([what]) => (
-              <th key={what} scope="col" className="py-1 pl-3 text-right font-normal">{what}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {data.map(({ key, said }) => (
-            <tr key={key} className="border-t border-line-soft">
-              <th scope="row" className={`py-1.5 text-left font-normal ${muted}`}>{said.name}</th>
-              {said.lines.map(([what, text]) => (
-                <td key={what} className={`num py-1.5 pl-3 text-right font-semibold ${ink}`}>{text}</td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      {table}
     </details>
   );
 }
@@ -178,14 +183,16 @@ export function Columns({ label, items, series, currency, compare, full, labels 
               name={name}
               fill={colors[n]}
               maxBarSize={bare ? 74 : 24}
-              radius={[4, 4, 0, 0]}
+              radius={bare ? 9 : [4, 4, 0, 0]}
               label={labels ? ({ x, y, width, height, index }: { x?: number | string; y?: number | string; width?: number | string; height?: number | string; index?: number }) => {
                 // A short form, so that the amounts of a week do not touch on a phone; the full ones are in the tooltip. A day below zero
                 // hangs from the zero line (its height is negative): its amount stands above that line, clear of the dates.
                 const value = data[index ?? 0]?.values[0] ?? 0;
+                // Bare: only over the one in full colour, if there is one.
+                if (bare && full !== undefined && data[index ?? 0]?.key !== full) return <g />;
                 // Bare: the full amount in semibold where its bar is wide enough for it, else the short form.
                 const whole = money(String(value), currency);
-                const text = bare && whole.length * 8.5 <= Number(width) ? whole : axisText(value, currency);
+                const text = bare && whole.length * 8.5 <= Number(width) * (full === undefined ? 1 : 1.6) ? whole : axisText(value, currency);
                 return <text x={Number(x) + Number(width) / 2} y={Number(y) + Math.min(0, Number(height)) - 6} textAnchor="middle" fontSize={bare ? 14 : 12} fontWeight={bare ? 600 : 400} fill={ink}>{text}</text>;
               } : false}
             >
@@ -194,7 +201,7 @@ export function Columns({ label, items, series, currency, compare, full, labels 
           ))}
         </BarChart>
       </Box>
-      {!table && <Values data={data} dark={dark} />}
+      {!table && <Values data={data} dark={dark} unseen={bare} />}
     </div>
   );
 }

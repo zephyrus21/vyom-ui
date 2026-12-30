@@ -41,6 +41,27 @@ export function beforeWords(period: Period, today: string): { when: string; what
   return days === 1 ? { when: "on the day before", what: "the day before" } : { when: `in the ${days} days before`, what: `the ${days} days before` };
 }
 
+/** What the large figure of the dashboard is: "Sold today, Wed 30 Dec". */
+export function soldWords(period: Period, today: string, short: boolean): string {
+  if (period.kind === "today" && period.from === today) return short ? "Sold today" : `Sold today, ${shortWeekday(today)} ${shortDay(today)}`;
+  if (period.kind === "week") return "Sold in 7 days";
+  if (period.kind === "month") return `Sold in ${monthText(period.from)}`;
+  return `Sold, ${periodText(period.from, period.to, today)}`;
+}
+
+/** "₹6,150 more than yesterday" */
+export function differenceWords(now: string, before: string | null, period: Period, today: string, currency: string): string {
+  const { when, what } = beforeWords(period, today);
+  if (before === null) return `Nothing was sold ${when}`;
+  const diff = paiseOf(now) - paiseOf(before);
+  return diff === 0n ? `Same as ${what}` : `${money(formatSignedMoney(diff < 0n ? -diff : diff), currency)} ${diff > 0n ? "more" : "less"} than ${what}`;
+}
+
+/** The change between two sums in whole percents, or null where there is nothing to divide by. */
+export function percentChange(now: bigint, before: bigint): number | null {
+  return before <= 0n ? null : Math.round((Number(now - before) / Number(before)) * 100);
+}
+
 // The screen knows only the person's own branches: just the Owner's are surely all of the shop's.
 export const allBranches = (role: string) => (role === "Owner" ? "All branches" : "All your branches");
 

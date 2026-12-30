@@ -73,7 +73,7 @@ describe("the list", () => {
   it("shows rows, totals and filters", async () => {
     await show();
     expect(document.body.textContent).toContain("MN/E2627/0001");
-    expect(document.body.textContent).toContain("Total ₹50");
+    expect(document.querySelector('section[aria-label="Total of these expenses"] p')!.textContent).toBe("₹50");
     // The sums per category are behind one line, so that the expenses are in view.
     const sums = document.querySelector("details")!;
     expect(sums.open).toBe(false);

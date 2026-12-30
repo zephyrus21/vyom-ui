@@ -25,12 +25,12 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
   return (
     <SessionProvider me={me}>
-      {/* The frame in the shop's colour. The pages bring their own white sheets. */}
-      <div className="app-frame flex min-h-dvh flex-col bg-primary">
-        <Topbar />
-        <div className="flex min-h-0 flex-1">
-          <SideMenu />
-          <main className="flex min-h-0 min-w-0 flex-1 flex-col lg:pb-[var(--edge)] lg:pr-[var(--edge)]">
+      {/* The menu is dark in the shop's colour: a dock at the left of a computer, at the foot of a phone. The rest is grey. */}
+      <div className="app-frame flex min-h-dvh flex-col bg-surface lg:flex-row">
+        <SideMenu />
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <Topbar />
+          <main className="flex min-h-0 min-w-0 flex-1 flex-col">
             <BranchGate>{children}</BranchGate>
           </main>
         </div>

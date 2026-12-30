@@ -155,7 +155,6 @@ describe("list", () => {
 
   it("says how each bill was paid, udhaar with its amount only", async () => {
     await show({ "POST /bills/search": Response.json(found([row(1, { paidBy: ["cash", "upi", "udhaar", "credit"], udhaar: "40.00" }), row(2, { paidBy: [] })])) });
-    expect(text()).toContain("Paid by");
     expect(rowButton(1).textContent).toContain("Cash, UPI, Credit used");
     expect(rowButton(1).textContent).toContain("Udhaar ₹40");
     expect(rowButton(1).textContent).not.toContain("Udhaar,");

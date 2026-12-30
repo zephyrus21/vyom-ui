@@ -2,6 +2,7 @@
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { z } from "zod";
+import { Topbar } from "@/components/layout/Topbar.tsx";
 import { SessionProvider } from "@/components/system/SessionProvider.tsx";
 import { useBranch } from "@/lib/branch-store.ts";
 import type { PermissionKey } from "@/shared/permissions.ts";
@@ -116,9 +117,10 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function renderStock(me: Me) {
+function renderStock(me: Me, top = false) {
   mounted = mount(
     <SessionProvider me={me}>
+      {top && <Topbar />}
       <Stock />
     </SessionProvider>,
   );
@@ -151,9 +153,9 @@ const pressEnter = (input: HTMLInputElement) =>
 describe("Stock screen: summary and tiles", () => {
   it("shows the product count and the stock value in whole rupees", async () => {
     vi.stubGlobal("fetch", fakeApi({ list: () => page([plain(1), plain(2)], 2) }));
-    const c = renderStock(OWNER());
+    const c = renderStock(OWNER(), true); // the page's name is in the top
     await settle();
-    expect(c.querySelector("h1")?.textContent).toBe("Stock");
+    expect(c.querySelector("h1")?.firstChild?.textContent).toBe("Stock"); // the branch stands beside it
     expect(c.textContent).toContain("₹8,40,200");
     expect(c.textContent).not.toContain("₹8,40,200.00");
   });

@@ -11,7 +11,7 @@ import { PaymentView } from "@/components/feature/suppliers/PaymentView.tsx";
 import { labelClass, secondaryButton, selectClass } from "@/components/feature/settings/Field.tsx";
 import { RetryNotice } from "@/components/feature/stock/RetryNotice.tsx";
 import { Filters } from "@/components/ui/Filters.tsx";
-import { useWide } from "@/components/ui/Page.tsx";
+import { card, useWide } from "@/components/ui/Page.tsx";
 import { useSession } from "@/components/system/SessionProvider.tsx";
 import { api, messageOf } from "@/lib/api.ts";
 import { useBranch } from "@/lib/branch-store.ts";
@@ -332,7 +332,7 @@ export function Lines({
       <label htmlFor={`lines-${name}`} className="sr-only">
         {label}
       </label>
-      <select id={`lines-${name}`} value={filters[name]} onChange={(event) => setFilters({ ...filters, [name]: event.target.value })} className={`${selectClass} !rounded-full`}>
+      <select id={`lines-${name}`} value={filters[name]} onChange={(event) => setFilters({ ...filters, [name]: event.target.value })} className={selectClass}>
         {options.map(([value, text]) => (
           <option key={value} value={value}>
             {text}
@@ -354,7 +354,7 @@ export function Lines({
   for (const line of page?.lines ?? []) days.set(line.onDate, [...(days.get(line.onDate) ?? []), line]);
 
   return (
-    <div ref={top} tabIndex={-1} className="min-w-0 space-y-3 focus:outline-none">
+    <div ref={top} tabIndex={-1} className="min-w-0 space-y-[11px] focus:outline-none">
       <Filters
         id="lines"
         search={select("place", "Where", [
@@ -384,7 +384,7 @@ export function Lines({
         </p>
       )}
       {page !== null && (
-        <div className={`space-y-3 ${current ? "" : "opacity-60"}`}>
+        <div className={`${card} space-y-3 ${current ? "" : "opacity-60"}`}>
           <p className="num flex flex-wrap gap-x-10 text-2xl font-bold text-ink">
             <span>{`In ${balanceText(page.totalIn, currency)}`}</span>
             <span>{`Out ${balanceText(page.totalOut.replace("-", ""), currency)}`}</span>

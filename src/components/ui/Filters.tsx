@@ -1,8 +1,9 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { SlidersHorizontal } from "lucide-react";
+import { Search, SlidersHorizontal } from "lucide-react";
 import { secondaryButton } from "@/components/feature/settings/Field.tsx";
+import { card } from "@/components/ui/Page.tsx";
 
 /** One line over a list: the search box, `quick` filters, and a button that opens the others. */
 export function Filters({ id, search, quick, tuck = false, more, chosen, onClear }: {
@@ -21,8 +22,12 @@ export function Filters({ id, search, quick, tuck = false, more, chosen, onClear
   const [open, setOpen] = useState(false);
   return (
     <div className="space-y-2">
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="min-w-[160px] flex-1">{search}</div>
+      {/* On the page's grey, so the fields are white here; those behind the button lie on a card. */}
+      <div className="flex flex-wrap items-center gap-2 [&_input]:min-h-12 [&_input]:bg-panel! [&_input]:ring-1 [&_input]:ring-line [&_select]:bg-panel [&_select]:font-semibold [&_select]:ring-1 [&_select]:ring-line">
+        <div className="relative min-w-[160px] flex-1 [&_input]:pl-[46px]! [&:has(select)>svg]:hidden">
+          <Search size={20} aria-hidden className="pointer-events-none absolute top-3.5 left-4 z-[1] text-ink-muted" />
+          {search}
+        </div>
         {tuck ? <div className={`contents ${open ? "" : "max-sm:hidden"} max-sm:[&>*]:order-1 max-sm:[&>*]:flex-1 max-sm:[&>*]:basis-36`}>{quick}</div> : quick}
         {more && (
           <button type="button" aria-expanded={open} aria-controls={`${id}-filters`} onClick={() => setOpen((o) => !o)} className={secondaryButton}>
@@ -37,7 +42,7 @@ export function Filters({ id, search, quick, tuck = false, more, chosen, onClear
         )}
       </div>
       {more && (
-        <div id={`${id}-filters`} className={`${open ? "grid" : "hidden"} grid-cols-2 gap-x-2 gap-y-3 rounded-[18px] py-1 sm:grid-cols-3 lg:grid-cols-4`}>
+        <div id={`${id}-filters`} className={`${open ? "grid" : "hidden"} ${card} grid-cols-2 gap-x-3 gap-y-3 sm:grid-cols-3 lg:grid-cols-4`}>
           {more}
         </div>
       )}

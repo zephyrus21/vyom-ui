@@ -19,7 +19,14 @@ const VIEW = { attendance: Attendance, pay: PayMonth, people: People };
 export default function StaffPage() {
   const { me } = useSession();
   const params = useSearchParams();
-  const [picked, setPicked] = useState<string | null>(params.get("tab"));
+  const asked = params.get("tab");
+  const [picked, setPicked] = useState<string | null>(asked);
+  // The top's "Needs you" leads here from this page too: a new address chooses the tab again.
+  const [seen, setSeen] = useState(asked);
+  if (seen !== asked) {
+    setSeen(asked);
+    setPicked(asked);
+  }
   const may = staffTabs(me.user);
   const current = may.find((tab) => tab === picked) ?? may[0];
   if (current === undefined) {

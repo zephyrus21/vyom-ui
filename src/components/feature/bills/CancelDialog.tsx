@@ -235,7 +235,7 @@ export function CancelDialog({
       <legend className={`mb-2 ${partTitle}`}>Give it back by</legend>
       <div className="grid grid-cols-3 gap-2">
         {WAYS.map(([value, label]) => (
-          <label key={value} className="flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-full bg-ink/5 px-2 text-sm font-medium text-ink">
+          <label key={value} className="flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-control bg-ink/5 px-2 text-sm font-medium text-ink">
             <input
               id={`way-${value}`}
               type="radio"

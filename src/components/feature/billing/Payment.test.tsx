@@ -268,7 +268,7 @@ describe("paying", () => {
 
 describe("in the bill's place", () => {
   const quick = () => [...(dialog()!.querySelector('[aria-label="Round amounts"]')?.querySelectorAll("button") ?? [])];
-  const strip = () => [...dialog()!.querySelectorAll(".bg-ink.text-panel")].map((e) => e.textContent);
+  const strip = () => [...dialog()!.querySelectorAll(".dark-panel")].map((e) => e.textContent);
   // The sheet over the bill's place, in a layer over the whole page.
   const placed = () => {
     expect(dialog()!.getAttribute("aria-modal")).toBe("true");

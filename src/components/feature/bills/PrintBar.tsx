@@ -22,14 +22,14 @@ type Props = { foot?: boolean; children?: ReactNode } & (
   | { slip: (paper: Paper) => ReactNode; send?: { phone: string; text: string }; bill?: never; payment?: never; note?: never }
 );
 // Over the panel's own padding, on the panel's own ground.
-const FOOT = "sticky -bottom-5 z-10 -mx-5 -mb-5 space-y-2 bg-panel px-5 pt-2 pb-5 in-data-beside:bg-surface";
+const FOOT = "sticky -bottom-5 z-10 -mx-5 -mb-5 space-y-2 bg-panel px-5 pt-2 pb-5";
 
 const SIZES: [Paper, string][] = [
   [80, "80 mm"],
   [58, "58 mm"],
   ["a4", "A4"],
 ];
-const BUTTON = "press flex min-h-12 flex-1 items-center justify-center gap-2 rounded-full px-5 text-base font-medium";
+const BUTTON = "press flex min-h-12 flex-1 items-center justify-center gap-2 rounded-control px-5 text-base font-semibold";
 
 // Size, Print and WhatsApp for a bill, a return slip or a payment receipt, or a `slip` (WhatsApp with `send`). Nothing
 // without bill.print, except for a `slip`, which is no bill.

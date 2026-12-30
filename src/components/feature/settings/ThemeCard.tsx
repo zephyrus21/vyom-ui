@@ -9,7 +9,7 @@ import { DEFAULT_THEME, THEME_PRESETS, themeTokens, type Theme } from "@/shared/
 import type { Shop } from "@/shared/schemas.ts";
 import { changedFields, onRefused, useSavedForm } from "./form.ts";
 import { labelClass, primaryButton, secondaryButton } from "./Field.tsx";
-import { openSection } from "@/components/ui/Strip.tsx";
+import { card } from "@/components/ui/Page.tsx";
 
 const TOKEN_PROPERTIES = Object.keys(themeTokens(DEFAULT_THEME)).map((name) => `--color-${name}`);
 
@@ -75,8 +75,8 @@ export function ThemeCard() {
   const isPicked = (theme: Theme) => theme.primary === primary;
 
   return (
-    <section aria-labelledby="theme" className={openSection}>
-      <h2 id="theme" className="text-lg font-semibold text-ink">
+    <section aria-labelledby="theme" className={card}>
+      <h2 id="theme" className="text-[19px] font-bold text-ink">
         Colours
       </h2>
       <p className="mt-1 text-[13px] text-ink-muted">
@@ -90,7 +90,7 @@ export function ThemeCard() {
             type="button"
             aria-pressed={isPicked(preset.theme)}
             onClick={() => form.set({ primary: preset.theme.primary })}
-            className={`flex min-h-11 items-center gap-2 rounded-full border px-3.5 text-sm font-medium text-ink ${
+            className={`flex min-h-11 items-center gap-2 rounded-chip border px-3.5 text-sm font-medium text-ink ${
               isPicked(preset.theme) ? "border-primary-ink bg-tint" : "border-line bg-panel"
             }`}
           >

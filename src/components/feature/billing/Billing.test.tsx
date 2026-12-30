@@ -2,6 +2,7 @@
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useBills } from "@/lib/held-bills.ts";
+import { useCamera } from "./camera.ts";
 import { parseMoney } from "@/shared/decimal.ts";
 import type { BillingProduct } from "@/shared/billing-schemas.ts";
 import type { PermissionKey } from "@/shared/permissions.ts";
@@ -50,6 +51,20 @@ function routes(extra: Record<string, Reply> = {}, o: { settings?: Partial<typeo
   };
 }
 
+// The camera itself has its own tests: here it is a screen that hands over what it saw.
+const onCamera = vi.hoisted(() => ({ scan: undefined as ((code: string) => void) | undefined }));
+vi.mock("./CameraScan.tsx", () => ({
+  CameraScan: ({ onScan, onClose, done, children }: { onScan: (code: string) => void; onClose: () => void; done: string; children: React.ReactNode }) => {
+    onCamera.scan = onScan;
+    return (
+      <div role="dialog" aria-label="Scan barcodes">
+        {children}
+        <button onClick={onClose}>{done}</button>
+      </div>
+    );
+  },
+}));
+
 let view: ReturnType<typeof renderStock> | undefined;
 let beeps = 0;
 class Audio {
@@ -94,6 +109,8 @@ const box = (label: string) => field(view!.container, label) as HTMLInputElement
 const qty = (name: string) => box(`Quantity of ${name}`).value;
 const lines = () => [...view!.container.querySelectorAll("li[data-line]")].map((li) => li.getAttribute("aria-label"));
 const bar = () => view!.container.querySelector('[data-testid="bill-bar"]')!.textContent ?? "";
+// What the button in the phone's bar is called.
+const barName = () => view!.container.querySelector('[data-testid="bill-bar"] button[aria-expanded]')!.getAttribute("aria-label");
 const total = () => view!.container.querySelector('[data-testid="total"]')!.textContent;
 const scanned = async (code: string) => {
   scan(code);
@@ -249,13 +266,31 @@ describe("the bill on a phone", () => {
   const isOpen = () => !sheet().className.split(" ").includes("hidden");
   const tapBar = () => act(() => view!.container.querySelector<HTMLButtonElement>('[data-testid="bill-bar"] button')!.click());
 
-  it("has no bar while nothing is on the bill, then names what is, the newest first", async () => {
+  it("has no bar while nothing is on the bill, then the count, View bill and the amount", async () => {
     await open();
     expect(bar()).toBe("");
     await scanned("HINGE");
     await scanned("SCREW");
-    expect(bar()).toContain("2 items, view bill");
-    expect(bar()).toContain("Wood screw, Hinge");
+    expect(barName()).toBe("2 items, view bill, ₹225");
+    expect(bar()).toContain("2View bill₹225");
+    // What was added is read out, and not shown.
+    const added = [...view!.container.querySelectorAll('[role="status"]')].find((e) => e.textContent === "Added Wood screw.")!;
+    expect(added.classList).toContain("sr-only");
+    await click("Hold");
+    await scanned("HINGE");
+    expect(barName()).toBe("1 item, view bill, ₹45, 1 held");
+  });
+
+  it("counts units in items, and lines where a quantity is not whole", async () => {
+    const sugar = bp(7, { name: "Sugar", unitName: "kg" }, { price: "40.00", packs: "10", barcode: "SUGAR" });
+    await open({ extra: { "GET /billing/scan": (init, url) => (url.searchParams.get("barcode") === "SUGAR" ? json(200, { product: sugar, variantId: sugar.variants[0]!.id }) : (scanRoute as Exclude<Reply, Response>)(init, url)) } });
+    await scanned("HINGE");
+    await scanned("SUGAR");
+    typeInto(box("Quantity of Sugar"), "6");
+    expect(barName()).toContain("7 items, view bill");
+    typeInto(box("Quantity of Sugar"), "1.5");
+    expect(barName()).toContain("2 items, view bill");
+    expect(view!.container.querySelector(".bill-panel .dark-panel")!.textContent).toContain("2 items");
   });
 
   it("floats over the products, which stay there but take no press", async () => {
@@ -566,6 +601,45 @@ describe("the products' views and categories", () => {
     expect(rows()).not.toBeNull();
   });
 
+  it("changes how many are on the bill from the list, and gives Undo when the last one goes", async () => {
+    await open();
+    await click("List");
+    expect(rows()!.querySelector('[aria-label^="Take one"]')).toBeNull();
+    await click("Add Hinge, ₹45");
+    await click("Put one more Hinge on");
+    expect(qty("Hinge")).toBe("2");
+    await click("Take one Hinge off");
+    expect(qty("Hinge")).toBe("1");
+    await click("Take one Hinge off");
+    expect(lines()).toEqual([]);
+    // On a phone the bill is closed: what happened, and the way back, are over its bar.
+    expect(bar()).toContain("Removed Hinge.");
+    await click("Undo");
+    expect(lines()).toEqual(["Hinge"]);
+  });
+
+  it("has no plus and minus where a product is on the bill in two lines", async () => {
+    await open();
+    await click("List");
+    await click("Add Shoe, ₹900 – ₹950");
+    await click("6, ₹900");
+    expect(rows()!.querySelector('[aria-label="Take one Shoe off"]')).not.toBeNull();
+    await click("Add Shoe, ₹900 – ₹950, 1 on the bill");
+    await click("7, ₹950");
+    expect(lines()).toHaveLength(2);
+    expect(rows()!.querySelector('[aria-label="Take one Shoe off"]')).toBeNull();
+  });
+
+  it("changes nothing from the list while a payment has no answer", async () => {
+    await open();
+    await click("List");
+    await click("Add Hinge, ₹45");
+    act(() => useBills.setState((s) => ({ bills: Object.fromEntries(Object.entries(s.bills).map(([k, b]) => [k, { ...b, pending: { body: {}, at: 0, userId: "u", userName: "Asha" } as never }])) })));
+    await click("Put one more Hinge on");
+    expect(qty("Hinge")).toBe("1");
+    expect(text()).toContain("Hinge was not changed: the last payment got no answer.");
+  });
+
   it("shows the list though this device keeps no memory of the choice", async () => {
     // Only the choice of view is refused: the rest of the screen keeps its own storage.
     const getItem = Storage.prototype.getItem;
@@ -598,14 +672,16 @@ describe("the products' views and categories", () => {
     for (const chip of categories.querySelectorAll("button")) expect(chip.className).toContain("shrink-0");
   });
 
-  it("has the categories under the search: All black when chosen, each in its own colour", async () => {
+  it("has the categories under the search: white, the chosen one in the shop's colour", async () => {
     const { sent } = await open({
       extra: { "GET /lists": json(200, { ...LISTS, categories: [{ id: "c1", name: "Hinges", productCount: 1 }, { id: "c2", name: "Screws", productCount: 1 }] }) },
     });
     const group = () => view!.container.querySelector('[role="group"][aria-label="Category"]')!;
     expect(button(group(), "All").getAttribute("aria-pressed")).toBe("true");
-    expect(button(group(), "Hinges").className).toContain("tone-0");
-    expect(button(group(), "Screws").className).toContain("tone-1");
+    for (const name of ["All", "Hinges", "Screws"]) {
+      expect(button(group(), name).classList).toContain("bg-panel");
+      expect(button(group(), name).classList).toContain("aria-pressed:bg-primary");
+    }
     await click("Screws");
     expect(button(group(), "Screws").getAttribute("aria-pressed")).toBe("true");
     expect(button(group(), "All").getAttribute("aria-pressed")).toBe("false");
@@ -972,18 +1048,63 @@ describe("the bill's lines", () => {
     expect(text()).toContain("Check the quantity of Wood screw.");
   });
 
+  it("writes the unit only when it is not pcs", async () => {
+    await open();
+    await scanned("HINGE");
+    await scanned("SCREW");
+    const tile = (name: string) => view!.container.querySelector(`button[aria-label^="Add ${name},"]`)!.textContent;
+    expect(tile("Wood screw")).toContain("/ box");
+    expect(tile("Hinge")).not.toContain("pcs");
+    const line = (name: string) => view!.container.querySelector(`li[data-line][aria-label="${name}"]`)!.textContent;
+    expect(line("Wood screw")).toContain("₹180 / box");
+    expect(line("Hinge")).not.toContain("/ pcs");
+  });
+
+  const nameOfLine = (name: string) => view!.container.querySelector<HTMLButtonElement>(`li[data-line][aria-label="${name}"] button[aria-expanded]`)!;
+  const underHidden = (name: string) => button(view!.container, `Remove ${name}`).parentElement!.classList.contains("hidden");
+
+  it("shows discount and remove once a line's name is pressed", async () => {
+    await open();
+    await scanned("HINGE");
+    expect(nameOfLine("Hinge").getAttribute("aria-expanded")).toBe("false");
+    expect(underHidden("Hinge")).toBe(true);
+    act(() => nameOfLine("Hinge").click());
+    expect(nameOfLine("Hinge").getAttribute("aria-expanded")).toBe("true");
+    expect(underHidden("Hinge")).toBe(false);
+    act(() => nameOfLine("Hinge").click());
+    expect(underHidden("Hinge")).toBe(true);
+  });
+
+  it("has them open at once with a discount, a price to type, or packs", async () => {
+    await open();
+    await scanned("SCREW");
+    await scanned("FIX");
+    await scanned("HINGE");
+    for (const name of ["Wood screw", "Repair"]) expect(underHidden(name), name).toBe(false);
+    act(() => nameOfLine("Hinge").click());
+    await click("Discount on Hinge");
+    typeInto(box("Discount on Hinge"), "10");
+    // Nothing to open or close by the name now, so it does not say that it does.
+    expect(nameOfLine("Hinge")).toBeNull();
+    expect(underHidden("Hinge")).toBe(false);
+  });
+
   it("steps by one, and a removed line can be brought back", async () => {
     await open();
     await scanned("HINGE");
     await click("One more Hinge");
     expect(qty("Hinge")).toBe("2");
     await click("One less Hinge");
-    await click("One less Hinge");
     expect(qty("Hinge")).toBe("1");
-    await click("Remove Hinge");
+    // Minus at one takes the line off, and says so.
+    await click("One less Hinge, which removes it");
     expect(lines()).toEqual([]);
     expect(text()).toContain("Removed Hinge.");
-    expect(document.activeElement).toBe(button(view!.container, "Undo"));
+    expect(document.activeElement!.textContent).toBe("Undo");
+    await click("Undo");
+    expect(lines()).toEqual(["Hinge"]);
+    await click("Remove Hinge");
+    expect(lines()).toEqual([]);
     await click("Undo");
     expect(lines()).toEqual(["Hinge"]);
   });
@@ -1103,7 +1224,7 @@ describe("keeping the bill", () => {
     await open();
     await scanned("HINGE");
     await scanned("SCREW");
-    expect(bar()).toContain("2 items");
+    expect(barName()).toBe("2 items, view bill, ₹225");
     expect(bar()).toContain("₹225");
   });
 
@@ -1392,7 +1513,7 @@ describe("the new look", () => {
 
   it("outlines the tile named as first", async () => {
     vi.stubGlobal("fetch", server(routes()).fetchMock);
-    view = renderStock(<Tiles search="" showTiles categories={[]} currency="₹" counts={{}} first={hinge} onPick={() => {}} />, makeMe());
+    view = renderStock(<Tiles search="" showTiles categories={[]} currency="₹" counts={{}} stepped={new Set()} onStep={() => {}} first={hinge} onPick={() => {}} />, makeMe());
     await settle();
     // And shows it first, once.
     expect([...view!.container.querySelectorAll("li button")].map((b) => b.getAttribute("aria-label")!.split(",")[0])).toEqual(["Add Hinge", "Add Wood screw", "Add Shoe", "Add Repair"]);
@@ -1410,7 +1531,7 @@ describe("the new look", () => {
       expect(total.compareDocumentPosition(found) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     }
     await scanned("HINGE");
-    expect(bar()).toContain("1 item, view bill");
+    expect(barName()).toBe("1 item, view bill, ₹45");
   });
 
   it("asks for nothing more before the first products", async () => {
@@ -1424,8 +1545,11 @@ describe("the fix round", () => {
     await open();
     await scanned("HINGE");
     const input = box("Quantity of Hinge");
+    // jsdom drops a width written with max(), so what is set is caught on its way in.
+    let width = "";
+    Object.defineProperty(input.style, "width", { configurable: true, set: (value: string) => void (width = value) });
     typeInto(input, "10000");
-    expect(input.style.width).toContain("6ch");
+    expect(width).toBe("max(26px, 6.5ch)");
   });
 
   it("scrolls the lines only to a line that was added or brought back", async () => {
@@ -1457,11 +1581,19 @@ describe("the fix round", () => {
     expect(button(view!.container, "1 held bill").textContent).toBe("1 held");
   });
 
-  it("keeps a line's controls together, and Add discount beside the GST", async () => {
+  it("keeps a line's controls together, and at the foot the items and Add discount beside the total", async () => {
     await open({ branches: [branchRow({ id: B1, name: "Main", code: "MN", gstin: "29ABCDE1234F1Z5", gstStateCode: "29" })] });
     await scanned("SCREW");
     expect(button(view!.container, "Remove Wood screw").parentElement!.contains(choice(view!.container, "pcs"))).toBe(true);
-    expect(button(view!.container, "Add discount on the bill").closest("div")!.textContent).toContain("GST included");
+    const discount = button(view!.container, "Add discount on the bill");
+    const foot = discount.closest(".dark-panel")!;
+    const sum = foot.querySelector('[data-testid="total"]')!;
+    expect(foot.textContent).toContain("1 item");
+    expect(discount.compareDocumentPosition(sum) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // The GST row stands above the dark foot.
+    const gst = [...view!.container.querySelectorAll("dt")].find((d) => d.textContent === "GST included")!;
+    expect(foot.contains(gst)).toBe(false);
+    expect(gst.compareDocumentPosition(foot) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("writes a long price smaller, never broken inside, and colours a failed photo by its category", async () => {
@@ -1674,5 +1806,52 @@ describe("typing a quantity", () => {
     expect(hint()).toBe("Enter adds 1 × Measuring tape 5 m");
     await enter();
     expect(qty("Measuring tape 5 m")).toBe("2");
+  });
+});
+
+describe("scanning with the camera", () => {
+  afterEach(() => useCamera.setState({ open: false }));
+  const screen = () => document.querySelector<HTMLElement>('[role="dialog"][aria-label="Scan barcodes"]');
+
+  it("adds what it sees, shows the last one with plus and minus, and stays open", async () => {
+    await open();
+    expect(screen()).toBeNull();
+    act(() => useCamera.setState({ open: true }));
+    await settle();
+    await act(async () => onCamera.scan!("HINGE"));
+    await settle();
+    expect(lines()).toEqual(["Hinge"]);
+    expect(screen()!.textContent).toContain("AddedHinge");
+    expect(screen()!.textContent).toContain("Done, 1 item for ₹45");
+    expect(screen()!.textContent).toContain("₹45, 1 in stock");
+    expect(screen()!.querySelector('[role="status"]')!.textContent).toBe("Hinge, 1 on the bill");
+    act(() => button(screen()!, "One more").click());
+    expect(qty("Hinge")).toBe("2");
+    await act(async () => onCamera.scan!("890100"));
+    await settle();
+    expect(screen()!.textContent).toContain("No product has the barcode “890100”.");
+    // Nothing was added by that one, so nothing says so.
+    expect(screen()!.textContent).not.toContain("Added");
+    act(() => button(screen()!, "Done, 2 items for ₹90").click());
+    expect(screen()).toBeNull();
+  });
+
+  it("opens from the camera button in the scan box, which is for phones", async () => {
+    await open();
+    const scanButton = button(view!.container, "Scan with the camera");
+    expect(scanButton.classList).toContain("lg:hidden");
+    act(() => scanButton.click());
+    await settle();
+    expect(screen()).not.toBeNull();
+  });
+
+  it("does not open by itself on the next visit", async () => {
+    await open();
+    act(() => useCamera.setState({ open: true }));
+    view!.unmount();
+    await settle();
+    expect(useCamera.getState().open).toBe(false);
+    await open();
+    expect(screen()).toBeNull();
   });
 });

@@ -2,14 +2,15 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Banknote, CreditCard, NotebookPen, Smartphone, X, type LucideIcon } from "lucide-react";
-import { primaryButton, secondaryButton } from "@/components/feature/settings/Field.tsx";
-import { billKindOf, billParts, cartTotals, exchangeFigures, lineShown, loyaltyFigures, lineWarning, linePrice, qtyOf, setLine, signedMoneyText, taxOf, type BillSettings, type Cart as Bill, type CartLine as Line, type Unit } from "@/lib/cart.ts";
+import { primaryButton } from "@/components/feature/settings/Field.tsx";
+import { billKindOf, billParts, cartTotals, exchangeFigures, itemsText, lineShown, loyaltyFigures, lineWarning, linePrice, qtyOf, setLine, signedMoneyText, taxOf, type BillSettings, type Cart as Bill, type CartLine as Line, type Unit } from "@/lib/cart.ts";
 import { OFFER_NAME } from "@/lib/loyalty.ts";
 import { shortfall, type Method } from "@/lib/payment.ts";
+import { toneOf } from "@/lib/tone.ts";
 import { CartLine, DiscountField } from "./CartLine.tsx";
 
 const alert = "rounded-xl border border-danger bg-danger-bg px-3 py-2 text-[14px] font-medium text-ink [overflow-wrap:anywhere]";
-const link = "min-h-11 text-base font-medium text-primary-ink";
+const link = "min-h-11 font-semibold text-primary-ink";
 
 const KIND = { gst: "GST invoice", normal: "Normal bill", supply: "Bill of supply" } as const;
 
@@ -19,7 +20,10 @@ const WAYS: { method: Method; label: string; Icon: LucideIcon }[] = [
   { method: "upi", label: "UPI", Icon: Smartphone },
   { method: "card", label: "Card", Icon: CreditCard },
 ];
-const quickWay = "press flex min-h-[60px] lg:min-h-[72px] min-w-0 flex-col items-center justify-center gap-1 rounded-2xl px-1 text-[15px] font-semibold aria-disabled:opacity-45";
+const quickWay = "press flex min-h-16 min-w-0 flex-col items-center justify-center gap-[3px] rounded-control px-1 font-semibold aria-disabled:opacity-45";
+
+// What is less often pressed on the dark, beside the ways of payment.
+const quiet = "press min-h-11 rounded-chip bg-white/12 px-3 font-semibold text-white aria-disabled:opacity-45";
 
 // The total counts up or down to what it has become. It stands still while a scan is being read, and where motion is off.
 export function useCounted(value: bigint, reading: () => boolean): bigint {
@@ -52,6 +56,7 @@ export function Cart({
   cart,
   settings,
   units,
+  categories,
   currency,
   canDiscount,
   heldCount,
@@ -74,6 +79,7 @@ export function Cart({
   cart: Bill;
   settings: BillSettings;
   units: Unit[];
+  categories: { id: string }[];
   currency: string;
   canDiscount: boolean;
   heldCount: number;
@@ -163,14 +169,14 @@ export function Cart({
 
   return (
     <section ref={sectionRef} aria-labelledby="bill-title" className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <div className="flex flex-wrap items-center justify-between gap-x-4 px-4 pb-1 pt-3 lg:px-6">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 px-4 pb-1 pt-3 lg:px-5 lg:pt-4">
         <div className="flex items-center gap-x-3">
-          <h2 id="bill-title" className="text-2xl font-semibold text-ink">
+          <h2 id="bill-title" className="text-[23px] leading-tight font-bold text-ink lg:text-[22px]">
             Bill
           </h2>
           {/* An exchange has its own way out, "Leave". */}
           {!exchange && !empty && !locked && (
-            <button type="button" aria-label="Clear the bill" onClick={onClear} className="min-h-11 min-w-11 text-base font-medium text-ink-muted">
+            <button type="button" aria-label="Clear the bill" onClick={onClear} className="min-h-11 min-w-11 font-semibold text-ink-muted">
               Clear
             </button>
           )}
@@ -186,7 +192,7 @@ export function Cart({
               {`${heldCount} held`}
             </button>
           )}
-          <button type="button" aria-label="Close the bill" onClick={onBack} className="press flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-ink/5 text-ink-muted lg:hidden">
+          <button type="button" aria-label="Close the bill" onClick={onBack} className="press flex h-11 w-11 shrink-0 items-center justify-center rounded-control bg-ink/5 text-ink-muted lg:hidden">
             <X size={18} aria-hidden />
           </button>
         </div>
@@ -194,7 +200,7 @@ export function Cart({
           <fieldset disabled={locked} className="flex w-full min-w-0 flex-wrap gap-2 py-1 lg:py-0">
             <legend className="sr-only">Kind of bill</legend>
             {settings.kinds.map((k) => (
-              <label key={k} className="flex min-h-11 items-center gap-2 rounded-full bg-ink/5 px-3.5 text-[15px] font-medium text-ink has-[:checked]:ring-2 has-[:checked]:ring-inset has-[:checked]:ring-primary-ink">
+              <label key={k} className="flex min-h-11 items-center gap-2 rounded-chip bg-ink/5 px-3.5 text-[15px] font-medium text-ink has-[:checked]:ring-2 has-[:checked]:ring-inset has-[:checked]:ring-primary-ink">
                 <input type="radio" name="bill-kind" checked={kind === k} onChange={() => onChange((c) => ({ ...c, kind: k }))} className="h-4 w-4 shrink-0 accent-primary-ink" style={{ width: 16 }} />
                 {KIND[k]}
               </label>
@@ -207,14 +213,14 @@ export function Cart({
 
       {/* The lines scroll; the total and the buttons stay in view. */}
       <div className="relative min-h-24 flex-1 overflow-y-auto overscroll-contain">
-        <fieldset disabled={locked} className="min-w-0 px-4 lg:px-6">
+        <fieldset disabled={locked} className="min-w-0 px-4 lg:px-5">
           {empty ? (
             <div className="py-10 text-center text-[15px] text-ink-muted">
               <p className="font-semibold text-ink">Nothing on the bill</p>
               <p>Scan or tap a product to start the bill.</p>
             </div>
           ) : (
-            <ul className="max-lg:divide-y max-lg:divide-line-soft">
+            <ul className="divide-y divide-line-soft">
               {cart.lines.map((line, i) => (
                 <CartLine
                   key={line.key}
@@ -223,6 +229,7 @@ export function Cart({
                   warning={lineWarning(line, cart.lines, settings, cart.exchange)}
                   swapped={swapped.reduce((n, p) => (p.line.key === line.key ? n + p.qty : n), 0n)}
                   units={units}
+                  tone={toneOf(line.row.categoryId, categories)}
                   currency={currency}
                   canDiscount={canDiscount}
                   onChange={(patch) => onChange((c) => setLine(c, line.key, patch))}
@@ -238,7 +245,7 @@ export function Cart({
         </fieldset>
       </div>
 
-      <div className="space-y-1 border-t border-line-soft bg-panel px-4 pb-[max(16px,env(safe-area-inset-bottom))] pt-2 lg:bg-surface lg:px-6">
+      <div className="space-y-1 bg-panel px-3.5 pb-[max(12px,env(safe-area-inset-bottom))] pt-2 lg:px-3">
         {messages}
         {exchange?.stale && (
           <p role="alert" className={alert}>
@@ -248,53 +255,50 @@ export function Cart({
         {short !== null && !empty && (
           <p role="alert" className={alert}>{`The new items are worth ${money(short)} less than what came back. Add more items: no money or credit is given here.`}</p>
         )}
-        <dl className="space-y-0.5">
-          {(offersDiscount ? rows.slice(0, -1) : rows).map(([label, value]) => (
+        <dl className="space-y-0.5 px-1.5">
+          {rows.map(([label, value]) => (
             <div key={label} className="flex flex-wrap justify-between gap-x-3 text-base">
               <dt className="text-ink-muted">{label}</dt>
               <dd className="num min-w-0 text-ink [overflow-wrap:anywhere]">{value}</dd>
             </div>
           ))}
         </dl>
-        {offersDiscount && (
-          <div className="flex flex-wrap items-center justify-between gap-x-3">
-            {rows.slice(-1).map(([label, value]) => (
-              <dl key={label} className="flex min-w-0 flex-wrap gap-x-2 text-base">
-                <dt className="text-ink-muted">{label}</dt>
-                <dd className="num min-w-0 text-ink [overflow-wrap:anywhere]">{value}</dd>
-              </dl>
-            ))}
-            <fieldset disabled={locked} className="ml-auto min-w-0">
-              <DiscountField
-                label="Discount on the bill"
-                text="Add discount"
-                currency={currency}
-                value={cart.discount}
-                onChange={(discount) => onChange((c) => ({ ...c, discount }))}
-                onScan={onScan}
-                onTrouble={(problem) => onTrouble("bill", problem)}
-              />
-            </fieldset>
+        {/* What it comes to and how it is paid, on the dark. */}
+        <div className="dark-panel on-dark mt-2 rounded-[18px] p-4">
+        <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-1">
+          <div className="min-w-0">
+            <p className={exchange ? "text-[17px] font-medium" : "text-ink-muted"}>{exchange ? label : itemsText(cart.lines)}</p>
+            {offersDiscount && (
+              <fieldset disabled={locked} className="-mb-2 min-w-0">
+                <DiscountField
+                  label="Discount on the bill"
+                  text="Add discount"
+                  currency={currency}
+                  value={cart.discount}
+                  onChange={(discount) => onChange((c) => ({ ...c, discount }))}
+                  onScan={onScan}
+                  onTrouble={(problem) => onTrouble("bill", problem)}
+                />
+              </fieldset>
+            )}
           </div>
-        )}
-        <dl>
-          <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-ink">
-            <dt className="text-[19px] font-medium">{label}</dt>
+          <dl className="ml-auto min-w-0">
+            <dt className="sr-only">{label}</dt>
             {/* A long amount is written smaller, so that it stays on one line. */}
-            <dd data-testid="total" className={`num ml-auto min-w-0 text-right font-bold leading-tight [overflow-wrap:anywhere] ${amount.length > 10 ? "text-[36px] max-lg:text-[28px]" : "text-[48px] max-lg:text-[34px] min-[1181px]:text-[54px]"}`}>
+            <dd data-testid="total" className={`num text-right leading-none font-bold [overflow-wrap:anywhere] ${amount.length > 10 ? "text-[30px]" : "text-[42px]"}`}>
               {amount}
             </dd>
-          </div>
-        </dl>
+          </dl>
+        </div>
         {notes.map((text) => (
           <p key={text} className="text-[13px] text-ink-muted [overflow-wrap:anywhere]">
             {text}
           </p>
         ))}
         {quick && (
-          <div className={`grid gap-2 ${canUdhaar ? "grid-cols-4" : "grid-cols-3"}`}>
+          <div className={`mt-3.5 grid gap-2 ${canUdhaar ? "grid-cols-4" : "grid-cols-3"}`}>
             {WAYS.map(({ method, label, Icon }) => (
-              <button key={method} type="button" aria-disabled={empty || blocked} aria-label={`${label}, take ${money(totals.total)}`} onClick={() => onPay(method)} className={`${quickWay} bg-primary text-on-primary`}>
+              <button key={method} type="button" aria-disabled={empty || blocked} aria-label={`${label}, take ${money(totals.total)}`} onClick={() => onPay(method)} className={`${quickWay} bg-primary text-on-primary ring-1 ring-inset ring-white/20`}>
                 <Icon size={22} aria-hidden />
                 {label}
               </button>
@@ -307,9 +311,9 @@ export function Cart({
             )}
           </div>
         )}
-        <div className="flex gap-2">
+        <div className="mt-2 flex gap-2">
           {!exchange && (
-            <button type="button" aria-disabled={empty || locked} onClick={onHold} className={`${secondaryButton} min-h-12 w-[104px] lg:min-h-14 shrink-0 aria-disabled:opacity-45`}>
+            <button type="button" aria-disabled={empty || locked} onClick={onHold} className={`${quiet} flex-1`}>
               Hold
             </button>
           )}
@@ -319,11 +323,12 @@ export function Cart({
               type="button"
               aria-disabled={empty || blocked || short !== null || exchange?.stale}
               onClick={() => onPay()}
-              className={`${quick ? secondaryButton : primaryButton} min-h-12 flex-1 text-[17px] lg:min-h-14 lg:text-[18px] aria-disabled:opacity-45`}
+              className={quick ? `${quiet} flex-2` : `${primaryButton} flex-1 text-[17px] aria-disabled:opacity-45`}
             >
               {locked ? (exchange ? "Open exchange" : "Open payment") : exchange && exchange.toPay === 0n ? "Save exchange" : quick ? "Split or give change" : "Take payment"}
             </button>
           )}
+        </div>
         </div>
       </div>
     </section>

@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useRef, type RefObject } from "react";
-import { ScanBarcode } from "lucide-react";
+import { ScanBarcode, Search } from "lucide-react";
 import { inputClass } from "@/components/feature/settings/Field.tsx";
 import { useScanKeys } from "@/components/feature/stock/scanKeys.ts";
+import { useCamera } from "./camera.ts";
 import { barcodeProblem } from "@/lib/stock-form.ts";
 
 // What is typed or scanned with the focus outside a field goes to `boxRef`. While a dialog is open it is left alone.
@@ -68,7 +69,11 @@ export function ScanBox({ hint, value, onChange, onScan, boxRef, off, onBroken, 
 
   return (
     <div className="relative min-w-0">
-      <ScanBarcode size={22} aria-hidden className="pointer-events-none absolute left-4 top-[17px] text-ink-muted" />
+      <ScanBarcode size={24} aria-hidden className="pointer-events-none absolute top-4 left-4 text-ink-muted max-lg:hidden" />
+      <Search size={20} aria-hidden className="pointer-events-none absolute top-[15px] left-4 text-ink-muted lg:hidden" />
+      <button type="button" aria-label="Scan with the camera" onClick={(e) => (e.currentTarget.focus(), useCamera.setState({ open: true }))} className="absolute top-[3px] right-[3px] z-[1] grid size-11 place-items-center rounded-control text-ink-muted lg:hidden">
+        <ScanBarcode size={22} aria-hidden />
+      </button>
       <label htmlFor="bill-scan" className="sr-only">
         Scan or search
       </label>
@@ -91,10 +96,10 @@ export function ScanBox({ hint, value, onChange, onScan, boxRef, off, onBroken, 
           if (code !== "") onScan(code, !(quick && n >= 3));
         }}
         maxLength={120}
-        placeholder="Scan or search…"
+        placeholder="Scan or search"
         autoComplete="off"
         enterKeyHint="go"
-        className={`${inputClass} h-14 w-full rounded-2xl! pl-[52px] text-lg ${hint ? "lg:pr-[50%]" : ""}`}
+        className={`${inputClass} h-[50px] w-full bg-panel! pr-14 pl-[46px] ring-1 ring-line lg:h-14 lg:pr-4 lg:pl-[52px] lg:text-lg ${hint ? "lg:pr-[50%]" : ""}`}
       />
       {/* Under the box on a phone; inside it at the right where there is room. Always there, so that it is read out. */}
       <p aria-live="polite" id="bill-scan-hint" className={hint ? "pointer-events-none mt-1.5 px-1 text-[14px] leading-tight text-ink-muted lg:absolute lg:right-3 lg:top-0 lg:mt-0 lg:flex lg:h-14 lg:w-[46%] lg:items-center lg:justify-end lg:text-right" : "sr-only"}>

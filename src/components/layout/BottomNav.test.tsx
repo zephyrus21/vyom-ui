@@ -1,8 +1,11 @@
 // @vitest-environment jsdom
 import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { makeMe } from "@/test/dom.tsx";
+import { B1, makeMe } from "@/test/dom.tsx";
 import { renderStock } from "@/test/stock.tsx";
+import { useCamera } from "@/components/feature/billing/camera.ts";
+import { useStore } from "@/components/feature/expenses/waiting.ts";
+import { useUnpricedStore } from "@/components/feature/purchases/unpriced.ts";
 import { BottomNav } from "./BottomNav.tsx";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }), usePathname: () => "/dashboard" }));
@@ -12,6 +15,7 @@ afterEach(() => {
   view?.unmount();
   view = undefined;
   vi.unstubAllGlobals();
+  useCamera.setState({ open: false });
 });
 
 describe("BottomNav", () => {
@@ -22,6 +26,45 @@ describe("BottomNav", () => {
     expect(first.textContent).toBe("Today");
     expect(first.getAttribute("href")).toBe("/dashboard");
     expect(first.getAttribute("aria-current")).toBe("page");
+  });
+});
+
+describe("what waits under More", () => {
+  it("is one number for all of it, whose label says what it is made of", () => {
+    vi.stubGlobal("fetch", () => new Promise(() => {}));
+    view = renderStock(<BottomNav />, makeMe());
+    act(() => {
+      useStore.setState({ count: 2 });
+      useUnpricedStore.setState({ of: B1, count: 1 });
+    });
+    const more = [...document.querySelectorAll('nav[aria-label="Main"] > button')].find((b) => b.textContent!.startsWith("More"))!;
+    expect([...more.querySelectorAll("[aria-label]")].map((e) => [e.textContent, e.getAttribute("aria-label")])).toEqual([["3", "2 waiting for approval, 1 purchase waiting for prices"]]);
+    act(() => {
+      useStore.setState({ count: 0 });
+      useUnpricedStore.setState({ of: null, count: 0 });
+    });
+    expect(more.textContent).toBe("More");
+  });
+});
+
+describe("BottomNav scan", () => {
+  const places = () => [...document.querySelectorAll('nav[aria-label="Main"] > a, nav[aria-label="Main"] > button')].map((e) => e.getAttribute("aria-label") ?? e.textContent);
+
+  it("has the scan button in the middle, and it opens Billing with the camera", () => {
+    vi.stubGlobal("fetch", () => new Promise(() => {}));
+    view = renderStock(<BottomNav />, makeMe());
+    expect(places()).toEqual(["Today", "Billing", "Scan", "Stock", "More"]);
+    const scan = document.querySelector<HTMLAnchorElement>('a[aria-label="Scan"]')!;
+    expect(scan.getAttribute("href")).toBe("/billing");
+    scan.addEventListener("click", (event) => event.preventDefault());
+    act(() => scan.click());
+    expect(useCamera.getState().open).toBe(true);
+  });
+
+  it("has none for whoever may not bill", () => {
+    vi.stubGlobal("fetch", () => new Promise(() => {}));
+    view = renderStock(<BottomNav />, makeMe({ role: "Staff", permissions: ["stock.view"] }));
+    expect(places()).toEqual(["Stock", "More"]);
   });
 });
 

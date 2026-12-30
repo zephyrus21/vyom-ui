@@ -9,6 +9,8 @@ import { C1, answer, customer, nothing, open, press, row, settle } from "@/test/
 vi.mock("next/navigation", async () => await import("@/test/navigation.ts"));
 
 const WORDS = /point|offer|birthday|anniversary/i;
+// "pointer" in a class name is the mouse's, not the shop's points.
+const shown = (el: Element) => el.innerHTML.replace(/pointer/g, "");
 const SETTINGS = { loyaltyEnabled: true, earnPoints: 1, earnPer: "100.00", pointsPerRupee: 10, minPoints: 100, offerPercent: "10.00", offerCap: "200.00" };
 const loyalty = { points: 120, birthday: "12-24", anniversary: null as string | null, offer: "birthday" as "birthday" | "anniversary" | null };
 const on = customer({ loyalty });
@@ -46,15 +48,15 @@ const save = async () => press(button(dialog(), "Save"));
 describe("loyalty off", () => {
   it("says nothing on the list, the filter, a customer, the form or the delete question", async () => {
     await show(OFF);
-    expect(document.body.innerHTML).not.toMatch(WORDS);
+    expect(shown(document.body)).not.toMatch(WORDS);
     await press(button(document.body, "Add customer"));
-    expect(document.body.innerHTML).not.toMatch(WORDS);
+    expect(shown(document.body)).not.toMatch(WORDS);
     screen!.unmount();
     await page(OFF, { stored: customer({ months: [] }) }); // a chart's own styles say "pointer"
-    expect(document.body.innerHTML).not.toMatch(WORDS);
+    expect(shown(document.body)).not.toMatch(WORDS);
     expect(sentTo("GET", `/customers/${C1}/points`)).toEqual([]);
     await press(button(document.body, "Details"));
-    expect(document.body.innerHTML).not.toMatch(WORDS);
+    expect(shown(document.body)).not.toMatch(WORDS);
     await press(button(document.body, "Edit"));
     expect(dialog().innerHTML).not.toMatch(WORDS);
     await press(button(dialog(), "Cancel"));
@@ -121,15 +123,16 @@ describe("the points account", () => {
 
 describe("greetings", () => {
   const items = [row({ name: "Meena", loyalty }), row({ id: "00000000-0000-4000-8000-000000000002", name: "Asha", phone: "9000000001", loyalty: { points: 0, birthday: null, anniversary: "12-28", offer: null } })];
-  const filter = async (value: string) => {
-    await show({ "POST /customers/search": answer({ total: 2, items }) });
-    await pick(field(document.body, "Show") as unknown as HTMLSelectElement, value);
+  const birthdays = async (when: "today" | "week") => {
+    await press(button(document.querySelector('[aria-label="Show"]')!, "Birthdays"));
+    await pick(document.querySelector<HTMLSelectElement>('select[aria-label="When"]')!, when);
     await settle();
   };
   const links = () => [...document.querySelectorAll<HTMLAnchorElement>('a[href^="https://wa.me/"]')];
 
   it("filters today and the next 7 days, and opens WhatsApp with name, occasion, offer and points", async () => {
-    await filter("week");
+    await show({ "POST /customers/search": answer({ total: 2, items }) });
+    await birthdays("week");
     expect(sentTo("POST", "/customers/search").at(-1)!.body).toMatchObject({ occasion: "week" });
     expect(text()).toContain("Birthday today");
     expect(text()).toContain("Anniversary on 28 Dec");
@@ -142,8 +145,8 @@ describe("greetings", () => {
 
   const message = async (l: Partial<typeof loyalty>) => {
     await show({ "POST /customers/search": answer({ total: 1, items: [row({ name: "Meena", loyalty: { ...loyalty, ...l } })] }) });
-    await pick(field(document.body, "Show") as unknown as HTMLSelectElement, "today");
-    await settle();
+    await birthdays("today");
+    expect(sentTo("POST", "/customers/search").at(-1)!.body).toMatchObject({ occasion: "today" });
     return decodeURIComponent(links()[0]!.href);
   };
 

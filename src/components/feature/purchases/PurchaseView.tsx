@@ -224,7 +224,7 @@ export function PurchaseView({
                   {chips(p).length > 0 && (
                     <p className="mt-1 flex flex-wrap gap-1.5">
                       {chips(p).map((c) => (
-                        <span key={c} className={`rounded-full px-2.5 py-0.5 text-sm font-medium ${c === "Cancelled" ? "bg-danger-bg text-danger" : "bg-warn-bg text-warn"}`}>
+                        <span key={c} className={`rounded-tag px-2.5 py-0.5 text-sm font-medium ${c === "Cancelled" ? "bg-danger-bg text-danger" : "bg-warn-bg text-warn"}`}>
                           {c}
                         </span>
                       ))}

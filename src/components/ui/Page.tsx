@@ -33,43 +33,49 @@ export function useWideOrNull(): boolean | null {
   );
 }
 
-/** A white sheet on the frame. `width` limits what lies on it. */
-export function Sheet({ className = "", width = "max-w-[1100px]", children }: { className?: string; width?: string; children: ReactNode }) {
+/** A part of a page: its figures, its list, a group of settings. White on the grey sheet, so that each stands apart. */
+export const card = "min-w-0 rounded-[18px] bg-panel p-4 shadow-sm ring-1 ring-line lg:p-5";
+
+/** The grey page under the cards; `white`: a sheet of its own, where there are none. `width` limits what lies on it. */
+export function Sheet({ className = "", width = "max-w-[1100px]", white = false, children }: { className?: string; width?: string; white?: boolean; children: ReactNode }) {
   return (
-    <div className={`min-w-0 flex-1 rounded-t-[22px] bg-panel p-4 ring-1 ring-line lg:rounded-none lg:rounded-b-[22px] lg:ring-0 lg:px-[34px] lg:py-[30px] ${className}`}>
+    <div className={`min-w-0 flex-1 ${white ? "rounded-t-[22px] bg-panel px-4 ring-1 ring-line lg:px-[34px] lg:py-[30px]" : "bg-surface px-3 lg:px-5 lg:pt-1 lg:pb-6"} py-4 ${className}`}>
       <div className={`mx-auto w-full ${width}`}>{children}</div>
     </div>
   );
 }
 
-/** A list, and its detail beside it on a wide screen. `wideDetail` gives the detail the most room, and the list 360 px. */
-export function Beside({ detail, wideDetail = false, className = "", children }: { detail?: ReactNode; wideDetail?: boolean; className?: string; children: ReactNode }) {
-  const columns = wideDetail ? "lg:grid lg:grid-cols-[360px_minmax(0,1fr)] lg:gap-7" : "lg:grid lg:grid-cols-[minmax(0,1fr)_420px] lg:gap-7";
+/** A list, and its detail beside it on a wide screen. */
+export function Beside({ detail, className = "", children }: { detail?: ReactNode; className?: string; children: ReactNode }) {
   return (
     // The list keeps its place in the tree, so opening a detail does not start it afresh.
-    <div className={detail ? columns : undefined}>
+    <div className={detail ? "lg:grid lg:grid-cols-[minmax(0,1fr)_400px] lg:gap-5" : undefined}>
       <div className={`min-w-0 ${className}`}>{children}</div>
       {/* Under the top bar, and above it in the stack, for the dialogs opened from the detail. */}
-      {detail ? <div className="min-w-0 lg:sticky lg:top-[calc(var(--bar)+16px)] lg:z-50 lg:self-start">{detail}</div> : null}
+      {detail ? <div className="min-w-0 lg:sticky lg:top-[calc(var(--bar)+4px)] lg:z-50 lg:self-start">{detail}</div> : null}
     </div>
   );
 }
 
-/** A page's sheet and heading. `detail` is a `<Modal place="beside">`, or nothing while none is open. */
-export function Page({ title, actions, detail, wideDetail, children }: { title: ReactNode; actions?: ReactNode; detail?: ReactNode; wideDetail?: boolean; children: ReactNode }) {
+/**
+ * A page. Its name is in the top, which is the same on every page (Topbar). At its head stand its `tabs`, and its buttons:
+ * `main`, what is done most, last and in the shop's colour. `detail` is a `<Modal place="beside">`, or nothing while none is open.
+ */
+export function Page({ tabs, main, actions, detail, children }: { tabs?: ReactNode; main?: ReactNode; actions?: ReactNode; detail?: ReactNode; children: ReactNode }) {
   return (
     <Sheet width="max-w-[1360px]">
-      {/* On a phone the main button stands beside the heading and the others share the line under both. */}
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-x-5 gap-y-3 max-lg:mb-4 max-lg:justify-start max-lg:min-h-11 max-lg:gap-x-2 max-lg:gap-y-0">
-        <h1 className="min-w-0 text-[26px] font-semibold leading-tight text-ink [overflow-wrap:anywhere] max-lg:flex-1 max-lg:text-2xl">{title}</h1>
-        {actions && (
-          <div className="flex flex-wrap items-center gap-2 max-lg:contents max-lg:[&>*]:order-3 max-lg:[&>*]:mt-2 max-lg:[&>:is(a,button)]:min-h-11 max-lg:[&>:is(a,button)]:px-4 max-lg:[&>:is(a,button)]:py-2 max-lg:[&>:is(a,button)]:text-[15px] max-lg:[&>.bg-primary]:order-1 max-lg:[&>.bg-primary]:mt-0">
-            {actions}
-          </div>
-        )}
-        <span aria-hidden className="order-2 h-0 basis-full lg:hidden" />
-      </div>
-      <Beside detail={detail} wideDetail={wideDetail}>{children}</Beside>
+      {(tabs || main || actions) && (
+        <div className="mb-[11px] flex flex-col gap-[11px] lg:mb-4 lg:flex-row lg:items-center lg:justify-between">
+          {tabs}
+          {(main || actions) && (
+            <div className="flex flex-wrap gap-2 lg:ml-auto max-lg:[&>*]:flex-1 max-lg:[&>*]:px-3 max-lg:[&>*]:whitespace-nowrap">
+              {actions}
+              {main}
+            </div>
+          )}
+        </div>
+      )}
+      <Beside detail={detail}>{children}</Beside>
     </Sheet>
   );
 }

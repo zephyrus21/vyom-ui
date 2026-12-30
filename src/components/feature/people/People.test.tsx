@@ -65,7 +65,7 @@ const press = (name: string, within: ParentNode = document.body) => click(button
 const has = (name: string) => [...document.querySelectorAll("button")].some((b) => b.textContent!.trim() === name);
 const type = (label: string, value: string) => act(() => typeInto(field(dialog(), label) as HTMLInputElement, value));
 const choose = (label: string, value: string) => pick(field(dialog(), label) as unknown as HTMLSelectElement, value);
-const open = async (name = "Ravi") => click([...document.querySelectorAll("button")].find((b) => b.textContent!.startsWith(name))!);
+const open = async (name = "Ravi") => click([...document.querySelectorAll("li button")].find((b) => [...b.querySelectorAll("span")].some((e) => !e.closest("[aria-hidden]") && e.textContent!.startsWith(name)))! as HTMLElement);
 const requests = (method: string, path: string) => sent.filter((s) => s.method === method && s.path.split("?")[0] === path);
 
 afterEach(() => {

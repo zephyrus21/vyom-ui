@@ -1,15 +1,17 @@
 "use client";
 
 import { useRef, useState, type ReactNode } from "react";
-import { Loader2 } from "lucide-react";
+import { Loader2, Banknote, HandCoins, Undo2 } from "lucide-react";
+import { Block, blocks, DarkPanel } from "@/components/ui/DarkPanel.tsx";
+import { Avatar } from "@/components/feature/customers/Avatar.tsx";
 import type { z } from "zod";
 import { MonthStepper } from "@/components/feature/attendance/MonthStepper.tsx";
 import { PersonView } from "@/components/feature/people/PersonView.tsx";
 import { useFocusAfterDialog } from "@/components/feature/settings/focus.ts";
 import { RetryNotice } from "@/components/feature/stock/RetryNotice.tsx";
 import { useSession } from "@/components/system/SessionProvider.tsx";
-import { Page } from "@/components/ui/Page.tsx";
-import { figureBox, figureLabel, figureValue, stripOf } from "@/components/ui/Strip.tsx";
+import { card, Page } from "@/components/ui/Page.tsx";
+import { rowCard } from "@/components/ui/Row.tsx";
 import { useGet } from "@/lib/cashbook.ts";
 import { money } from "@/lib/receipt-text.ts";
 import { hasPermission } from "@/shared/permissions.ts";
@@ -89,9 +91,8 @@ export function PayMonth({ tabs }: { tabs?: ReactNode }) {
   else if (doing?.kind === "person") asked = <PersonView id={doing.id} onClose={close} onChanged={changed} onDeleted={() => (close(), changed())} />;
 
   return (
-    <Page title="Staff">
-      <div ref={topRef} tabIndex={-1} className="min-w-0 space-y-4 outline-none">
-        {tabs}
+    <Page tabs={tabs}>
+      <div ref={topRef} tabIndex={-1} className="min-w-0 space-y-[11px] outline-none">
         <MonthStepper month={month} last={now} onPick={setMonth} />
         {error !== null && <RetryNotice message={`Pay could not be loaded. ${error}`} onRetry={reload} />}
         {mayView && data === null && error === null && (
@@ -101,42 +102,33 @@ export function PayMonth({ tabs }: { tabs?: ReactNode }) {
         )}
         {data !== null && (
           <>
-            <dl aria-label="Totals" className={stripOf()}>
-              {FIGURES.map(([key, label]) => (
-                <div key={key} className={figureBox}>
-                  <dt className={figureLabel}>{label}</dt>
-                  <dd className={figureValue}>{m(data.totals[key])}</dd>
-                </div>
-              ))}
-            </dl>
+            <DarkPanel name="Totals" label="Still to pay" value={m(data.totals.due)}>
+              <div className={blocks}>
+                <Block icon={HandCoins} label="Earned" value={m(data.totals.earned)} />
+                <Block icon={Undo2} label="Taken back" value={m(data.totals.takenBack)} />
+                <Block icon={Banknote} label="Paid" value={m(data.totals.paid)} />
+              </div>
+            </DarkPanel>
             <section aria-label="People">
               {data.people.length === 0 && <p className="text-[14px] text-ink-muted">No one has pay in this month.</p>}
-              {data.people.length > 0 && (
-                <div aria-hidden className={`hidden px-3 pb-1 text-[13px] font-semibold text-ink ${columns}`}>
-                  <span>Name</span>
-                  {FIGURES.map(([key, label]) => (
-                    <span key={key} className="text-right">
-                      {label}
-                    </span>
-                  ))}
-                </div>
-              )}
-              <ul className="space-y-2.5 lg:space-y-0 lg:divide-y lg:divide-line-soft">
+              <ul className="space-y-[11px]">
                 {data.people.map((p) => {
                   const twin = data.people.some((o) => o.id !== p.id && o.name === p.name);
                   const inside = (
                     <>
-                      <span className={`block min-w-0 ${wrap}`}>
-                        <span className="block font-semibold text-ink">{p.name}</span>
+                      <span className={`flex min-w-0 items-center gap-3 ${wrap}`}>
+                        <Avatar id={p.id} name={p.name} />
+                        <span className="block min-w-0">
+                        <span className="block text-[17px] leading-tight font-semibold text-ink">{p.name}</span>
                         {twin && <span className="block text-[13px] text-ink-muted">{[p.branchName, p.phone].filter(Boolean).join(" · ")}</span>}
                         <span className="block text-[13px] font-medium text-ink">{looks(p).join(" · ")}</span>
+                        </span>
                       </span>
                       <span className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1.5 lg:contents">
                         {FIGURES.map(([key, label]) => (
                           <span key={key} className="block min-w-0 lg:text-right">
-                            <span className="block text-[12px] text-ink-muted lg:sr-only">{key === "earned" && p.kind === "daily" && month === now ? "Earned so far" : label}</span>
+                            <span className="block text-[12px] text-ink-muted">{key === "earned" && p.kind === "daily" && month === now ? "Earned so far" : label}</span>
                             <span className="num block text-[14px] font-semibold whitespace-nowrap text-ink">{m(p[key])}</span>
-                            {key === "earned" && p.kind === "daily" && month === now && <span aria-hidden className="hidden text-[12px] text-ink-muted lg:block">so far</span>}
                           </span>
                         ))}
                       </span>
@@ -144,9 +136,9 @@ export function PayMonth({ tabs }: { tabs?: ReactNode }) {
                   );
                   const row = `block w-full rounded-[14px] px-3 py-3 text-left ${columns}`;
                   return (
-                    <li key={p.id} className="rounded-[16px] border border-line lg:rounded-none lg:border-0 lg:py-0.5">
+                    <li key={p.id} className={rowCard}>
                       {p.mayTouchPay ? (
-                        <button type="button" aria-haspopup="dialog" onClick={(e) => open(e.currentTarget, rowOpens(p))} className={`${row} hover:bg-ink/5`}>
+                        <button type="button" aria-haspopup="dialog" onClick={(e) => open(e.currentTarget, rowOpens(p))} className={row}>
                           {inside}
                         </button>
                       ) : (

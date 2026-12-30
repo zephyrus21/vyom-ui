@@ -5,7 +5,7 @@ import type { z } from "zod";
 import { api, messageOf } from "@/lib/api.ts";
 import type { settingsResponse } from "@/shared/product-schemas.ts";
 import { secondaryButton } from "./Field.tsx";
-import { openSection } from "@/components/ui/Strip.tsx";
+import { card } from "@/components/ui/Page.tsx";
 
 type Settings = z.infer<typeof settingsResponse>;
 
@@ -36,8 +36,8 @@ export function OwnPayCard() {
   };
 
   return (
-    <section aria-labelledby="own-pay" className={openSection}>
-      <h2 id="own-pay" className="text-lg font-semibold text-ink">
+    <section aria-labelledby="own-pay" className={card}>
+      <h2 id="own-pay" className="text-[19px] font-bold text-ink">
         Attendance and pay
       </h2>
       {on !== null && (

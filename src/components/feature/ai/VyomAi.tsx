@@ -217,10 +217,10 @@ export function VyomAi() {
 
   const chats = list.data?.chats ?? [];
   const empty = messages.length === 0 && !loading;
-  const roundButton = "press flex h-11 w-11 items-center justify-center rounded-full bg-ink/5 text-ink";
+  const roundButton = "press flex h-11 w-11 items-center justify-center rounded-control bg-ink/5 text-ink";
 
   return (
-    <div className="fills-window flex min-h-0 flex-1 rounded-t-[22px] bg-panel ring-1 ring-line lg:overflow-hidden lg:rounded-none lg:rounded-b-[22px] lg:ring-0">
+    <div className="fills-window flex min-h-0 flex-1 bg-panel lg:mx-5 lg:mt-1 lg:mb-4 lg:overflow-hidden lg:rounded-[22px] lg:shadow-sm lg:ring-1 lg:ring-line">
       <aside aria-label="Your chats" className="hidden w-[272px] shrink-0 flex-col border-r border-line bg-surface/60 p-3 lg:flex">
         <button type="button" onClick={() => open(null)} className={`${secondaryButton} mb-3 w-full bg-panel! ring-1 ring-line`}>
           <SquarePen size={17} aria-hidden /> New chat
@@ -231,9 +231,7 @@ export function VyomAi() {
       </aside>
 
       <section className="flex min-w-0 flex-1 flex-col">
-        <header className="flex items-center gap-2.5 px-4 pb-2 pt-4 lg:px-7 lg:pt-5">
-          <Mark />
-          <h1 className="min-w-0 flex-1 text-[20px] font-semibold text-ink">Vyom AI</h1>
+        <header className="flex items-center justify-end gap-2.5 px-4 pt-3 lg:hidden">
           <button type="button" aria-label="Your chats" aria-haspopup="dialog" onClick={(event) => (event.currentTarget.focus(), setHistory(true))} className={`${roundButton} lg:hidden`}>
             <History size={19} aria-hidden />
           </button>
@@ -277,7 +275,7 @@ export function VyomAi() {
                       {m.looked && (
                         <ul aria-label="Looked up" className="mb-2.5 flex flex-wrap gap-1.5">
                           {m.looked.map((what) => (
-                            <li key={what} className="flex items-center gap-1.5 rounded-full bg-surface px-2.5 py-1 text-[13px] text-ink-muted">
+                            <li key={what} className="flex items-center gap-1.5 rounded-tag bg-surface px-2.5 py-1 text-[13px] text-ink-muted">
                               <Search size={12} aria-hidden /> {what}
                             </li>
                           ))}
@@ -299,7 +297,7 @@ export function VyomAi() {
           </div>
         </div>
 
-        <div className="sticky bottom-[75px] z-10 bg-panel px-4 pb-3 pt-1 lg:static lg:px-7 lg:pb-4">
+        <div className="sticky bottom-[var(--dock)] z-10 bg-panel px-4 pb-7 pt-1 lg:static lg:px-7 lg:pb-4">
           <div className="mx-auto w-full max-w-[724px]">
             {(loadError ?? list.error) && <p role="alert" className="mb-2 text-[14.5px] text-danger">{loadError ?? list.error}</p>}
             {off && <p role="alert" className="mb-2 rounded-xl bg-warn-bg px-3 py-2 text-[14.5px] text-warn">Vyom AI isn&apos;t set up yet. Ask whoever looks after Vyom to add its key.</p>}
@@ -308,7 +306,7 @@ export function VyomAi() {
                 event.preventDefault();
                 void ask(typed);
               }}
-              className="flex items-end gap-2 rounded-[26px] bg-panel p-1.5 pl-4 shadow-card ring-1 ring-line focus-within:ring-2 focus-within:ring-primary-ink"
+              className="flex items-end gap-2 rounded-[18px] bg-panel p-1.5 pl-4 shadow-card ring-1 ring-line focus-within:ring-2 focus-within:ring-primary-ink"
             >
               <textarea
                 ref={box}
@@ -328,11 +326,11 @@ export function VyomAi() {
                 className="min-w-0 flex-1 resize-none bg-transparent py-2.5 text-base leading-6 text-ink outline-none!"
               />
               {busy ? (
-                <button type="button" aria-label="Stop" onClick={stop} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-ink text-panel">
+                <button type="button" aria-label="Stop" onClick={stop} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-control bg-ink text-panel">
                   <Square size={14} fill="currentColor" aria-hidden />
                 </button>
               ) : (
-                <button type="submit" aria-label="Send" disabled={!typed.trim() || loading || off || left === 0} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary text-on-primary">
+                <button type="submit" aria-label="Send" disabled={!typed.trim() || loading || off || left === 0} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-control bg-primary text-on-primary">
                   <ArrowUp size={20} aria-hidden />
                 </button>
               )}

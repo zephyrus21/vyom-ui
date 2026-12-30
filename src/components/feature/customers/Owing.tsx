@@ -1,18 +1,19 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Loader2, MessageCircle, Phone } from "lucide-react";
 import type { z } from "zod";
+import { card } from "@/components/ui/Page.tsx";
 import { TextField, primaryButton, secondaryButton } from "@/components/feature/settings/Field.tsx";
 import { useFocusAfterDialog } from "@/components/feature/settings/focus.ts";
 import { useSession } from "@/components/system/SessionProvider.tsx";
-import { Switch } from "@/components/ui/Tabs.tsx";
 import { api, messageOf } from "@/lib/api.ts";
 import { phoneOf } from "@/lib/payment.ts";
 import { money, reminderText, whatsAppUrl } from "@/lib/receipt-text.ts";
 import type { customerLookupResponse, owingResponse } from "@/shared/customer-schemas.ts";
 import { RetryNotice } from "@/components/feature/stock/RetryNotice.tsx";
-import { PagedList } from "./PagedList.tsx";
+import { Avatar } from "./Avatar.tsx";
+import { PagedList, SortBy } from "./PagedList.tsx";
 import { PaymentForm, nameOf, owesText, paiseOf, type Person } from "./PaymentForm.tsx";
 
 type Found = z.infer<typeof customerLookupResponse>["customer"];
@@ -60,7 +61,7 @@ export function QuickReceive({ onDone }: { onDone: () => void }) {
   const found = looked?.found ?? null;
 
   return (
-    <section aria-labelledby="quick-title" className="max-w-[560px] space-y-3">
+    <section aria-labelledby="quick-title" className={`${card} max-w-[560px] space-y-3`}>
       <h2 id="quick-title" ref={heading} tabIndex={-1} className="text-xl font-semibold text-ink focus:outline-none">
         Receive a payment
       </h2>
@@ -134,7 +135,54 @@ export function QuickReceive({ onDone }: { onDone: () => void }) {
   );
 }
 
-// Who owes: the total, sorted by amount or by the age of the oldest debt, with a call and a reminder to send.
+/** What is owed to the shop, for the head of the page and the count beside "Owing". Null while it is not known. */
+export function useOwed(stamp: number, on: boolean): Page | null {
+  const [page, setPage] = useState<Page | null>(null);
+  useEffect(() => {
+    if (!on) return;
+    let newest = true;
+    api<Page>("GET", "/customers/owing?sort=amount&offset=0").then(
+      (answer) => newest && setPage(answer),
+      () => newest && setPage(null),
+    );
+    return () => {
+      newest = false;
+    };
+  }, [stamp, on]);
+  return page;
+}
+
+/** What is owed, on the dark, with what was paid back this month and how far that is. */
+export function Owed({ page }: { page: Page }) {
+  const { me } = useSession();
+  // An API of before this figure gives none.
+  const paid = page.paidBack === undefined ? null : paiseOf(page.paidBack);
+  const all = paid === null ? 0n : paid + paiseOf(page.owed);
+  const share = paid === null || all <= 0n || paid <= 0n ? 0 : Number((paid * 1000n) / all) / 10;
+  return (
+    <section aria-label="Owed to you" className={`dark-panel rounded-[18px] px-[18px] py-4 ${wrap}`}>
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+        <p>
+          <span className="block text-ink-muted">Owed to you</span>
+          <span className="num block text-[32px] leading-[1.15] font-bold">{money(page.owed, me.shop.currency)}</span>
+        </p>
+        {paid !== null && (
+          <p className="text-right">
+            <span className="num block font-bold text-primary-ink">{`${money(page.paidBack, me.shop.currency)} paid back`}</span>
+            <span className="block text-sm text-ink-muted">this month</span>
+          </p>
+        )}
+      </div>
+      {paid !== null && (
+        <div aria-hidden className="mt-3 h-[7px] overflow-hidden rounded-full bg-white/15">
+          <i className="block h-full rounded-full bg-glow" style={{ width: `${share}%` }} />
+        </div>
+      )}
+    </section>
+  );
+}
+
+// Who owes, sorted by amount or by the age of the oldest debt, with a call and a reminder to send.
 export function Owing({ stamp, openId = null, onOpen }: { stamp: number; openId?: string | null; onOpen: (id: string) => void }) {
   const { me } = useSession();
   const currency = me.shop.currency;
@@ -142,36 +190,33 @@ export function Owing({ stamp, openId = null, onOpen }: { stamp: number; openId?
   const link = `${secondaryButton} min-w-0 flex-1 sm:flex-none`;
   return (
     <div className="min-w-0 space-y-3">
-      <Switch label="Sort by" options={[["amount", "Largest first"], ["age", "Oldest first"]]} value={sort} onPick={setSort} className="w-full sm:w-72" />
       <PagedList<Page["items"][number], Page>
         query={sort}
         stamp={stamp}
         load={(offset) => api("GET", `/customers/owing?sort=${sort}&offset=${offset}`)}
+        sort={<SortBy options={[["amount", "Largest first"], ["age", "Oldest first"]]} value={sort} onPick={setSort} />}
         noun={["customer owes", "customers owe"]}
         empty="Nobody owes anything."
-        summary={(page) => (
-          <p className={`w-fit max-w-full rounded-[22px] bg-warn-bg px-5 py-3 ${wrap}`}>
-            <span className="block font-medium text-warn">Total owed</span>
-            <span className="num block text-[clamp(36px,11vw,60px)] leading-none font-bold text-warn">{money(page.owed, currency)}</span>
-          </p>
-        )}
         row={(o) => (
-          <div className="space-y-2 rounded-[14px] px-3 py-3 has-[[aria-current]]:bg-tint @2xl:flex @2xl:items-center @2xl:gap-4 @2xl:space-y-0">
-            <div className="min-w-0 flex-1">
+          <div className="space-y-2 px-3 py-2.5 @2xl:flex @2xl:items-center @2xl:gap-4 @2xl:space-y-0">
+            <div className="flex min-w-0 flex-1 items-center gap-3">
+              <Avatar id={o.id} name={o.name} />
+              <div className="min-w-0 flex-1">
               <button type="button" id={`o-${o.id}`} aria-current={openId === o.id ? "true" : undefined} onClick={() => onOpen(o.id)} className="flex min-h-11 w-full flex-wrap items-center justify-between gap-x-3 text-left">
-                <span className={`min-w-0 font-semibold text-ink ${wrap}`}>{nameOf(o)}</span>
-                <span className="num rounded-full bg-warn-bg px-2.5 py-0.5 font-bold text-warn">{owesText(paiseOf(o.balance), currency)}</span>
+                <span className={`min-w-0 text-[17px] font-semibold text-ink ${wrap}`}>{nameOf(o)}</span>
+                <span className="num rounded-tag bg-warn-bg px-2 py-0.5 text-[13px] font-bold text-warn">{owesText(paiseOf(o.balance), currency)}</span>
               </button>
               <p className="text-sm text-ink-muted">{`${o.phone} · ${o.days === 0 ? "Oldest debt is from today" : `Oldest debt is ${o.days} ${o.days === 1 ? "day" : "days"} old`}`}</p>
+              </div>
             </div>
             <div className="flex flex-wrap gap-2">
               <a href={`tel:${o.phone}`} className={link}>
                 <Phone size={18} aria-hidden />
                 Call
               </a>
-              <a href={whatsAppUrl(o.phone, reminderText(o, me.shop))} target="_blank" rel="noopener noreferrer" className={link}>
+              <a href={whatsAppUrl(o.phone, reminderText(o, me.shop))} target="_blank" rel="noopener noreferrer" aria-label="Remind on WhatsApp" className={link}>
                 <MessageCircle size={18} aria-hidden />
-                Remind on WhatsApp
+                Remind
               </a>
             </div>
           </div>

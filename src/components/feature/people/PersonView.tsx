@@ -14,6 +14,7 @@ import { partTitle, dangerButton, primaryButton, secondaryButton } from "@/compo
 import { RetryNotice } from "@/components/feature/stock/RetryNotice.tsx";
 import { useSession } from "@/components/system/SessionProvider.tsx";
 import { Modal } from "@/components/ui/Modal.tsx";
+import { lineHover } from "@/components/ui/Row.tsx";
 import { api, messageOf } from "@/lib/api.ts";
 import { useGet } from "@/lib/cashbook.ts";
 import { WAY_TEXT } from "@/lib/expense-form.ts";
@@ -263,7 +264,7 @@ export function PersonView({
                   <ul className="divide-y divide-line-soft">
                     {p.payslips.map((s) => (
                       <li key={s.id}>
-                        <button type="button" aria-haspopup="dialog" onClick={(e) => ask(e.currentTarget, { kind: "payslip", id: s.id })} className="flex min-h-11 w-full flex-wrap items-baseline justify-between gap-x-3 py-2 text-left hover:bg-ink/5">
+                        <button type="button" aria-haspopup="dialog" onClick={(e) => ask(e.currentTarget, { kind: "payslip", id: s.id })} className={`flex min-h-11 flex-wrap items-baseline justify-between gap-x-3 py-2 text-left ${lineHover}`}>
                           <span className={`min-w-0 text-link ${wrap}`}>{s.number}</span>
                           <span className={`num ml-auto font-bold whitespace-nowrap text-ink ${s.undone ? "line-through" : ""}`}>{m(s.toPay)}</span>
                           <span className={`w-full text-ink-muted ${wrap}`}>
@@ -287,11 +288,11 @@ export function PersonView({
                           <span className={`w-full text-ink-muted ${wrap}`}>{[dayText(x.on), ...x.more, x.undone ? "Undone" : ""].filter(Boolean).join(" · ")}</span>
                         </>
                       );
-                      const line = "flex w-full flex-wrap items-baseline justify-between gap-x-3 py-2";
+                      const line = "flex flex-wrap items-baseline justify-between gap-x-3 py-2";
                       return (
                         <li key={x.key}>
                           {x.opens ? (
-                            <button type="button" aria-haspopup="dialog" onClick={(e) => ask(e.currentTarget, { kind: "payment", id: x.key })} className={`${line} min-h-11 text-left hover:bg-ink/5`}>
+                            <button type="button" aria-haspopup="dialog" onClick={(e) => ask(e.currentTarget, { kind: "payment", id: x.key })} className={`${line} min-h-11 text-left ${lineHover}`}>
                               {inside}
                             </button>
                           ) : (

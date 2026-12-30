@@ -642,15 +642,15 @@ export function PaymentDialog({ start, cart, settings, units, where, takenOff, p
             <legend className="mb-2 text-[15px] font-semibold text-ink">How is it paid?</legend>
             {!pay.split ? (
               <>
-                <div className="grid auto-cols-fr grid-flow-col gap-1 rounded-full bg-ink/5 p-1">
+                <div className="grid auto-cols-fr grid-flow-col gap-1 rounded-control bg-ink/5 p-1">
                   {offered
                     .filter((m) => m !== "credit")
                     .map((m) => {
                       const on = pay.auto === m;
                       // Yellow is udhaar.
-                      const look = !on ? "text-ink" : m === "udhaar" ? "bg-warn-bg text-warn" : "bg-ink text-panel";
+                      const look = !on ? "text-ink" : m === "udhaar" ? "bg-warn-bg text-warn" : "bg-primary text-on-primary";
                       return (
-                        <button key={m} type="button" aria-pressed={on} onClick={() => change((p) => chooseMethod(p, m))} className={`min-h-12 min-w-0 rounded-full px-1 text-[15.5px] font-medium [overflow-wrap:anywhere] ${look}`}>
+                        <button key={m} type="button" aria-pressed={on} onClick={() => change((p) => chooseMethod(p, m))} className={`min-h-12 min-w-0 rounded-segment px-1 text-[15.5px] font-medium [overflow-wrap:anywhere] ${look}`}>
                           {METHOD_NAME[m]}
                         </button>
                       );
@@ -709,14 +709,14 @@ export function PaymentDialog({ start, cart, settings, units, where, takenOff, p
                       type="button"
                       aria-pressed={!received.problem && received.value === amount}
                       onClick={() => change((p) => ({ ...p, received: amountText(amount) }))}
-                      className="press num min-h-[50px] flex-auto rounded-2xl bg-ink/5 px-3 text-[16.5px] font-semibold text-ink aria-pressed:bg-tint aria-pressed:ring-2 aria-pressed:ring-inset aria-pressed:ring-primary-ink"
+                      className="press num min-h-[50px] flex-auto rounded-control bg-ink/5 px-3 text-[16.5px] font-semibold text-ink aria-pressed:bg-tint aria-pressed:ring-2 aria-pressed:ring-inset aria-pressed:ring-primary-ink"
                     >
                       {text(amount)}
                     </button>
                   ))}
                 </div>
                 {!received.problem && pay.received.trim() !== "" && received.value >= cash && (
-                  <p role="status" className="flex flex-wrap items-center justify-between gap-x-3 rounded-[22px] bg-ink px-5 py-3 text-panel">
+                  <p role="status" className="flex flex-wrap items-center justify-between gap-x-3 dark-panel rounded-[18px] px-5 py-3">
                     <span className="text-base font-medium">Give back</span> <span className="num ml-auto min-w-0 text-[34px] font-bold [overflow-wrap:anywhere]">{text(received.value - cash)}</span>
                   </p>
                 )}

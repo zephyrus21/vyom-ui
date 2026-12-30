@@ -21,7 +21,7 @@ export function AdminSignOut() {
   };
 
   return (
-    <button type="button" onClick={signOut} disabled={busy} className="on-frame min-h-11 shrink-0 rounded-full bg-on-primary/15 px-5 text-base font-medium text-on-primary">
+    <button type="button" onClick={signOut} disabled={busy} className="on-frame min-h-11 shrink-0 rounded-control bg-on-primary/15 px-5 text-base font-medium text-on-primary">
       Sign out
     </button>
   );

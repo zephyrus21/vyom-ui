@@ -67,7 +67,7 @@ afterEach(() => {
 });
 
 const body = () => document.body.textContent!;
-const li = (name: string) => [...document.querySelectorAll("li")].find((l) => l.textContent!.startsWith(name))!;
+const li = (name: string) => [...document.querySelectorAll("li")].find((l) => [...l.querySelectorAll("p, span")].some((e) => !e.closest("[aria-hidden]") && e.textContent!.startsWith(name)))!;
 const click = async (e: HTMLElement) => {
   act(() => e.click());
   await settle();

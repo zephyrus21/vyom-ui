@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { DarkPanel } from "@/components/ui/DarkPanel.tsx";
 import { Plus } from "lucide-react";
 import { flushSync } from "react-dom";
 import type { z } from "zod";
@@ -19,7 +20,7 @@ import { Others, type Other } from "./Others.tsx";
 
 type Read = { key: string; branchId: string; date: string; people: DayPerson[] };
 type Fill = "present" | "holiday";
-const button = "press min-h-11 rounded-full px-4 text-[14px] font-medium text-ink ring-1 ring-inset ring-line hover:bg-ink/5 aria-disabled:opacity-60";
+const button = "press min-h-11 rounded-control px-4 text-[14px] font-medium text-ink ring-1 ring-inset ring-line hover:bg-ink/5 aria-disabled:opacity-60";
 
 export function Day({ date, onDate, hidden = false }: { date: string; onDate: (date: string) => void; hidden?: boolean }) {
   const { me } = useSession();
@@ -107,9 +108,12 @@ export function Day({ date, onDate, hidden = false }: { date: string; onDate: (d
   };
 
   return (
-    <section aria-label="Day" className="min-w-0 max-w-[820px] space-y-3">
+    <section aria-label="Day" className="min-w-0 space-y-[11px]">
+      {current && people.length > 0 && (
+        <DarkPanel name="Marked" label={notMarked === 0 ? "Everyone is marked" : "Marked so far"} value={`${people.length - notMarked} of ${people.length}`} aside={notMarked === 0 ? undefined : `${notMarked} not marked yet`} />
+      )}
       <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-5 gap-y-2">
-        <p role="status" className="font-semibold text-ink">
+        <p role="status" className={current ? "sr-only" : "font-semibold text-ink"}>
           {current ? people.length > 0 && (notMarked === 0 ? "Everyone is marked" : `${people.length - notMarked} of ${people.length} marked`) : error === null ? "Loading…" : ""}
         </p>
         {may && (
@@ -166,7 +170,7 @@ export function Day({ date, onDate, hidden = false }: { date: string; onDate: (d
       {read && (
         <div inert={!current} aria-busy={!current} className={current ? "" : "opacity-60"}>
           {people.length === 0 && <p className="text-[14px] text-ink-muted">No one was on the staff on this day.</p>}
-          <ul className={people.length > 0 ? "divide-y divide-line-soft rounded-[18px] ring-1 ring-line" : ""}>
+          <ul className="space-y-[11px]">
             {people.map(({ person, save, value }) => (
               <MarkRow
                 key={`${read.key}|${person.id}`}

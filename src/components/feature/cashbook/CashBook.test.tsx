@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { card } from "@/components/ui/Page.tsx";
 import { SessionProvider } from "@/components/system/SessionProvider.tsx";
 import { useBranch } from "@/lib/branch-store.ts";
 import { useUIStore } from "@/lib/ui-store.ts";
@@ -119,7 +120,12 @@ const choose = (label: string, value: string) =>
 const text = () => document.body.textContent!;
 const has = (name: string) => [...document.querySelectorAll("button")].some((b) => b.textContent?.trim() === name);
 const part = (name: string) => document.querySelector(`section[aria-label="${name}"]`)?.textContent ?? null;
-const tiles = () => [...document.querySelectorAll("[data-figure]")].map((t) => [...t.children].map((c) => c.textContent).join(": "));
+// The large figure of the dark panel first, then its blocks.
+const tiles = () => {
+  const panel = document.querySelector('section[aria-label="Balances"]');
+  if (!panel) return [];
+  return [[panel.querySelector("h2")!, panel.querySelector("p")!], ...[...panel.querySelectorAll("[data-figure]")].map((t) => [...t.lastElementChild!.children])].map((parts) => parts.map((c) => c.textContent).join(": "));
+};
 
 const bank = { id: here.upiAccountId, name: "HDFC current", archived: false, balance: "80000.00", lastCheck: null };
 const figures = (sales: string, expenses: string) => ({ lines: [line], more: false, totalIn: "500.00", totalOut: "0.00", sales, expenses });
@@ -500,17 +506,17 @@ describe("an asset sold", () => {
   });
 });
 
-describe("Today on a phone", () => {
-  it("parts it from the figures above by a thin line, as the other open sections are", async () => {
+describe("Today", () => {
+  it("stands in a white card of its own, apart from the figures and the lines", async () => {
     await render(["cashbook.view", "cashbook.entry", "cashbook.close", "cashbook.bank", "expense.view"], {
       "GET /cashbook/banks": { accounts: [bank] },
       "GET /cashbook/counts": { counts: [{ ...count, at: drawer.since }], more: false },
       "POST /cashbook/lines/search": figures("11000.00", "50.00"),
     });
     const today = [...document.querySelectorAll("h2")].find((h) => h.textContent?.startsWith("Today"))!.parentElement!;
-    expect(today.className).toContain("max-lg:border-t");
-    expect(today.className).toContain("max-lg:pt-6");
-    // A first child (no figures above) keeps its line too: the first-child rule of the other sections does not apply.
-    expect(today.className).not.toContain("first:border-t-0");
+    expect(today.className).toBe(card);
+    expect(today.closest(".dark-panel")).toBeNull();
+    expect(today.querySelector("[data-figure]")).toBeNull();
+    expect(today.contains(document.querySelector("#lines-place"))).toBe(false);
   });
 });

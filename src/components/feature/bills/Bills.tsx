@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Loader2 } from "lucide-react";
+import { Loader2, Receipt, Undo2 } from "lucide-react";
+import { rowButton, rowCard, RowIcon, rowList } from "@/components/ui/Row.tsx";
 import { useRouter, useSearchParams } from "next/navigation";
 import type { z } from "zod";
 import { useSession } from "@/components/system/SessionProvider.tsx";
@@ -37,7 +38,7 @@ const PATH: Record<What, string> = { bills: "/bills/search", returns: "/returns/
 const SEARCH_WAIT_MS = 250;
 // One row: number and time, customer, marks, total. In a narrow list they stack, the total beside the number.
 const COLUMNS = "grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 @xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1.2fr)_minmax(0,1fr)_minmax(8rem,auto)]";
-const tag = "rounded-full px-2.5 py-0.5 text-sm font-medium";
+const tag = "rounded-tag px-2.5 py-0.5 text-sm font-medium";
 
 // The list of returns takes the search and the dates only.
 function bodyOf(what: What, search: string, f: Chosen): BillSearchBody {
@@ -267,7 +268,7 @@ function BranchBills({ quiet }: { quiet: boolean }) {
   };
 
   const returnText = (row: ReturnRow) => (
-    <span className={COLUMNS}>
+    <span className={`${COLUMNS} min-w-0 flex-1`}>
       <span className="min-w-0">
         <span className="block font-semibold text-ink [overflow-wrap:anywhere]">{row.number}</span>
         <span className="block text-sm text-ink-muted [overflow-wrap:anywhere]">{`${dayText(row.date)}, ${timeText(row.at, timezone)} · ${row.staffName}`}</span>
@@ -286,7 +287,7 @@ function BranchBills({ quiet }: { quiet: boolean }) {
       .join(", ");
 
   const rowText = (row: Row) => (
-    <span className={COLUMNS}>
+    <span className={`${COLUMNS} min-w-0 flex-1`}>
       <span className="min-w-0">
         <span className="block font-semibold text-ink [overflow-wrap:anywhere]">{row.number}</span>
         <span className="block text-sm text-ink-muted [overflow-wrap:anywhere]">
@@ -306,7 +307,6 @@ function BranchBills({ quiet }: { quiet: boolean }) {
   );
 
   const staff = result?.found.staff ?? [];
-  const heads = what === "bills" ? ["Bill", "Customer", "Paid by", "Total"] : ["Return", "Customer", "Bill", "Value"];
   // Placed beside the list here rather than by Page, to lie below the day's figure as drawn.
   const detail =
     viewing !== null ? (
@@ -325,21 +325,18 @@ function BranchBills({ quiet }: { quiet: boolean }) {
     ) : null;
 
   return (
-    <Page
-      title="Bills"
-      actions={
-        <div className="flex flex-wrap items-end gap-x-4 gap-y-2 max-sm:w-[calc(100vw-2rem)]">
+    <Page>
+        <div className="mb-4 flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
           <WeekBars week={week} today={today} chosen={date} currency={currency} onChoose={chooseDay} />
-          <label htmlFor="day" className="flex min-h-11 items-center gap-2 rounded-full bg-ink/5 pl-4 pr-2 text-[15px] font-medium text-ink">
+          <label htmlFor="day" className="flex min-h-11 items-center gap-2 rounded-control bg-ink/5 pl-4 pr-2 text-[15px] font-medium text-ink">
             Other day
             <input id="day" type="date" value={day ?? ""} max={today} onChange={(event) => event.target.value <= today && chooseDay(event.target.value)} className="min-h-11 !w-40 !bg-transparent !px-2 !py-2" />
           </label>
         </div>
-      }
-    >
       <DayTotals date={date} today={today} version={version} />
 
-      <section aria-label={`All ${what}`} className="space-y-3">
+      <section aria-label={`All ${what}`} className="space-y-[11px]">
+        <div className="space-y-[11px]">
         <Switch label="Which list" options={[["bills", "Bills"], ["returns", "Returns"]]} value={what} onPick={setWhat} className="w-full sm:w-60" />
 
         <Filters
@@ -372,7 +369,7 @@ function BranchBills({ quiet }: { quiet: boolean }) {
                 maxLength={120}
                 placeholder="Number, name or phone"
                 autoComplete="off"
-                className={`${inputClass} w-full !rounded-full`}
+                className={`${inputClass} w-full`}
               />
             </>
           }
@@ -383,7 +380,7 @@ function BranchBills({ quiet }: { quiet: boolean }) {
                 <label htmlFor="bills-staffId" className="sr-only">
                   Staff
                 </label>
-                <select id="bills-staffId" value={filters.staffId} onChange={(event) => set({ staffId: event.target.value })} className={`${selectClass} !w-auto max-w-[14rem] !rounded-full`}>
+                <select id="bills-staffId" value={filters.staffId} onChange={(event) => set({ staffId: event.target.value })} className={`${selectClass} !w-auto max-w-[14rem]`}>
                   <option value="">All staff</option>
                   {staff.map((s) => (
                     <option key={s.id} value={s.id}>
@@ -410,7 +407,9 @@ function BranchBills({ quiet }: { quiet: boolean }) {
           }
         />
 
-        <Beside detail={detail} className="space-y-3">
+        </div>
+
+        <Beside detail={detail} className="space-y-[11px]">
         {notFound !== null && (
           <p ref={notFoundRef} role="alert" className="rounded-xl border border-danger bg-danger-bg px-3.5 py-2.5 text-sm font-medium text-ink [overflow-wrap:anywhere]">
             {notFound}
@@ -437,18 +436,11 @@ function BranchBills({ quiet }: { quiet: boolean }) {
               <p className="text-sm text-ink-muted">{filtered ? `No ${what} match.` : `No ${what} yet in this branch.`}</p>
             ) : (
               <div>
-                <div aria-hidden className={`${COLUMNS} hidden px-3 pb-2 text-sm font-semibold text-ink @xl:grid`}>
-                  {heads.map((head, i) => (
-                    <span key={head} className={i === 3 ? "text-right" : ""}>
-                      {head}
-                    </span>
-                  ))}
-                </div>
-                <ul ref={listRef} className="divide-y divide-line-soft">
+                <ul ref={listRef} className={rowList}>
                   {rows.map((row) => {
                     const shown = row.id === (viewing ?? slip);
                     return (
-                      <li key={row.id}>
+                      <li key={row.id} className={rowCard}>
                         <button
                           type="button"
                           aria-current={shown ? "true" : undefined}
@@ -460,8 +452,9 @@ function BranchBills({ quiet }: { quiet: boolean }) {
                             setPresses((n) => n + 1);
                             leaveAddress();
                           }}
-                          className="block min-h-11 w-full rounded-[14px] px-3 py-3 text-left max-sm:-mx-3 max-sm:w-[calc(100%+24px)] hover:bg-surface aria-[current=true]:bg-tint"
+                          className={rowButton}
                         >
+                          <RowIcon icon={"billNumber" in row ? Undo2 : Receipt} />
                           {"billNumber" in row ? returnText(row) : rowText(row)}
                         </button>
                       </li>

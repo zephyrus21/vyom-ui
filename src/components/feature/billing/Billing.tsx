@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ChevronUp, Loader2 } from "lucide-react";
+import { Check, ChevronUp, Loader2, Minus, Plus } from "lucide-react";
 import type { z } from "zod";
 import { create } from "zustand";
 import { BillView } from "@/components/feature/bills/BillView.tsx";
@@ -21,6 +21,8 @@ import {
   billParts,
   cartTotals,
   exchangeFigures, loyaltyFigures,
+  itemsText,
+  linePrice,
   kindsFor,
   lineName,
   priceProblem,
@@ -29,7 +31,9 @@ import {
   refresh,
   removeLine,
   restoreLine,
+  setLine,
   signedMoneyText,
+  stepQty,
   type BillSettings,
   type Cart as Bill,
   type CartLine,
@@ -44,6 +48,10 @@ import type { listsResponse, settingsResponse } from "@/shared/product-schemas.t
 import { parseQty, formatQty } from "@/shared/decimal.ts";
 import { exchangeBody, type billNumberResponse, type ReturnState } from "@/shared/return-schemas.ts";
 import type { BranchRow } from "@/shared/schemas.ts";
+import { ProductThumb } from "@/components/ui/ProductThumb.tsx";
+import { toneOf } from "@/lib/tone.ts";
+import { useCamera } from "./camera.ts";
+import { CameraScan } from "./CameraScan.tsx";
 import { BillDone } from "./BillDone.tsx";
 import { Cart } from "./Cart.tsx";
 import { ExchangeStrip } from "./ExchangeStrip.tsx";
@@ -172,6 +180,20 @@ function Screen({ branchId }: { branchId: string }) {
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [covered]);
+  // The camera, opened by the scan button of the menus. It does not open by itself when one comes back to this page.
+  const camera = useCamera((state) => state.open);
+  const closeCamera = () => useCamera.setState({ open: false });
+  const here = useRef(false);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+      // Not at once: in development a page is taken away and put back as it opens.
+      setTimeout(() => here.current || useCamera.setState({ open: false }));
+    };
+  }, []);
+  // The line that was added to last, which the camera shows.
+  const [latest, setLatest] = useState<string | null>(null);
   const boxRef = useRef<HTMLInputElement>(null);
   const queue = useRef<Promise<void>>(Promise.resolve());
   const settings = useRef<BillSettings | null>(null);
@@ -323,6 +345,7 @@ function Screen({ branchId }: { branchId: string }) {
     let text = "";
     let full = false;
     let problem: string | null = null;
+    let added: string | null = null;
     change((c) => {
       const now = refresh(c, [product], { currency, tax: isGst(c), asked: product.variants.map((v) => v.id) });
       said = now.changes;
@@ -332,12 +355,14 @@ function Screen({ branchId }: { branchId: string }) {
       const line = full ? undefined : next.lines.findLast((l) => l.variantId === variantId && l.inPieces === (as.inPieces ?? false));
       if (line?.row.asksPrice) askPrice.current = line.key;
       if (line) {
+        added = line.key;
         text = `Added ${lineName(line)}${line.qty === "1" ? "" : `, ${line.qty} now`}.`;
         // A typed quantity stays as it was typed; what the line's own box would say of it is said here too.
         problem = as.qty === undefined ? null : qtyProblem(line, shop?.units ?? []);
       }
       return next;
     });
+    setLatest(added);
     setChanges((list) => [...new Set([...list, ...said])]);
     setNotice(full ? { tone: "bad", text: `A bill can have up to 200 lines. ${product.name} was not added.` } : problem === null ? { tone: "added", text } : { tone: "bad", text: `${text} ${problem}` });
   };
@@ -352,6 +377,8 @@ function Screen({ branchId }: { branchId: string }) {
     try {
       const { id } = await api<z.infer<typeof billNumberResponse>>("GET", `/bills/by-number?${new URLSearchParams({ number: code })}`);
       setViewing(id);
+      // Else it would see the same receipt again as soon as the bill is closed.
+      closeCamera();
     } catch (error) {
       if (!noSuch(error)) throw error;
       beep();
@@ -417,6 +444,7 @@ function Screen({ branchId }: { branchId: string }) {
     // A scan while the saved bill is shown starts the next one.
     if (done) newBill();
     const known = byHand && found?.text === code ? found.match : undefined;
+    setLatest(null);
     setTyped("");
     setSearch("");
     closeChooser();
@@ -434,6 +462,25 @@ function Screen({ branchId }: { branchId: string }) {
   const pick = (row: BillingProduct) => {
     const asTyped = next?.product.id === row.id ? { qty: next.qty, inPieces: false } : undefined;
     return row.variants.length > 1 ? setChoosing({ row, swap: asTyped }) : addPicked(row, row.variants[0]!.id, asTyped);
+  };
+
+  // Minus and plus of the list of products, for one that is on the bill in one line. The last one off takes the line with it,
+  // as its own button does, with Undo.
+  const only = new Map<string, CartLine | null>();
+  for (const line of cart.lines) only.set(line.row.id, only.has(line.row.id) ? null : line);
+  const stepped = new Set([...only].flatMap(([id, line]) => (line === null ? [] : [id])));
+  const step = (productId: string, by: 1 | -1) => {
+    const line = only.get(productId);
+    if (line) stepLine(line, by);
+  };
+
+  const stepLine = (line: CartLine, by: 1 | -1) => {
+    if (pendingNow()) return setNotice({ tone: "bad", text: `${lineName(line)} was not changed: ${cart.exchange ? "the exchange" : "the last payment"} got no answer. Settle it first.` });
+    // By the line as it is in the store: two quick taps count twice.
+    const now = useBills.getState().bills[key]?.lines.find((l) => l.key === line.key);
+    if (!now) return;
+    if (by === -1 && (qtyOf(now) ?? 0n) <= 1_000n) return remove(now);
+    change((c) => setLine(c, now.key, { qty: stepQty(now.qty, by) }));
   };
 
   // The options of a product that came back. One tap puts it on the new bill.
@@ -476,17 +523,17 @@ function Screen({ branchId }: { branchId: string }) {
     setBillOpen(false);
   };
 
+  // Undo can be pressed at once, and is read out. It is in the bill, over the phone's bar and on the camera: only the one in
+  // sight takes the focus.
+  useEffect(() => {
+    if (removed !== null) document.querySelectorAll<HTMLElement>("[data-undo]").forEach((undo) => undo.focus());
+  }, [removed]);
   const remove = (line: CartLine) => {
     // Only the only line takes the bill's discount with it; otherwise the discount stays and Undo has nothing to bring back.
     setRemoved({ line, index: cart.lines.indexOf(line), discount: cart.lines.length === 1 ? cart.discount : null });
     setNotice(null);
     change((c) => removeLine(c, line.key));
   };
-  // Focus goes to Undo, so that it can be pressed at once and is read out.
-  const undoRef = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (removed !== null) undoRef.current?.focus();
-  }, [removed]);
 
   const clear = () => {
     change(() => EMPTY_CART);
@@ -612,7 +659,7 @@ function Screen({ branchId }: { branchId: string }) {
   const noticeLine = notice !== null && (
     <p
       role={notice.tone === "bad" ? "alert" : "status"}
-      className={`rounded-xl border px-3 py-2 text-[14px] font-medium text-ink [overflow-wrap:anywhere] ${notice.tone === "bad" ? "border-danger bg-danger-bg" : "border-line bg-surface"} ${notice.tone === "added" ? "max-lg:sr-only" : ""}`}
+      className={`rounded-xl border px-3 py-2 text-[14px] font-medium text-ink [overflow-wrap:anywhere] ${notice.tone === "bad" ? "border-danger bg-danger-bg" : "border-line bg-surface"} ${notice.tone === "added" ? "sr-only" : ""}`}
     >
       {notice.text}
     </p>
@@ -674,6 +721,26 @@ function Screen({ branchId }: { branchId: string }) {
       </button>
     </div>
   );
+  const removedLine = removed !== null && (
+    <div className="flex flex-wrap items-center gap-2">
+      <p role="status" className="min-w-0 flex-1 text-[14px] font-medium text-ink [overflow-wrap:anywhere]">{`Removed ${lineName(removed.line)}.`}</p>
+      <button
+        data-undo
+        type="button"
+        onClick={() => {
+          // The only line took the bill's discount with it: both come back.
+          change((c) => ({ ...restoreLine(c, removed.line, removed.index), discount: c.lines.length === 0 ? removed.discount : c.discount }));
+          // Another item was added since: the line comes back without the discount that went with it, and it is said.
+          if (removed.discount !== null && cart.lines.length > 0) setNotice({ tone: "bad", text: "The bill's discount is not back: it went with the only line." });
+          setRemoved(null);
+          boxRef.current?.focus({ preventScroll: true });
+        }}
+        className={secondaryButton}
+      >
+        Undo
+      </button>
+    </div>
+  );
   const messages = (
     <div className="space-y-2 empty:hidden">
       {closed && <p className="text-[14px] font-medium text-danger">{CLOSED}</p>}
@@ -693,26 +760,7 @@ function Screen({ branchId }: { branchId: string }) {
         </div>
       )}
       {clearedLine}
-      {removed !== null && (
-        <div className="flex flex-wrap items-center gap-2">
-          <p role="status" className="min-w-0 flex-1 text-[14px] font-medium text-ink [overflow-wrap:anywhere]">{`Removed ${lineName(removed.line)}.`}</p>
-          <button
-            ref={undoRef}
-            type="button"
-            onClick={() => {
-              // The only line took the bill's discount with it: both come back.
-              change((c) => ({ ...restoreLine(c, removed.line, removed.index), discount: c.lines.length === 0 ? removed.discount : c.discount }));
-              // Another item was added since: the line comes back without the discount that went with it, and it is said.
-              if (removed.discount !== null && cart.lines.length > 0) setNotice({ tone: "bad", text: "The bill's discount is not back: it went with the only line." });
-              setRemoved(null);
-              boxRef.current?.focus({ preventScroll: true });
-            }}
-            className={secondaryButton}
-          >
-            Undo
-          </button>
-        </div>
-      )}
+      {removedLine}
       {failedLines}
       {unknownLines}
       {noticeLine}
@@ -726,6 +774,7 @@ function Screen({ branchId }: { branchId: string }) {
   );
 
   const count = cart.lines.length;
+  const lastLine = cart.lines.find((l) => l.key === latest);
   // The line beside the box: only where Enter will do just that.
   const shown = found !== null && found.text === search && typeof found.match === "object" ? found.match : null;
   const next = shown !== null && !shown.barcode && found!.text === typed.trim() && !isBillCode(found!.text) && !locked && count < MAX_BILL_LINES ? shown : null;
@@ -743,16 +792,15 @@ function Screen({ branchId }: { branchId: string }) {
         ? `To give ${money(exchange.give, currency)}`
         : "Nothing to pay";
 
-  // One white sheet, joined to the top row: the products, and the bill at the right in a panel, as other pages show a detail. A phone shows
+  // On the page's grey: the products, and the bill at the right in a panel, as other pages show a detail. A phone shows
   // the products, with the bill floating over them: a bar, and a sheet once that is tapped.
   return (
-    <div className="fills-window flex min-w-0 flex-1 flex-col lg:min-h-0 lg:flex-row lg:gap-[22px] lg:overflow-hidden lg:rounded-b-[22px] lg:bg-panel lg:px-[max(34px,calc((100%-1360px)/2))]">
+    <div className="fills-window flex min-w-0 flex-1 flex-col lg:min-h-0 lg:flex-row lg:gap-[22px] lg:overflow-hidden lg:px-[max(20px,calc((100%-1360px)/2))]">
       <div
-        className={`relative flex min-w-0 flex-col rounded-t-[22px] bg-panel p-3.5 lg:flex-1 lg:scroll-pt-24 lg:overflow-y-auto lg:-ml-1.5 lg:rounded-none lg:px-1.5 lg:py-[30px] lg:ring-0! flex-1 ring-1 ring-line`}
+        className={`relative flex min-w-0 flex-col p-3.5 lg:flex-1 lg:scroll-pt-24 lg:overflow-y-auto lg:-ml-1.5 lg:px-1.5 lg:pt-1 lg:pb-3 flex-1`}
       >
-        <h1 className="sr-only lg:not-sr-only lg:mb-5! lg:text-[26px] lg:font-semibold lg:leading-tight lg:text-ink">Billing</h1>
         <div className="min-w-0">
-          <div className="mb-3 min-w-0 empty:hidden lg:mb-[26px]">
+          <div className="mb-3 min-w-0 empty:hidden lg:mb-4">
             {cart.exchange && (
               <ExchangeStrip
                 exchange={cart.exchange}
@@ -765,7 +813,7 @@ function Screen({ branchId }: { branchId: string }) {
             )}
           </div>
           {/* Stays at the top as the products scroll; it covers the sheet's padding above it too. */}
-          <div className="min-w-0 space-y-3 lg:sticky lg:-top-[30px] lg:z-10 lg:-mx-1.5 lg:-mt-3.5 lg:bg-panel lg:px-1.5 lg:py-3.5">
+          <div className="min-w-0 space-y-3 lg:sticky lg:-top-1 lg:z-10 lg:-mx-1.5 lg:-mt-1 lg:bg-surface lg:px-1.5 lg:pt-1 lg:pb-2">
             <ScanBox value={typed} onChange={setTyped} onScan={scan} hint={hint} boxRef={boxRef} off={(paying && !done) || viewing !== null} onBroken={(text) => setNotice({ tone: "bad", text })} readingRef={readingRef} />
             {loadError !== null && (
               <div className="flex flex-wrap items-center gap-3">
@@ -792,16 +840,17 @@ function Screen({ branchId }: { branchId: string }) {
           </div>
           {shop !== null && (
             <div inert={covered}>
-              <Tiles search={shown?.words ?? typedQty(search)?.words ?? search} showTiles={shop.showTiles} categories={shop.categories} currency={currency} counts={onBill(cart.lines)} first={next?.product ?? null} onPick={pick} />
+              <Tiles search={shown?.words ?? typedQty(search)?.words ?? search} showTiles={shop.showTiles} categories={shop.categories} currency={currency} counts={onBill(cart.lines)} stepped={stepped} first={next?.product ?? null} onPick={pick} onStep={step} />
             </div>
           )}
         </div>
 
         {shop !== null && !billOpen && (
-          <div data-testid="bill-bar" className="sticky bottom-[87px] z-20 mt-auto space-y-2 pt-3 lg:hidden">
+          <div data-testid="bill-bar" className="sticky bottom-[calc(var(--dock)+40px)] z-20 mt-auto space-y-2 pt-3 lg:hidden">
             {notice?.tone === "added" && noticeLine}
             <div className="space-y-2 rounded-2xl bg-panel p-2 shadow-card empty:hidden">
               {clearedLine}
+              {removedLine}
               {failedLines}
               {unknownLines}
               {notice?.tone !== "added" && noticeLine}
@@ -814,15 +863,20 @@ function Screen({ branchId }: { branchId: string }) {
               <button
                 type="button"
                 aria-expanded={false}
+                aria-label={`${itemsText(cart.lines)}, view bill, ${bar}${held.length > 0 ? `, ${held.length} held` : ""}`}
                 onClick={() => setBillOpen(true)}
-                className="press flex min-h-[64px] w-full items-center gap-3 rounded-[22px] bg-primary px-4 py-2 text-left text-on-primary shadow-card ring-1 ring-inset ring-ink/10"
+                className="dark-panel on-dark press flex min-h-[62px] w-full items-center gap-3 rounded-[18px] px-4 py-2 text-left shadow-lg"
               >
-                <span className="min-w-0 flex-1">
-                  <span className="block text-[16px] font-semibold leading-tight">{`${count === 1 ? "1 item" : `${count} items`}, view bill${held.length > 0 ? `, ${held.length} held` : ""}`}</span>
-                  {/* What is on it, the newest first. */}
-                  {count > 0 && <span className="block truncate text-[14px]">{cart.lines.map(lineName).reverse().join(", ")}</span>}
+                {count > 0 && (
+                  <span aria-hidden className="num grid h-7 min-w-7 shrink-0 place-items-center rounded-full bg-glow px-[7px] font-bold text-deep">
+                    {itemsText(cart.lines).split(" ")[0]}
+                  </span>
+                )}
+                <span className="min-w-0 flex-1 font-semibold">
+                  View bill
+                  {held.length > 0 && <span className="font-normal text-ink-muted">{`, ${held.length} held`}</span>}
                 </span>
-                <span className="num max-w-[55%] text-right text-[23px] font-bold leading-tight [overflow-wrap:anywhere]">{bar}</span>
+                <span className="num max-w-[55%] text-right text-[25px] font-bold leading-tight [overflow-wrap:anywhere]">{bar}</span>
                 <ChevronUp size={22} aria-hidden className="shrink-0" />
               </button>
             )}
@@ -832,11 +886,12 @@ function Screen({ branchId }: { branchId: string }) {
 
       {covered && <div data-bill-behind aria-hidden onClick={() => setBillOpen(false)} className="fixed inset-0 z-[69] touch-none bg-black/50" />}
       {shop !== null && (
-        <div className={`${billOpen ? "flex" : "hidden"} bill-panel min-w-0 flex-col overflow-y-auto bg-panel max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:z-[70] max-lg:mx-auto max-lg:max-h-[90dvh] max-lg:max-w-[560px] max-lg:overscroll-contain max-lg:rounded-t-[22px] max-lg:shadow-card max-lg:transition-[translate] max-lg:duration-200 max-lg:starting:translate-y-10 motion-reduce:transition-none lg:relative lg:my-4 lg:flex lg:w-[var(--bill-w)] lg:flex-none lg:rounded-[22px]`}>
+        <div className={`${billOpen ? "flex" : "hidden"} bill-panel min-w-0 flex-col overflow-y-auto bg-panel max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:z-[70] max-lg:mx-auto max-lg:max-h-[90dvh] max-lg:max-w-[560px] max-lg:overscroll-contain max-lg:rounded-t-[22px] max-lg:shadow-card max-lg:transition-[translate] max-lg:duration-200 max-lg:starting:translate-y-10 motion-reduce:transition-none lg:relative lg:mt-1 lg:mb-4 lg:flex lg:w-[var(--bill-w)] lg:flex-none lg:rounded-[18px] lg:shadow-sm lg:ring-1 lg:ring-line`}>
           <Cart
             cart={cart}
             settings={shop.settings}
             units={shop.units}
+            categories={shop.categories}
             currency={currency}
             canDiscount={canDiscount}
             heldCount={held.length}
@@ -859,6 +914,42 @@ function Screen({ branchId }: { branchId: string }) {
         </div>
       )}
 
+      {camera && shop !== null && viewing === null && choosing === null && !paying && (
+        <CameraScan onScan={scan} onClose={closeCamera} done={count === 0 ? "Done" : `Done, ${itemsText(cart.lines)}${exchange ? "" : ` for ${bar}`}`}>
+          <div className="space-y-2">
+            <p role="status" className="sr-only">
+              {lastLine && `${lineName(lastLine)}, ${lastLine.qty} on the bill`}
+            </p>
+            {closed && <p className="text-[14px] font-medium text-danger">{CLOSED}</p>}
+            {failedLines}
+            {unknownLines}
+            {removedLine}
+            {notice !== null && notice.tone !== "added" && noticeLine}
+            {lastLine !== undefined && (
+              <div className="flex items-center gap-3">
+                <ProductThumb productId={lastLine.row.id} name={lastLine.row.name} photoVersion={lastLine.row.photoVersion} size={58} tone={toneOf(lastLine.row.categoryId, shop.categories)} />
+                <p className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                  <span className="inline-flex items-center gap-1.5 rounded-tag bg-success-bg px-2 py-0.5 text-[13px] font-semibold text-success">
+                    <Check size={14} aria-hidden />
+                    Added
+                  </span>
+                  <span className="block text-lg leading-tight font-semibold">{lineName(lastLine)}</span>
+                  <span className="block text-sm text-ink-muted">{[linePrice(lastLine) !== null && signedMoneyText(linePrice(lastLine)!, currency), lastLine.row.countsStock && `${lastLine.row.variants.find((v) => v.id === lastLine.variantId)?.packs ?? "0"} in stock`].filter(Boolean).join(", ")}</span>
+                </p>
+                <span className="flex shrink-0 items-center rounded-[14px] bg-tint">
+                  <button type="button" aria-label="One less" onClick={() => stepLine(lastLine, -1)} className="press grid h-12 w-11 place-items-center rounded-[14px]">
+                    <Minus size={18} aria-hidden />
+                  </button>
+                  <span className="num min-w-7 px-0.5 text-center text-lg font-bold">{lastLine.qty}</span>
+                  <button type="button" aria-label="One more" onClick={() => stepLine(lastLine, 1)} className="press grid h-12 w-11 place-items-center rounded-[14px] bg-primary text-on-primary">
+                    <Plus size={19} aria-hidden />
+                  </button>
+                </span>
+              </div>
+            )}
+          </div>
+        </CameraScan>
+      )}
       {viewing !== null && (
         <BillView
           billId={viewing}

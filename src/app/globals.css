@@ -16,11 +16,15 @@
   --color-line: #d9dddf;
   --color-line-soft: #eceeef;
 
+  /* The dark of the menu and of what matters most on a page, and the light mark on it: the shop's colour, darkened and
+   * paled. White reads on the dark ones whatever the shop's colour. */
+  --color-deep: color-mix(in oklab, var(--color-primary) 24%, #0f1311);
+  --color-deep-2: color-mix(in oklab, var(--color-primary) 24%, #1f2422);
+  --color-glow: color-mix(in oklch, var(--color-primary) 48%, #ffffff);
+
   /* Status colours are the same for every shop. */
   --color-success: #2d7a3a;
   --color-success-bg: #e8f2e9;
-  /* The dot of an open branch, on the frame. */
-  --color-open: #5ee08b;
   --color-danger: #c0392b;
   --color-danger-bg: #fbeae7;
   /* Yellow is udhaar; a warning shares it and always has its word. */
@@ -34,6 +38,12 @@
   --color-chart-4: #f2a600;
   --color-chart-5: #ee7fac;
   --color-chart-rest: #9aa1a7;
+
+  /* Corners: what is pressed or filled in, a part of a toggle within it, a choice in a row, and a small mark on a row. */
+  --radius-control: 14px;
+  --radius-segment: 10px;
+  --radius-chip: 12px;
+  --radius-tag: 8px;
 
   --shadow-card: 0 2px 12px rgb(0 0 0 / 0.12);
   --font-sans: var(--font-anek), system-ui, sans-serif;
@@ -83,7 +93,7 @@
     padding: 12px 14px;
     font-size: 16px;
     border: 1.5px solid transparent;
-    border-radius: 12px;
+    border-radius: var(--radius-control);
     background: color-mix(in srgb, var(--color-ink) 5%, transparent);
     color: var(--color-ink);
     outline: none;
@@ -130,6 +140,40 @@
   }
   .text-link:hover {
     text-decoration-color: currentcolor;
+  }
+
+  /* What matters most on a page stands on the dark. What lies on it takes its colours from here: the same classes as on
+   * white, turned round. */
+  .dark-panel {
+    --color-ink: #ffffff;
+    --color-ink-muted: rgb(255 255 255 / 0.84);
+    --color-tint: rgb(255 255 255 / 0.12);
+    --color-line: rgb(255 255 255 / 0.2);
+    --color-line-soft: rgb(255 255 255 / 0.14);
+    --color-primary-ink: var(--color-glow);
+    --color-panel: color-mix(in oklab, var(--color-deep-2) 88%, #ffffff);
+    background: linear-gradient(110deg, var(--color-deep), var(--color-deep-2));
+    color: var(--color-ink);
+    /* The browser's own parts: a date's calendar, a list's options. */
+    color-scheme: dark;
+  }
+  .dark-panel select {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
+  }
+  .dark-panel option {
+    background: var(--color-panel);
+    color: var(--color-ink);
+  }
+
+  /* The camera's line, going up and down over the barcode. */
+  @media (prefers-reduced-motion: no-preference) {
+    .scan-line {
+      animation: scan-line 1.8s ease-in-out infinite alternate;
+    }
+  }
+  @keyframes scan-line {
+    from { top: 14%; }
+    to { top: 86%; }
   }
 
   /* Amounts and counts: digits of equal width, slightly narrow. */
@@ -190,74 +234,33 @@
   }
 }
 
-/* The frame (app/(app)/layout.tsx). The measures of the bill's sheet: Billing lays it out with them, and
+/* The frame (app/(app)/layout.tsx). The measures of the bill's panel: Billing lays it out with them, and
  * <Modal place="bill"> lies exactly over it. */
 :root {
-  --edge: 10px;
-  --bar: 74px; /* with the edge above it */
-  --bill-w: 356px;
-  /* From the sheet's side to what lies on it, where 100% is the window: a page is 1360 px wide at most, beside the menu. */
-  --page-x: max(34px, calc((100% - 208px - var(--edge) - 1360px) / 2));
+  --menu: 132px; /* the dock, the edge around it and the scan button that stands out of it */
+  --bar: 72px; /* the top of the page */
+  --dock: calc(76px + max(12px, env(safe-area-inset-bottom))); /* the phone's menu, with the space under it */
+  --bill-w: 340px;
+  /* From the page's side to what lies on it, where 100% is the window: a page is 1360 px wide at most, beside the menu. */
+  --page-x: max(20px, calc((100% - var(--menu) - 1360px) / 2));
 }
 @media (min-width: 1181px) {
   :root {
-    --bill-w: 404px;
+    --bill-w: 376px;
   }
 }
-/* On the frame the ring takes the frame's text colour. */
+/* On the dark parts, and on the admin's frame, the ring takes a colour that shows there. */
+.on-dark:focus-visible,
+.on-dark :focus-visible {
+  outline-color: white;
+}
 .on-frame:focus-visible {
   outline-color: var(--color-on-primary);
 }
-/* On the white part of the top bar (wide screens) the ring is the usual one. */
-@media (min-width: 1024px) {
-  .bar-sheet .on-frame:focus-visible {
-    outline-color: var(--color-primary-ink);
-  }
-}
-/* A detail beside its list has a second fill, so its fields are white. A dialog opened from it is white itself. */
-[data-beside] input:not([type="radio"], [type="checkbox"], [role="dialog"] *),
-[data-beside] textarea:not([role="dialog"] *) {
-  background: var(--color-panel);
-}
-/* The bill's panel, and what lies over it, has that second fill too, on a wide screen. */
-@media (min-width: 1024px) {
-  .bill-panel {
-    background: var(--color-surface);
-  }
-  .bill-panel input:not([type="radio"], [type="checkbox"], .bg-transparent, .bill-panel [role="dialog"] *),
-  .bill-panel textarea:not(.bill-panel [role="dialog"] *) {
-    background: var(--color-panel);
-  }
-}
-/* A page with .fills-window (Billing) fills the window on a wide screen; its sheets scroll inside. */
+/* A page with .fills-window (Billing) fills the window on a wide screen; its parts scroll inside. */
 @media (min-width: 1024px) {
   .app-frame:has(.fills-window) {
     height: 100dvh;
     overflow: hidden;
-  }
-}
-/* The frame's lower edge stays at the foot of the window, as its top does, and the page scrolls away under it: the
- * shadow fills what lies outside the sheet's round corners. Over a page's detail (z-50), but under any open dialog. */
-@media (min-width: 1024px) {
-  .app-frame::after {
-    content: "";
-    position: fixed;
-    z-index: 55;
-    left: 76px;
-    right: var(--edge);
-    bottom: var(--edge);
-    height: 22px;
-    border-radius: 0 0 22px 22px;
-    box-shadow: 0 0 0 22px var(--color-primary);
-    clip-path: inset(0 0 calc(-1 * var(--edge)) 0);
-    pointer-events: none;
-  }
-  .app-frame:has([role="dialog"])::after {
-    z-index: 40;
-  }
-}
-@media (min-width: 1280px) {
-  .app-frame::after {
-    left: 208px;
   }
 }

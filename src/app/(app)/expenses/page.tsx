@@ -10,8 +10,8 @@ import { Sheet } from "@/components/ui/Page.tsx";
 // The menu hides this page without an expense right; this covers a typed address.
 export default function ExpensesPage() {
   const { me } = useSession();
-  // `?state=waiting` is the dashboard's way here.
-  const waiting = useSearchParams().get("state") === "waiting";
+  // `?state=waiting` and `?do=add` are the dashboard's ways here.
+  const params = useSearchParams();
   if (!(["expense.view", "expense.create", "expense.pay", "expense.cancel"] as const).some((key) => hasPermission(me.user, key))) {
     return (
       <Sheet>
@@ -21,5 +21,6 @@ export default function ExpensesPage() {
       </Sheet>
     );
   }
-  return <Expenses state={waiting ? "waiting" : ""} />;
+  // Keyed: the top's "Needs you" leads here from this page too.
+  return <Expenses key={params.get("state")} state={params.get("state") === "waiting" ? "waiting" : ""} add={params.get("do") === "add"} />;
 }

@@ -3,14 +3,14 @@
 import { useSession } from "@/components/system/SessionProvider.tsx";
 import { roleLabel } from "@/shared/permissions.ts";
 import { ChangePasswordForm } from "./ChangePasswordForm.tsx";
-import { openSection } from "@/components/ui/Strip.tsx";
+import { card } from "@/components/ui/Page.tsx";
 
 export function MyAccount() {
   const { me } = useSession();
   return (
     <div className="grid items-start gap-5 xl:grid-cols-2">
-      <section aria-labelledby="my-account" className={openSection}>
-        <h2 id="my-account" className="text-lg font-semibold text-ink">
+      <section aria-labelledby="my-account" className={card}>
+        <h2 id="my-account" className="text-[19px] font-bold text-ink">
           My account
         </h2>
         <dl className="mt-4 grid grid-cols-[max-content_minmax(0,1fr)] gap-x-6 gap-y-3 text-[14px]">
@@ -24,8 +24,8 @@ export function MyAccount() {
           <dd className="text-ink [overflow-wrap:anywhere]">{me.shop.name}</dd>
         </dl>
       </section>
-      <section aria-labelledby="change-password" className={openSection}>
-        <h2 id="change-password" className="text-lg font-semibold text-ink">
+      <section aria-labelledby="change-password" className={card}>
+        <h2 id="change-password" className="text-[19px] font-bold text-ink">
           Change password
         </h2>
         <p className="mt-1 mb-5 text-[13px] text-ink-muted">Changing it signs you out of your other devices.</p>

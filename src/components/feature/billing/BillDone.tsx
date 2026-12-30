@@ -15,7 +15,7 @@ const BY = { cash: "in cash", upi: "by UPI", card: "by card" } as const;
 const some = (amount: string) => /[1-9]/.test(amount);
 // The names the way is paid by, as the bill's own buttons say them.
 const PAID: Record<string, string> = { cash: "cash", upi: "UPI", card: "card" };
-const strip = "num rounded-[26px] bg-ink px-4 py-4 text-panel";
+const strip = "num dark-panel rounded-[18px] px-4 py-4";
 
 // The saved bill: what to hand back, what went on udhaar, printing, and the way to the next bill. After an exchange
 // also its return, whose slip is the customer's second paper.
@@ -83,7 +83,7 @@ export function BillDone({ bill, returned, held, stays, onClose }: { bill: BillD
         )}
         {held && <p className="text-[14px] font-medium text-ink">The bill you were making is under Held.</p>}
         {/* At the foot and in view, so that taking the focus does not scroll what is to be handed back away. */}
-        <div className="sticky -bottom-5 -mx-5 -mb-5 mt-auto bg-panel px-5 py-3 lg:bg-surface">
+        <div className="sticky -bottom-5 -mx-5 -mb-5 mt-auto bg-panel px-5 py-3">
           <button type="button" data-modal-initial onClick={(event) => !tooSoon(event, openedAt) && onClose()} className={`${primaryButton} min-h-14 w-full text-[18.5px]`}>
             New bill
           </button>

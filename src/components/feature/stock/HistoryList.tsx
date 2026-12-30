@@ -155,7 +155,7 @@ export function HistoryList({
                     {formatQty(parseQty(m.qty))} {m.unitName ?? (m.inPieces && pieceUnit !== null ? pieceUnit : unit)}
                   </span>
                 )}
-                {m.isLoss && <span className="rounded-full bg-warn-bg px-2 py-0.5 text-[12px] text-warn">Loss</span>}
+                {m.isLoss && <span className="rounded-tag bg-warn-bg px-2 py-0.5 text-[12px] text-warn">Loss</span>}
               </p>
               {variantOnly(m.variantLabel, productName) !== "" && <p className="text-[13px] text-ink-muted [overflow-wrap:anywhere]">{variantOnly(m.variantLabel, productName)}</p>}
               <p className="text-[13px] text-ink-muted [overflow-wrap:anywhere]">

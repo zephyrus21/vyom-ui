@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
+import { card } from "@/components/ui/Page.tsx";
 import type { z } from "zod";
 import { ProductThumb } from "@/components/ui/ProductThumb.tsx";
 import { moneyText, priceRange } from "@/lib/money.ts";
@@ -13,10 +14,10 @@ import { stockText, type StockStatus } from "@/shared/stock-rules.ts";
 export type ProductListRow = z.infer<typeof productRow>;
 type Variant = ProductListRow["variants"][number];
 
-// The columns of a wide list: picture, name, category, price, stock, "Stock in", actions. The header in Stock uses them too.
+// The columns of a wide list: picture, name, category, price, stock, "Stock in", actions.
 // "Wide" is the list's own width (the @container in Stock), so it narrows when a detail opens beside it.
-export const ROW_COLUMNS = "@min-[52rem]:grid-cols-[44px_minmax(0,1fr)_8rem_9.5rem_9.5rem_5.5rem_2.75rem]";
-// Read out but not seen. Not `sr-only`: that class marks the column labels below.
+const ROW_COLUMNS = "@min-[52rem]:grid-cols-[46px_minmax(0,1fr)_8rem_9.5rem_9.5rem_5.5rem_2.75rem]";
+// Read out but not seen.
 const unseen = "absolute h-px w-px overflow-hidden [clip-path:inset(50%)]";
 
 const STATUS: Record<StockStatus, { label: string; className: string }> = {
@@ -24,7 +25,7 @@ const STATUS: Record<StockStatus, { label: string; className: string }> = {
   low: { label: "Low", className: "bg-warn-bg text-warn" },
   ok: { label: "In stock", className: "" },
 };
-const tag = "inline-block rounded-full px-2.5 py-0.5 text-[14px] font-medium";
+const tag = "inline-block rounded-tag px-2.5 py-0.5 text-[14px] font-medium";
 
 // The label is text, so the status is never shown by colour alone. Only Low and Out are marked for the eye.
 function StatusChip({ status }: { status: StockStatus | null }) {
@@ -110,13 +111,13 @@ export function ProductRow({
           if (!inner || !event.currentTarget.contains(inner)) onOpen();
         })
       }
-      className={`-mx-3 px-3 py-2.5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary-ink ${
+      className={`${card} px-3! py-2.5! focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary-ink ${
         onOpen ? "cursor-pointer" : ""
-      } ${chosen ? "rounded-[14px] bg-tint" : onOpen ? "hover:rounded-[14px] hover:bg-surface" : ""} ${highlighted ? "rounded-[14px] bg-surface ring-2 ring-inset ring-primary-ink" : ""}`}
+      } ${chosen || highlighted ? "ring-2 ring-primary-ink" : onOpen ? "transition-shadow hover:ring-ink/35" : ""}`}
     >
-      <div className={`grid grid-cols-[44px_minmax(0,1fr)_minmax(0,auto)_auto] items-center gap-x-3 ${ROW_COLUMNS}`}>
+      <div className={`grid grid-cols-[46px_minmax(0,1fr)_minmax(0,auto)_auto] items-center gap-x-3 ${ROW_COLUMNS}`}>
         <div className="row-span-2 @min-[52rem]:row-span-1">
-          <ProductThumb productId={row.id} name={row.name} photoVersion={row.photoVersion} size={44} tone={tone} />
+          <ProductThumb productId={row.id} name={row.name} photoVersion={row.photoVersion} size={46} tone={tone} />
         </div>
         <div className="col-start-2 min-w-0 @min-[52rem]:col-start-auto">
           {expandable ? (
@@ -125,13 +126,13 @@ export function ProductRow({
               aria-expanded={open}
               aria-controls={open ? variantsId : undefined}
               onClick={onToggle}
-              className="flex min-h-11 w-full min-w-0 items-center gap-1 text-left text-base font-medium text-ink"
+              className="flex min-h-11 w-full min-w-0 items-center gap-1 text-left text-[17px] font-semibold text-ink"
             >
               <span className={wrap}>{row.name}</span>
               {open ? <ChevronDown size={18} className="shrink-0 text-ink-muted" aria-hidden /> : <ChevronRight size={18} className="shrink-0 text-ink-muted" aria-hidden />}
             </button>
           ) : (
-            <p className={`text-base font-medium text-ink ${wrap}`}>{row.name}</p>
+            <p className={`text-[17px] leading-tight font-semibold text-ink ${wrap}`}>{row.name}</p>
           )}
         </div>
         <div className="col-start-2 flex min-w-0 flex-wrap items-baseline gap-x-2.5 text-[14px] @min-[52rem]:contents">
@@ -173,7 +174,7 @@ export function ProductRow({
               type="button"
               aria-label={`${quick} ${row.name}`}
               onClick={(event) => onStockIn(event.currentTarget)}
-              className="min-h-11 whitespace-nowrap rounded-full px-2 text-[15px] font-medium text-primary-ink"
+              className="min-h-11 whitespace-nowrap rounded-control px-2 text-[15px] font-medium text-primary-ink"
             >
               {quick}
             </button>

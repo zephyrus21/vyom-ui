@@ -170,7 +170,7 @@ export function BatchList({
                   <p className="text-[13px] text-ink-muted">
                     {b.expiryDate === null ? "No expiry date" : `Expires ${dateOf(b)}`}
                     {cameText(b) !== "" && ` · came ${dayText(b.cameOn)}`}
-                    {expired && <span className="ml-2 rounded-full bg-danger-bg px-2 py-0.5 font-bold text-danger">Expired</span>}
+                    {expired && <span className="ml-2 rounded-tag bg-danger-bg px-2 py-0.5 font-bold text-danger">Expired</span>}
                   </p>
                 </div>
                 {canExpiry && (

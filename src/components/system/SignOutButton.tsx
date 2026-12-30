@@ -7,7 +7,7 @@ import { signOut } from "@/lib/session.ts";
 import { toast } from "@/lib/ui-store.ts";
 
 // Usable outside SessionProvider too, such as on the error notice.
-export function SignOutButton({ iconOnly = false, className = "" }: { iconOnly?: boolean; className?: string }) {
+export function SignOutButton({ className = "" }: { className?: string }) {
   const [busy, setBusy] = useState(false);
 
   const onClick = async () => {
@@ -25,11 +25,10 @@ export function SignOutButton({ iconOnly = false, className = "" }: { iconOnly?:
       type="button"
       onClick={onClick}
       disabled={busy}
-      aria-label={iconOnly ? "Sign out" : undefined}
-      className={`press inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-ink/5 px-4 py-2.5 text-[15px] font-medium text-ink ${className}`}
+      className={`press inline-flex min-h-11 items-center justify-center gap-2 rounded-control bg-ink/5 px-4 py-2.5 text-[15px] font-medium text-ink ${className}`}
     >
       {busy ? <Loader2 size={18} className="animate-spin" /> : <LogOut size={18} strokeWidth={1.9} />}
-      {iconOnly ? null : "Sign out"}
+      Sign out
     </button>
   );
 }
