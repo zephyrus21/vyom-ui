@@ -102,7 +102,9 @@ export function PurchaseForm({ kind, supplierId, editing, onClose, onSaved, onSt
   const [picker, setPicker] = useState(0);
   const [options, setOptions] = useState<ProductDetail | null>(null);
   const [note, setNote] = useState("");
-  const [product, setProduct] = useState<{ id?: string } | null>(null);
+  // The last barcode scanned that no product has.
+  const [unknown, setUnknown] = useState("");
+  const [product, setProduct] = useState<{ id?: string; barcode?: string } | null>(null);
   const [other, setOther] = useState<string | null>(null);
   const [photos, setPhotos] = useState<{ blob: Blob; url: string }[]>([]);
   const [busy, setBusy] = useState(false);
@@ -284,11 +286,15 @@ export function PurchaseForm({ kind, supplierId, editing, onClose, onSaved, onSt
     }
   };
 
+  const noProductHas = (code: string) => `No product has the barcode ${code}. It was not added.`;
   const lookUp = async (code: string) => {
     try {
       const items = await findProducts({ search: code, sort: "name", offset: "0" }, purchaseUse(me.user));
       const row = items.find((r) => r.variants.some((v) => v.barcode === code));
-      if (!row) return setNote(`No product has the barcode ${code}. It was not added.`);
+      if (!row) {
+        setUnknown(code);
+        return setNote(noProductHas(code));
+      }
       await choose(row.id, row.variants.find((v) => v.barcode === code)!.id, true);
     } catch (failed) {
       setNote(`${code} was not added. ${messageOf(failed)}`);
@@ -537,6 +543,7 @@ export function PurchaseForm({ kind, supplierId, editing, onClose, onSaved, onSt
                   <ProductPicker
                     key={picker}
                     use={purchaseUse(me.user)}
+                    onNew={canCreate ? (barcode) => setProduct({ barcode }) : undefined}
                     onChoose={(row, variantId) => {
                       // Enter on a barcode (a scanner) counts one more; a press on a result gives a line of its own.
                       void choose(row.id, variantId, variantId !== null);
@@ -678,6 +685,11 @@ export function PurchaseForm({ kind, supplierId, editing, onClose, onSaved, onSt
                 <p role="status" className={note === "" ? "sr-only" : "text-[14px] font-medium text-ink [overflow-wrap:anywhere]"}>
                   {note}
                 </p>
+                {canCreate && note === noProductHas(unknown) && frozen === null && !busy && (
+                  <button type="button" aria-haspopup="dialog" onClick={(e) => (e.currentTarget.focus(), setProduct({ barcode: unknown }))} className={secondaryButton}>
+                    New product with this barcode
+                  </button>
+                )}
                 {frozen !== null && (
                   <FrozenLine frozen={frozen} busy={busy} lostAsk={asking === "lost"} close={requestClose} keepOpen={() => setAsking(null)} retry={() => void send(pending.current)} closeAfterLost={onClose} closeWarning="Your last try may have gone through. Close and check the purchases before you enter it again." />
                 )}
@@ -794,12 +806,17 @@ export function PurchaseForm({ kind, supplierId, editing, onClose, onSaved, onSt
           noOpening
           ownUse={!createsForSale}
           productId={product.id}
+          barcode={product.barcode}
           onClose={() => setProduct(null)}
           onDone={() => {}}
           onSaved={(id) => {
             products.current.delete(id);
             // A new product is saved again after its photo failed: it is on its line by then.
-            if (!product.id && !draft?.lines.some((l) => l.product.productId === id)) return void choose(id, null);
+            if (!product.id && !draft?.lines.some((l) => l.product.productId === id)) {
+              // The barcode it was made with is no longer one that nobody has.
+              if (product.barcode) setPicker((n) => n + 1);
+              return void choose(id, null);
+            }
             // A changed price: every line of the product shows it.
             void read(id).then(
               (d) => setDraft((now) => now && { ...now, lines: now.lines.map((l) => (l.product.productId === id ? { ...l, product: productOnLine(d, l.product.variantId, wholeUnit) } : l)) }),

@@ -2,6 +2,7 @@
 
 import { useState, type KeyboardEvent } from "react";
 import { partTitle, FieldNotes, inputClass, labelClass, secondaryButton } from "@/components/feature/settings/Field.tsx";
+import { CameraButton } from "./CameraButton.tsx";
 import { noSubmit } from "./next-field.ts";
 import { addBack, cards, fillAll, holderOf, keepStockHere, patchRow, removedRows, removeRow, rowName, MAX_ROWS, type Model, type Row } from "@/lib/product-model.ts";
 import type { RowErrors } from "@/lib/product-problems.ts";
@@ -57,7 +58,7 @@ export function RowFields({
     <>
       {!ownUse && <TextBox {...box("price", "price")} label={priceLabel} inputMode="decimal" />}
       {canCost && <TextBox {...box("costPrice", "cost")} label="Cost price" inputMode="decimal" />}
-      <TextBox {...box("barcode", "barcode")} label="Barcode" maxLength={64} onEnter={noSubmit} />
+      <TextBox {...box("barcode", "barcode")} label="Barcode" maxLength={64} onEnter={noSubmit} end={!frozen && <CameraButton onCode={(barcode) => patch({ barcode })} />} />
       {packsOn && !ownUse && <TextBox {...box("piecePrice", "piece-price")} label="Piece price (optional)" hint="Leave empty to divide the pack price by the pieces in it." inputMode="decimal" />}
       {showOpening && <TextBox {...box("openingQty", "opening")} {...(blocked && { error: openingClosed })} label="Opening stock" hint={openingHint} inputMode="decimal" />}
       {showOpening && tracksExpiry && <TextBox {...box("openingExpiry", "expiry")} label="Expiry date" hint="Leave empty for no date." type="date" />}

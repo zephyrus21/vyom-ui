@@ -44,6 +44,9 @@ export function fractionProblem(qty: string, o: { unit: string; wholeUnit: boole
 const BARCODE_LIKE = /^\d{8,}(\.\d*)?$/;
 export const barcodeProblem = (qty: string): string | null => (BARCODE_LIKE.test(qty.trim()) ? "That looks like a barcode. Enter the quantity again." : null);
 
+// What was searched for and not found may be a new barcode: in one piece, with a digit in it, and not as short as a size.
+export const looksLikeBarcode = (text: string): boolean => /^(?=.*\d)\S{4,64}$/.test(text);
+
 // What is wrong with a typed quantity, or null. The barcode message comes before every other.
 export function amountProblem(qty: string, o: { unit: string; wholeUnit: boolean; pieces: string | null }): string | null {
   const scanned = barcodeProblem(qty);

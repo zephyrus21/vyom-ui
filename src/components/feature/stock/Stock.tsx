@@ -14,7 +14,7 @@ import { card, Page, useMedia } from "@/components/ui/Page.tsx";
 import { useBranch } from "@/lib/branch-store.ts";
 import { ApiError, api, messageOf } from "@/lib/api.ts";
 import { moneyText } from "@/lib/money.ts";
-import { rightFor, shortText } from "@/lib/stock-form.ts";
+import { looksLikeBarcode, rightFor, shortText } from "@/lib/stock-form.ts";
 import { toast } from "@/lib/ui-store.ts";
 import { toneOf } from "@/lib/tone.ts";
 import { hasPermission, type PermissionKey } from "@/shared/permissions.ts";
@@ -25,6 +25,7 @@ import { ImportModal } from "./ImportModal.tsx";
 import { ProductDetail } from "./ProductDetail.tsx";
 import { StockInModal } from "./StockInModal.tsx";
 import { StockOutModal } from "./StockOutModal.tsx";
+import { CameraButton } from "./CameraButton.tsx";
 import { CorrectCountModal } from "./CorrectCount.tsx";
 import { ConsumableView, UsedThisMonth } from "@/components/feature/consumables/ConsumableView.tsx";
 import { CountForm } from "@/components/feature/consumables/CountForm.tsx";
@@ -46,7 +47,7 @@ type Loaded = {
 type Shop = { branchId: string | null; categories: Category[]; usesExpiry: boolean };
 // What the row menu and the header buttons ask for.
 export type StockDialog =
-  | { kind: "product"; productId?: string }
+  | { kind: "product"; productId?: string; barcode?: string }
   | { kind: "stockIn"; productId?: string }
   | { kind: "stockOut"; productId?: string }
   | { kind: "count"; productId: string }
@@ -355,7 +356,9 @@ export function Stock({ initialStatus = null, own, openId = null, takeIn = false
   const takeScan = (text: string, complete: boolean) => {
     lateScan.current = { complete };
     setTyped(text);
-    if (!complete) return;
+    if (complete) searchNow(text);
+  };
+  const searchNow = (text: string) => {
     setFound(null);
     openOnLoad.current = true;
     setQuery((q) => ({ ...q, search: text }));
@@ -651,7 +654,7 @@ export function Stock({ initialStatus = null, own, openId = null, takeIn = false
       <Filters
         id="stock"
         search={
-          <>
+          <div className="relative">
             <label htmlFor="stock-search" className="sr-only">
               Search or scan
             </label>
@@ -665,9 +668,15 @@ export function Stock({ initialStatus = null, own, openId = null, takeIn = false
               maxLength={120}
               placeholder="Search or scan…"
               autoComplete="off"
-              className={`${inputClass} min-h-12 w-full !px-5`}
+              className={`${inputClass} min-h-12 w-full !pr-14 !pl-5`}
             />
-          </>
+            <CameraButton
+              onCode={(code) => {
+                setTyped(code);
+                searchNow(code);
+              }}
+            />
+          </div>
         }
         quick={
           <>
@@ -736,9 +745,17 @@ export function Stock({ initialStatus = null, own, openId = null, takeIn = false
         <div aria-busy={busy} className={`space-y-3 transition-opacity ${stale ? "opacity-60" : ""}`}>
           {shown.list.items.length === 0 ? (
             filtered ? (
-              <button type="button" onClick={clearFilters} className={secondaryButton}>
-                Clear filters
-              </button>
+              <div className="flex flex-wrap gap-2.5">
+                {current !== null && may("create") && query.categoryId === "" && query.status === null && looksLikeBarcode(query.search) && (
+                  <button type="button" onClick={(e) => (e.currentTarget.focus(), setDialog({ kind: "product", barcode: query.search }))} className={primaryButton}>
+                    <Plus size={18} aria-hidden />
+                    {`Add ${isOwn ? "consumable" : "product"} with this barcode`}
+                  </button>
+                )}
+                <button type="button" onClick={clearFilters} className={secondaryButton}>
+                  Clear filters
+                </button>
+              </div>
             ) : (
               <div className="max-w-prose space-y-1 text-[14px] text-ink-muted">
                 {isOwn && <p>A consumable is something the shop uses up and never sells, such as carry bags, till rolls or cleaning supplies.</p>}
@@ -915,7 +932,7 @@ export function Stock({ initialStatus = null, own, openId = null, takeIn = false
 
       {dialog?.kind === "use" && <UseForm productId={dialog.productId} onClose={() => setDialog(null)} onDone={reload} onScanned={takeScan} />}
       {dialog?.kind === "countAll" && <CountForm onClose={() => setDialog(null)} onSaved={reload} />}
-      {dialog?.kind === "product" && <ProductModal ownUse={isOwn} productId={dialog.productId} onClose={() => setDialog(null)} onDone={reload} />}
+      {dialog?.kind === "product" && <ProductModal ownUse={isOwn} productId={dialog.productId} barcode={dialog.barcode} onClose={() => setDialog(null)} onDone={reload} />}
       {dialog?.kind === "import" && <ImportModal onClose={() => setDialog(null)} onDone={reload} />}
       {dialog?.kind === "stockIn" && <StockInModal productId={dialog.productId} onClose={() => setDialog(null)} onDone={reload} onScanned={takeScan} />}
       {dialog?.kind === "stockOut" && <StockOutModal productId={dialog.productId} onClose={() => setDialog(null)} onDone={reload} onScanned={takeScan} />}

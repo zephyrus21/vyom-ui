@@ -11,13 +11,14 @@ import { useBranch } from "@/lib/branch-store.ts";
 import { blankDraft, canonical, draftFrom, savedAs, toBody, type Detail, type Draft } from "@/lib/product-form.ts";
 import { hasProblems, problemsOf, stillThere, CHECK, type Problems } from "@/lib/product-problems.ts";
 import { rightFor } from "@/lib/stock-form.ts";
-import { addBack, commitTyped, sentRows, unfinished, willDelete, FINISH_OPTIONS } from "@/lib/product-model.ts";
+import { addBack, commitTyped, isTable, patchRow, sentRows, unfinished, willDelete, FINISH_OPTIONS } from "@/lib/product-model.ts";
 import { toast } from "@/lib/ui-store.ts";
 import { hasPermission } from "@/shared/permissions.ts";
 import { settingsResponse } from "@/shared/product-schemas.ts";
 import type { z } from "zod";
 import { ProductFields, type Lists, type Settings } from "./ProductFields.tsx";
 import { findProducts, purchaseUse } from "./ProductPicker.tsx";
+import { TYPED, useScanKeys } from "./scanKeys.ts";
 import { ProductNotice, WillBeDeleted, type Notice, type Question } from "./ProductNotice.tsx";
 import type { PhotoChange } from "./PhotoField.tsx";
 
@@ -50,8 +51,9 @@ const typedBeyondName = (v: Draft, blank: Draft) => canonical({ ...v, name: "" }
 // Adds a product, or edits one. Saves send the stored version; a conflict is shown until the product is reloaded.
 // After a lost answer the form is frozen: only the same request again, or closing, goes on.
 // `onSaved` hears which product was saved, for a form that puts it on a line.
+// `barcode`: a new product starts with it.
 // `noOpening`: from a purchase, which brings the stock itself: typed here too it would count twice.
-export function ProductModal({ productId, onClose, onDone, onSaved, noOpening = false, ownUse = false }: { productId?: string; onClose: () => void; onDone: () => void; onSaved?: (id: string) => void; noOpening?: boolean; ownUse?: boolean }) {
+export function ProductModal({ productId, onClose, onDone, onSaved, barcode, noOpening = false, ownUse = false }: { productId?: string; onClose: () => void; onDone: () => void; onSaved?: (id: string) => void; barcode?: string; noOpening?: boolean; ownUse?: boolean }) {
   const { me, refresh } = useSession();
   const activeBranchId = useBranch((state) => state.activeBranchId);
   const can = (key: Parameters<typeof hasPermission>[1]) => hasPermission(me.user, key);
@@ -112,11 +114,11 @@ export function ProductModal({ productId, onClose, onDone, onSaved, noOpening = 
           setLoadError(null);
           const form = product ? draftFrom(product) : blankDraft(lists.units[0]?.id ?? "", ownUse);
           setBase({ detail: product, form });
-          setValues(form);
+          setValues(barcode ? { ...form, model: patchRow(form.model, form.model.rows[0]!.key, { barcode }) } : form);
         },
         (failure: unknown) => setLoadError(messageOf(failure)),
       ),
-    [initialId, ownUse, setBase, setLoadError, setLoaded, setValues],
+    [initialId, ownUse, barcode, setBase, setLoadError, setLoaded, setValues],
   );
   useEffect(() => {
     void load();
@@ -154,6 +156,19 @@ export function ProductModal({ productId, onClose, onDone, onSaved, noOpening = 
     if (patch.name !== undefined) dropOpenError();
     setValues((v) => (v === null ? v : { ...v, ...patch }));
   };
+  // A scan is the product's barcode, whatever has the focus. With several combinations it is that of the one it was made in.
+  useScanKeys({
+    held: () => !document.activeElement?.matches(TYPED),
+    judgeAtEnter: (at) => !at.id.startsWith("barcode-"),
+    onScan: (code) => {
+      if (values === null || frozen || question !== null || code.length < 4) return;
+      const card = document.activeElement?.closest('[aria-labelledby^="card-"]')?.getAttribute("aria-labelledby")?.slice("card-".length);
+      const row = isTable(values.model) ? card : values.model.rows[0]!.key;
+      if (row === undefined) return toast(`${code} was not used. Press the barcode box of a combination, then scan it again.`, "info");
+      set({ model: patchRow(values.model, row, { barcode: code }) });
+      toast(`Barcode ${code} filled in.`, "info");
+    },
+  });
   // A picture that is dropped takes the message about saving it along.
   const choosePhoto = (next: PhotoChange) => {
     if (frozen) return;

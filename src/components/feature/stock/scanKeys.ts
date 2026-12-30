@@ -9,7 +9,8 @@ import { useEffect, useRef, type RefObject } from "react";
 export type KeyRules = {
   held: () => boolean;
   onScan: (text: string) => void;
-  onFieldEnter: (field: HTMLInputElement) => void;
+  // Left out: Enter does what the form itself has it do.
+  onFieldEnter?: (field: HTMLInputElement) => void;
   // Another reader of keys is in charge: do nothing.
   off?: boolean;
   // For a form where no field is to take a scan. Three keys as fast as a scanner's are one: the field gets back what it
@@ -160,6 +161,7 @@ export function useScanKeys(rules: KeyRules) {
         // Enter in a field or a list would submit the form by itself. The search box has its own Enter. A list keeps
         // the focus, so that one more Enter does not save either.
         const field = event.target;
+        if (!onFieldEnter) return;
         if (field instanceof HTMLSelectElement) stop();
         else if (field instanceof HTMLInputElement && field.type !== "search" && field.form !== null) {
           stop();
@@ -198,7 +200,7 @@ export function useScanKeys(rules: KeyRules) {
   };
 }
 
-const TYPED = 'input:not([type="radio"], [type="checkbox"]), textarea, select';
+export const TYPED = 'input:not([type="radio"], [type="checkbox"]), textarea, select';
 const SCANNED = "A barcode was scanned. It was not used here.";
 
 // A form that takes no scan at all (a return, a cancel, a customer's account): a scanner's Enter is never a press of

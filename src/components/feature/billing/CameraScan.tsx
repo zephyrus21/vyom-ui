@@ -21,8 +21,8 @@ function whyNot(error: unknown): string {
 type Torch = { getCapabilities?: () => { torch?: boolean }; applyConstraints?: (c: unknown) => Promise<void> };
 
 /** The phone's camera over the whole screen. Each barcode it sees goes to `onScan`, and it stays open for the next.
- *  `children`: what came of the last one. */
-export function CameraScan({ onScan, onClose, done, children }: { onScan: (code: string) => void; onClose: () => void; done: string; children?: ReactNode }) {
+ *  `children`: what came of the last one. `hint`: what to do, under the frame. */
+export function CameraScan({ onScan, onClose, done, hint = "Keep scanning: each one goes on the bill", children }: { onScan: (code: string) => void; onClose: () => void; done: string; hint?: string; children?: ReactNode }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const [state, setState] = useState<"starting" | "on" | { error: string }>("starting");
@@ -161,7 +161,7 @@ export function CameraScan({ onScan, onClose, done, children }: { onScan: (code:
                 ))}
                 <i className="scan-line absolute inset-x-3.5 top-1/2 h-[3px] rounded-full bg-glow shadow-[0_0_18px_var(--color-glow)]" />
               </div>
-              <p className="relative text-[15px] [text-shadow:0_1px_3px_black]">Keep scanning: each one goes on the bill</p>
+              <p className="relative text-[15px] [text-shadow:0_1px_3px_black]">{hint}</p>
             </>
           )}
         </div>

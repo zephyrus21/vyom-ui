@@ -3,12 +3,13 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { Loader2 } from "lucide-react";
 import type { z } from "zod";
-import { inputClass, labelClass } from "@/components/feature/settings/Field.tsx";
+import { inputClass, labelClass, secondaryButton } from "@/components/feature/settings/Field.tsx";
 import { api, messageOf } from "@/lib/api.ts";
-import { variantLabel } from "@/lib/stock-form.ts";
+import { looksLikeBarcode, variantLabel } from "@/lib/stock-form.ts";
 import { hasPermission, type Access } from "@/shared/permissions.ts";
 import type { productListResponse, productRow } from "@/shared/product-schemas.ts";
 import { stockText } from "@/shared/stock-rules.ts";
+import { CameraButton } from "./CameraButton.tsx";
 
 type Row = z.infer<typeof productRow>;
 type Query = { text: string; nonce: number };
@@ -59,11 +60,14 @@ export function ProductPicker({
   onNewInput,
   start,
   use = "sale",
+  onNew,
 }: {
   onChoose: (row: Row, variantId: string | null, text: string) => void;
   onNewInput?: () => void;
   start?: PickerStart;
   use?: Use;
+  /** Makes a new product with a barcode that no product has. */
+  onNew?: (barcode: string) => void;
 }) {
   const inputId = useId();
   const hintId = `${inputId}-hint`;
@@ -121,7 +125,9 @@ export function ProductPicker({
     if (event.key !== "Enter") return;
     event.preventDefault();
     event.currentTarget.select();
-    const text = typed.trim();
+    searchNow(typed.trim());
+  };
+  const searchNow = (text: string) => {
     if (text === "") return;
     const next = { text, nonce: query.nonce + 1 };
     chooser.current = next;
@@ -139,22 +145,31 @@ export function ProductPicker({
       <label htmlFor={inputId} className={labelClass}>
         Product or barcode
       </label>
-      <input
-        ref={inputRef}
-        id={inputId}
-        type="search"
-        value={typed}
-        onChange={(event) => {
-          chooser.current = null;
-          onNewInput?.();
-          setTyped(event.target.value);
-        }}
-        onKeyDown={onKeyDown}
-        maxLength={120}
-        autoComplete="off"
-        aria-describedby={hintId}
-        className={`${inputClass} w-full`}
-      />
+      <div className="relative">
+        <input
+          ref={inputRef}
+          id={inputId}
+          type="search"
+          value={typed}
+          onChange={(event) => {
+            chooser.current = null;
+            onNewInput?.();
+            setTyped(event.target.value);
+          }}
+          onKeyDown={onKeyDown}
+          maxLength={120}
+          autoComplete="off"
+          aria-describedby={hintId}
+          className={`${inputClass} w-full pr-14!`}
+        />
+        <CameraButton
+          onCode={(code) => {
+            onNewInput?.();
+            setTyped(code);
+            searchNow(code);
+          }}
+        />
+      </div>
       <p id={hintId} className="mt-1.5 text-[13px] text-ink-muted">
         Type a name, or scan a barcode.
       </p>
@@ -169,6 +184,11 @@ export function ProductPicker({
         </p>
       )}
       {shown !== null && shown.items.length === 0 && <p className="mt-2 text-[14px] text-ink-muted">No products match.</p>}
+      {shown !== null && shown.items.length === 0 && onNew && looksLikeBarcode(query.text) && (
+        <button type="button" onClick={(e) => (e.currentTarget.focus(), onNew(query.text))} className={`${secondaryButton} mt-2`}>
+          New product with this barcode
+        </button>
+      )}
       {shown !== null && shown.items.length > 0 && (
         <ul className="mt-2 divide-y divide-line-soft rounded-xl border border-line bg-panel">
           {shown.items.map((row) => !row.countsStock ? (

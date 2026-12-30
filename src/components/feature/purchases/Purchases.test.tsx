@@ -202,6 +202,18 @@ describe("a new purchase", () => {
     expect(named("Quantity of Nails").value).toBe("1");
     expect(text()).toContain("New purchase");
   });
+
+  it("makes a new product of a scanned barcode that nobody has, and puts it on a line", async () => {
+    await newPurchase({
+      "GET /products": (_i, url) => json(200, url.searchParams.get("search") === "SHOE-BLK-6" ? { total: 1, items: [{ ...shoeRow(), matchedBarcode: true }] } : { total: 0, items: [] }),
+      "GET /product-details/labels": json(200, { items: [] }),
+    });
+    act(() => named(`Price of ${NAME}`).focus());
+    await scanIn("8901234567890");
+    expect(text()).toContain("No product has the barcode 8901234567890.");
+    await press("New product with this barcode", dialog());
+    expect((field(dialog(), "Barcode") as HTMLInputElement).value).toBe("8901234567890");
+  });
 });
 
 describe("paid now", () => {
