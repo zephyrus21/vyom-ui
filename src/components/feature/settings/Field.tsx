@@ -16,7 +16,7 @@ export const secondaryButton = `${button} bg-panel text-ink ring-ink/20`;
 /** Opens the question before something is deleted or cancelled. */
 export const dangerButton = `${button} bg-panel text-danger ring-danger/40`;
 /** Deletes or cancels it. */
-export const dangerSubmit = `${button} bg-danger text-white ring-ink/10`;
+export const dangerSubmit = `${button} bg-danger text-panel ring-ink/10`;
 
 // Attributes for the control: which notes describe it, and whether it is invalid.
 export function fieldAria(id: string, { hint, error }: { hint?: string; error?: string | null }) {

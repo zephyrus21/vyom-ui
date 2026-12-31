@@ -4,6 +4,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Loader2 } from "lucide-react";
 import { useSession } from "@/components/system/SessionProvider.tsx";
 import { api, messageOf } from "@/lib/api.ts";
+import { useDark } from "@/lib/look.ts";
 import { toast } from "@/lib/ui-store.ts";
 import { DEFAULT_THEME, THEME_PRESETS, themeTokens, type Theme } from "@/shared/theme.ts";
 import type { Shop } from "@/shared/schemas.ts";
@@ -15,9 +16,9 @@ const TOKEN_PROPERTIES = Object.keys(themeTokens(DEFAULT_THEME)).map((name) => `
 
 // The preview sets the page's custom properties from the same tokens the server prints. Clearing them lets the
 // saved theme in the page's own style element show again.
-export function applyTheme(theme: Theme): void {
+export function applyTheme(theme: Theme, dark: boolean): void {
   const style = document.documentElement.style;
-  for (const [name, value] of Object.entries(themeTokens(theme))) style.setProperty(`--color-${name}`, value);
+  for (const [name, value] of Object.entries(themeTokens(theme, dark))) style.setProperty(`--color-${name}`, value);
 }
 
 export function clearTheme(): void {
@@ -31,6 +32,7 @@ export function ThemeCard() {
   const { me, updateMe, refresh } = session;
   const saved = me.shop.theme;
   const form = useSavedForm<Theme>(saved);
+  const dark = useDark();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const draft = form.values;
@@ -40,8 +42,8 @@ export function ThemeCard() {
   // saved style is used. Leaving the card restores the saved colours too.
   useEffect(() => {
     if (!dirty) clearTheme();
-    else applyTheme({ primary, background });
-  }, [primary, background, dirty]);
+    else applyTheme({ primary, background }, dark);
+  }, [primary, background, dirty, dark]);
   useEffect(() => clearTheme, []);
 
   const cancel = () => {

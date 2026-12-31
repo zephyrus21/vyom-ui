@@ -24,7 +24,7 @@ export function Counts({ keys, className = "" }: { keys: string[]; className?: s
   ].filter((w) => w.count > 0 && keys.includes(w.key));
   if (waits.length === 0) return null;
   return (
-    <span aria-label={waits.map((w) => w.label).join(", ")} className={`num rounded-full bg-warn-bg px-1.5 text-[12px] font-medium text-warn ${className}`}>
+    <span aria-label={waits.map((w) => w.label).join(", ")} className={`num rounded-full bg-warn-bg dark:bg-warn px-1.5 text-[12px] font-medium text-warn dark:text-warn-bg ${className}`}>
       {waits.reduce((sum, w) => sum + w.count, 0)}
     </span>
   );

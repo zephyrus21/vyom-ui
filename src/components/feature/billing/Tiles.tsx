@@ -134,7 +134,7 @@ export function Tiles({
         <div role="group" aria-label="View" className="ml-auto flex shrink-0 rounded-control bg-surface-dark p-[3px]">
           {([["tiles", "Tiles", LayoutGrid], ["list", "List", List]] as const).map(([value, label, Icon]) => (
             // Icons only below a phone's sm width, so the row keeps its categories in view; the name is still read out.
-            <button key={value} type="button" aria-pressed={view === value} onClick={() => choose(value)} className="flex min-h-11 min-w-11 items-center justify-center gap-[7px] rounded-segment px-3 font-semibold text-ink-muted sm:px-[15px] aria-pressed:bg-panel aria-pressed:text-ink aria-pressed:shadow-sm">
+            <button key={value} type="button" aria-pressed={view === value} onClick={() => choose(value)} className="flex min-h-11 min-w-11 items-center justify-center gap-[7px] rounded-segment px-3 font-semibold text-ink-muted sm:px-[15px] aria-pressed:bg-panel dark:aria-pressed:bg-ink/15 aria-pressed:text-ink aria-pressed:shadow-sm">
               <Icon size={18} aria-hidden />
               <span className="sr-only sm:not-sr-only">{label}</span>
             </button>

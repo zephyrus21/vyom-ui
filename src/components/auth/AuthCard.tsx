@@ -20,7 +20,7 @@ export function AuthCard({
 }) {
   // The shop's colour (the default one without a shop) with one white sheet on it.
   return (
-    <main className="flex min-h-dvh items-center justify-center bg-primary p-4 sm:p-6">
+    <main className="flex min-h-dvh items-center justify-center bg-primary dark:bg-surface p-4 sm:p-6">
       {shop && <ThemeStyle theme={shop.theme} />}
       <AppManifest slug={shop?.slug ?? null} theme={shop?.theme ?? DEFAULT_THEME} />
       <div className="w-full min-w-0 max-w-[420px] rounded-[28px] bg-panel p-7 ring-1 ring-line sm:p-10">

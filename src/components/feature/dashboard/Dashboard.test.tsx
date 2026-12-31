@@ -873,7 +873,7 @@ describe("today by the hour", () => {
     await act(() => new Promise((done) => setTimeout(done, 1000)));
     const fills = [...card("today").querySelectorAll("path.recharts-rectangle")].map((p) => p.getAttribute("fill"));
     expect(fills).toContain("var(--color-primary)");
-    expect(fills).toContain("color-mix(in oklab, var(--color-primary) 26%, white)");
+    expect(fills).toContain("color-mix(in oklab, var(--color-primary) 26%, var(--color-panel))");
     expect(card("today").className).not.toContain("dark-panel");
   });
 });
@@ -886,7 +886,7 @@ describe("how it was paid", () => {
     expect(paid.querySelector('[role="group"]')!.textContent).toContain("40bills");
     expect([...paid.querySelectorAll("dl > div")].map((d) => d.textContent)).toEqual(["Cash₹8,120", "UPI₹7,240", "Udhaar₹550"]);
     expect(paid.querySelectorAll(".recharts-pie-sector")).toHaveLength(3);
-    expect(paid.querySelectorAll<HTMLElement>("[data-dot]")[2]!.style.background).toBe("var(--color-warn-bg)");
+    expect(paid.querySelectorAll<HTMLElement>("[data-dot]")[2]!.style.background).toBe("var(--color-udhaar)");
   });
 
   it("draws the ring for one way too, and says so when nothing was paid", async () => {

@@ -2,6 +2,7 @@ import "./globals.css";
 import type { Metadata, Viewport } from "next";
 import { Anek_Latin, Figtree } from "next/font/google";
 import { ServiceWorkerRegistrar } from "@/components/system/ServiceWorkerRegistrar.tsx";
+import { LOOK_SCRIPT } from "@/lib/look-script.ts";
 import { ToastHost } from "@/components/system/ToastHost.tsx";
 
 const anek = Anek_Latin({
@@ -35,7 +36,11 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${anek.variable} ${figtree.variable}`}>
+    // The script adds data-theme before React takes over.
+    <html lang="en" suppressHydrationWarning className={`${anek.variable} ${figtree.variable}`}>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: LOOK_SCRIPT }} />
+      </head>
       <body>
         {children}
         <ToastHost />

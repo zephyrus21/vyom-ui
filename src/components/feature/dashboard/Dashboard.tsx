@@ -23,10 +23,10 @@ const LEFT: Card[] = ["earned", "days", "categories", "bills"];
 
 // What is done most, a press away: all that one may do on a computer, the first two on a phone.
 const SHORTCUTS: { needs: PermissionKey; also?: PermissionKey; href: string; label: string; tone: string; Icon: LucideIcon }[] = [
-  { needs: "bill.create", href: "/billing", label: "New bill", tone: "bg-[#dcebfa] text-[#1d5fa8]", Icon: ReceiptText },
-  { needs: "stock.in", also: "stock.view", href: "/stock?do=in", label: "Stock in", tone: "bg-[#dff0d9] text-[#2d6b2a]", Icon: PackagePlus },
-  { needs: "credit.receive", href: "/customers?tab=udhaar", label: "Receive udhaar", tone: "bg-[#ffedc2] text-[#6b4700]", Icon: HandCoins },
-  { needs: "expense.create", href: "/expenses?do=add", label: "Add expense", tone: "bg-[#f7dcea] text-[#97346a]", Icon: WalletCards },
+  { needs: "bill.create", href: "/billing", label: "New bill", tone: "bg-[#dcebfa] text-[#1d5fa8] dark:bg-[#1b3450] dark:text-[#a9cdf5]", Icon: ReceiptText },
+  { needs: "stock.in", also: "stock.view", href: "/stock?do=in", label: "Stock in", tone: "bg-[#dff0d9] text-[#2d6b2a] dark:bg-[#20381f] dark:text-[#a5d89d]", Icon: PackagePlus },
+  { needs: "credit.receive", href: "/customers?tab=udhaar", label: "Receive udhaar", tone: "bg-[#ffedc2] text-[#6b4700] dark:bg-[#43330f] dark:text-[#ffd67a]", Icon: HandCoins },
+  { needs: "expense.create", href: "/expenses?do=add", label: "Add expense", tone: "bg-[#f7dcea] text-[#97346a] dark:bg-[#452337] dark:text-[#f3b0d2]", Icon: WalletCards },
 ];
 
 // Until the browser says whether the screen is wide, only the empty sheet is drawn: a card that asks the API must not be

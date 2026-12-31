@@ -93,5 +93,42 @@ describe("the dark parts", () => {
     for (const ground of [dark("deep"), dark("deep-2"), over(dark("deep-2"), 0.08)]) expect(contrast(over(ground, muted), ground)).toBeGreaterThanOrEqual(4.5);
     // The buttons that lie on it.
     expect(contrast("#ffffff", mix(dark("deep-2"), Number(share) / 100, to))).toBeGreaterThanOrEqual(4.5);
+    // The card itself, in the light and in the dark.
+    for (const night of [false, true]) {
+      const [L, x, y] = lab(themeTokens({ primary: shop, background: "#ffffff" }, night).primary);
+      const card = (name: string) => {
+        const [, l, cap, c] = globals().match(new RegExp(`--color-${name}: oklch\\(from var\\(--color-primary\\) min\\(l \\* ([\\d.]+), ([\\d.]+)\\) calc\\(c \\* ([\\d.]+)\\) h\\)`))!.map(Number);
+        return hexOf([Math.min(L * l, cap), x * c, y * c]);
+      };
+      for (const ground of [card("deep"), card("deep-2"), over(card("deep-2"), 0.08)]) expect(contrast(over(ground, muted), ground)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast("#ffffff", mix(card("deep-2"), Number(share) / 100, to))).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+});
+
+describe("the dark look", () => {
+  const theme = { primary: "#1f5f99", background: "#fdf6ee" };
+  const block = () => globals().slice(globals().indexOf(':root[data-theme="dark"] {'));
+  const dark = (name: string) => block().match(new RegExp(`--color-${name}: (#[0-9a-f]{6});`))![1];
+
+  it("is printed after the light one, for screens only: paper stays light", () => {
+    const [light, night] = themeCss(theme).split("@media screen");
+    expect(light).toContain(`--color-panel: ${themeTokens(theme).panel};`);
+    expect(night).toContain(':root[data-theme="dark"]');
+    for (const [name, value] of Object.entries(themeTokens(theme, true))) expect(night).toContain(`--color-${name}: ${value};`);
+  });
+
+  it("holds the default theme's dark tokens in globals.css", () => {
+    for (const [name, value] of Object.entries(themeTokens(DEFAULT_THEME, true))) expect(dark(name), name).toBe(value);
+  });
+
+  it("has status words that read on their own ground, on the page and on a card, and chart parts that stand out", () => {
+    const t = themeTokens(DEFAULT_THEME, true);
+    for (const name of ["success", "danger", "warn"]) {
+      for (const ground of [dark(`${name}-bg`), t.panel, t.surface]) expect(contrast(dark(name), ground), `${name} on ${ground}`).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(t.ink, dark(`${name}-bg`)), name).toBeGreaterThanOrEqual(4.5);
+    }
+    for (const name of ["udhaar", "chart-card", "chart-rest"]) expect(contrast(dark(name), t.panel), name).toBeGreaterThanOrEqual(3);
+    for (const n of [1, 2, 3, 4, 5]) expect(contrast(globals().match(new RegExp(`--color-chart-${n}: (#[0-9a-f]{6});`))![1], t.panel)).toBeGreaterThanOrEqual(3);
   });
 });

@@ -3,6 +3,7 @@ import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SessionProvider } from "@/components/system/SessionProvider.tsx";
 import { apiError, button, field, json, makeMe, mount, typeInto } from "@/test/dom.tsx";
+import { themeTokens } from "@/shared/theme.ts";
 import { ThemeCard } from "./ThemeCard.tsx";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
@@ -48,6 +49,19 @@ describe("ThemeCard preview", () => {
     expect(primary()).toBe("");
     expect(field(document.body, "Main colour").value).toBe("#1f5f99");
     expect(document.body.textContent).toContain("Something went wrong.");
+  });
+});
+
+describe("ThemeCard in the dark", () => {
+  it("previews the shades for the look on screen, also when that changes", async () => {
+    const panel = () => document.documentElement.style.getPropertyValue("--color-panel");
+    renderCard();
+    typeInto(field(document.body, "Main colour"), "#1f5f99");
+    expect(panel()).toBe("#ffffff");
+    await act(async () => void (document.documentElement.dataset.theme = "dark"));
+    expect(panel()).toBe(themeTokens({ primary: "#1f5f99", background: "#fdf6ee" }, true).panel);
+    await act(async () => void delete document.documentElement.dataset.theme);
+    expect(panel()).toBe("#ffffff");
   });
 });
 

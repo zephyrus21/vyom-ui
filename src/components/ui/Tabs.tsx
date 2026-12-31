@@ -45,7 +45,7 @@ export function Switch<T extends string | number>({ label, options, value, onPic
           type="button"
           aria-pressed={value === key}
           onClick={(e) => (e.currentTarget.focus(), onPick(key))}
-          className="min-h-11 rounded-segment px-3 text-[15px] font-medium text-ink-muted hover:text-ink aria-pressed:bg-panel aria-pressed:font-semibold aria-pressed:text-ink aria-pressed:shadow-sm"
+          className="min-h-11 rounded-segment px-3 text-[15px] font-medium text-ink-muted hover:text-ink aria-pressed:bg-panel dark:aria-pressed:bg-ink/15 aria-pressed:font-semibold aria-pressed:text-ink aria-pressed:shadow-sm"
         >
           {text}
         </button>

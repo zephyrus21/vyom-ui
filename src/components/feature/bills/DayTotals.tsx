@@ -92,7 +92,7 @@ export function DayTotals({ date, today, version }: { date: string; today: strin
         ...(isZero(s.billPayments.credit) ? [] : [["Paid with credit the shop held", s.billPayments.credit] as [string, string]]),
       ]
     : [];
-  const legend: [string, string, string][] = s ? [...WAYS.map(([way, name], i): [string, string, string] => [name, s.net[way], SHADES[i]!]), ["Given on udhaar", s.billPayments.udhaar, "bg-warn-bg ring-1 ring-warn/40"]] : [];
+  const legend: [string, string, string][] = s ? [...WAYS.map(([way, name], i): [string, string, string] => [name, s.net[way], SHADES[i]!]), ["Given on udhaar", s.billPayments.udhaar, "bg-udhaar ring-1 ring-warn/40"]] : [];
 
   return (
     <section aria-label="Taken in the day" className="dark-panel on-dark mb-[11px] space-y-3 rounded-[18px] px-[18px] py-4 lg:px-[22px] lg:py-5">

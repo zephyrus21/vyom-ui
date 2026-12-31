@@ -392,7 +392,7 @@ function Hours({ asked }: { asked: Asked }) {
               label={`Sales by hour, today beside ${last}`}
               currency={currency}
               series={data.before === null ? ["Today"] : ["Today", `Last ${weekday(day)}`]}
-              colors={data.before === null ? ["var(--color-primary)"] : ["var(--color-primary)", "color-mix(in oklab, var(--color-primary) 26%, white)"]}
+              colors={data.before === null ? ["var(--color-primary)"] : ["var(--color-primary)", "color-mix(in oklab, var(--color-primary) 26%, var(--color-panel))"]}
               height={140}
               items={data.hours.map((h) => ({ key: String(h.hour), short: String(h.hour % 12 || 12), name: hourText(h.hour), values: data.before === null ? [h.sales] : [h.sales, h.before] }))}
             />
@@ -464,8 +464,8 @@ function Days({ asked }: Props) {
 const WAY_COLOR = {
   cash: "var(--color-primary)",
   upi: "color-mix(in oklab, var(--color-primary) 45%, white)",
-  card: "#4a5257",
-  udhaar: "var(--color-warn-bg)",
+  card: "var(--color-chart-card)",
+  udhaar: "var(--color-udhaar)",
   credit: "var(--color-chart-rest)",
   exchange: "var(--color-line)",
 } as const;

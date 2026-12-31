@@ -23,7 +23,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   } catch (error) {
     logFailure("GET", "/platform/me", error);
     return (
-      <main className="flex min-h-dvh items-center justify-center bg-primary p-4">
+      <main className="flex min-h-dvh items-center justify-center bg-primary dark:bg-surface p-4">
         <div className="w-full max-w-[420px] space-y-5 rounded-[28px] bg-panel p-7 text-center ring-1 ring-line">
           <p role="alert" className="text-[15px] font-medium text-ink">
             {messageOf(error)}

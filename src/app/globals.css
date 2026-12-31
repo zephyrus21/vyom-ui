@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 /* The default theme. ThemeStyle replaces these at run time with each shop's colours.
  * Keep these values equal to themeTokens(DEFAULT_THEME): a test checks them. */
@@ -30,6 +31,8 @@
   /* Yellow is udhaar; a warning shares it and always has its word. */
   --color-warn: #4d3300;
   --color-warn-bg: #ffdf94;
+  /* Udhaar as a part of a chart. */
+  --color-udhaar: #ffdf94;
 
   /* The parts of a chart, the same for every shop: in this order colour-blind readers can tell neighbours apart. */
   --color-chart-1: #257de0;
@@ -38,6 +41,7 @@
   --color-chart-4: #f2a600;
   --color-chart-5: #ee7fac;
   --color-chart-rest: #9aa1a7;
+  --color-chart-card: #4a5257;
 
   /* Corners: what is pressed or filled in, a part of a toggle within it, a choice in a row, and a small mark on a row. */
   --radius-control: 14px;
@@ -47,6 +51,41 @@
 
   --shadow-card: 0 2px 12px rgb(0 0 0 / 0.12);
   --font-sans: var(--font-anek), system-ui, sans-serif;
+}
+
+/* The dark look (lib/look.ts says when), on screens: paper stays light. The first ones equal themeTokens(DEFAULT_THEME, true),
+ * and ThemeStyle replaces them too. */
+@layer base {
+  @media screen {
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --color-primary: #8c6039;
+      --color-on-primary: #ffffff;
+      --color-primary-ink: #aa896c;
+      --color-tint: #2c2825;
+      --color-surface: #121416;
+      --color-surface-dark: #2b2f33;
+      --color-panel: #1c1f22;
+      --color-ink: #eceef0;
+      --color-ink-muted: #b0b7bd;
+      --color-ink-light: #a8b0b6;
+      --color-line: #3a3f44;
+      --color-line-soft: #2b2f33;
+
+      --color-success: #7fcf90;
+      --color-success-bg: #1d3524;
+      --color-danger: #ff9c90;
+      --color-danger-bg: #47221e;
+      --color-warn: #ffd67a;
+      --color-warn-bg: #46350f;
+      --color-udhaar: #f2c14e;
+      --color-chart-rest: #c3c9cd;
+      --color-chart-card: #7b858d;
+
+      --tone-ground: 0.32 0.055;
+      --tone-ink: 0.9 0.06;
+    }
+  }
 }
 
 @layer base {
@@ -167,7 +206,15 @@
     /* The browser's own parts: a date's calendar, a list's options. */
     color-scheme: dark;
   }
-  .dark-panel select {
+  /* Nearer to the shop's colour than the menu is, but never lighter than white reads on. */
+  @supports (color: oklch(from red l c h)) {
+    .dark-panel {
+      --color-deep: oklch(from var(--color-primary) min(l * 0.72, 0.33) calc(c * 0.8) h);
+      --color-deep-2: oklch(from var(--color-primary) min(l * 0.86, 0.4) calc(c * 0.8) h);
+    }
+  }
+  .dark-panel select,
+  :root[data-theme="dark"] select {
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
   }
   .dark-panel option {
@@ -203,11 +250,11 @@
     color: var(--color-ink);
   }
   @supports (color: oklch(from red l c h)) {
-    .tone-0 { background: oklch(from var(--color-primary) .91 .06 calc(h + 0)); color: oklch(from var(--color-primary) .33 .085 calc(h + 0)); }
-    .tone-1 { background: oklch(from var(--color-primary) .91 .06 calc(h + 55)); color: oklch(from var(--color-primary) .33 .085 calc(h + 55)); }
-    .tone-2 { background: oklch(from var(--color-primary) .91 .06 calc(h + 110)); color: oklch(from var(--color-primary) .33 .085 calc(h + 110)); }
-    .tone-3 { background: oklch(from var(--color-primary) .91 .06 calc(h + 305)); color: oklch(from var(--color-primary) .33 .085 calc(h + 305)); }
-    .tone-4 { background: oklch(from var(--color-primary) .91 .06 calc(h + 170)); color: oklch(from var(--color-primary) .33 .085 calc(h + 170)); }
+    .tone-0 { background: oklch(from var(--color-primary) var(--tone-ground, .91 .06) calc(h + 0)); color: oklch(from var(--color-primary) var(--tone-ink, .33 .085) calc(h + 0)); }
+    .tone-1 { background: oklch(from var(--color-primary) var(--tone-ground, .91 .06) calc(h + 55)); color: oklch(from var(--color-primary) var(--tone-ink, .33 .085) calc(h + 55)); }
+    .tone-2 { background: oklch(from var(--color-primary) var(--tone-ground, .91 .06) calc(h + 110)); color: oklch(from var(--color-primary) var(--tone-ink, .33 .085) calc(h + 110)); }
+    .tone-3 { background: oklch(from var(--color-primary) var(--tone-ground, .91 .06) calc(h + 305)); color: oklch(from var(--color-primary) var(--tone-ink, .33 .085) calc(h + 305)); }
+    .tone-4 { background: oklch(from var(--color-primary) var(--tone-ground, .91 .06) calc(h + 170)); color: oklch(from var(--color-primary) var(--tone-ink, .33 .085) calc(h + 170)); }
   }
 }
 

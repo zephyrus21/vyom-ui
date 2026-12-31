@@ -180,6 +180,23 @@ describe("Topbar account menu", () => {
   });
 });
 
+describe("Topbar: light or dark", () => {
+  it("is chosen in the account menu by everyone, and kept on this device", () => {
+    localStorage.removeItem("vyom.look");
+    show();
+    openAccount();
+    const group = () => dialog()!.querySelector('[role="group"][aria-label="Light or dark"]')!;
+    const pressed = () => group().querySelector('[aria-pressed="true"]')!.textContent;
+    expect([...group().querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Device", "Light", "Dark"]);
+    expect(pressed()).toBe("Device");
+    act(() => button(group(), "Dark").click());
+    expect(pressed()).toBe("Dark");
+    expect(localStorage.getItem("vyom.look")).toBe("dark");
+    act(() => button(group(), "Device").click());
+    expect(localStorage.getItem("vyom.look")).toBeNull();
+  });
+});
+
 describe("Topbar and Vyom AI", () => {
   it("has its own button and is not in the account menu, which has Settings for everyone", () => {
     vi.stubGlobal("fetch", vi.fn());

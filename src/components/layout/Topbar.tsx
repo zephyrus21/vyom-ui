@@ -10,16 +10,20 @@ import { mayNeed, TodosNow } from "@/components/feature/dashboard/Todos.tsx";
 import { labelClass, primaryButton, secondaryButton, selectClass } from "@/components/feature/settings/Field.tsx";
 import { canFind, FindDialog, FindField } from "./Search.tsx";
 import { Modal } from "@/components/ui/Modal.tsx";
+import { Switch } from "@/components/ui/Tabs.tsx";
 import { useWide, WIDE } from "@/components/ui/Page.tsx";
 import { applyBranch } from "@/components/feature/settings/branches.ts";
 import { isGone, onRefused } from "@/components/feature/settings/form.ts";
 import { api, messageOf } from "@/lib/api.ts";
 import { useBranch } from "@/lib/branch-store.ts";
 import { initials } from "@/lib/initials.ts";
+import { setLook, useLook, type Look } from "@/lib/look.ts";
 import { menuLabel, navItems } from "@/lib/nav.ts";
 import { toast } from "@/lib/ui-store.ts";
 import { hasPermission, roleLabel } from "@/shared/permissions.ts";
 import type { BranchRow, Me } from "@/shared/schemas.ts";
+
+const LOOKS: [Look, string][] = [["device", "Device"], ["light", "Light"], ["dark", "Dark"]];
 
 type Confirming = { id: string; name: string; isOpen: boolean };
 
@@ -47,6 +51,7 @@ export function Topbar() {
   const [saving, setSaving] = useState(false);
   const [account, setAccount] = useState(false);
   const [needs, setNeeds] = useState(false);
+  const look = useLook();
   const pathname = usePathname();
   const wide = useWide();
   const searching = canFind(me.user);
@@ -179,6 +184,10 @@ export function Topbar() {
               ) : (
                 <p className="text-[15px] font-medium">{`${branch.name} is ${branch.isOpen ? "open" : "closed"}.`}</p>
               ))}
+            <div className="py-1.5">
+              <p className={labelClass}>Light or dark</p>
+              <Switch label="Light or dark" options={LOOKS} value={look} onPick={setLook} />
+            </div>
             <Link href="/settings" onClick={() => setAccount(false)} className={`${secondaryButton} w-full`}>
               <Settings size={18} aria-hidden />
               Settings

@@ -28,7 +28,7 @@ async function rememberedShop(): Promise<{ name: string; theme: typeof DEFAULT_T
 export async function SessionNotice({ message }: { message: string }) {
   const shop = await rememberedShop();
   return (
-    <main className="flex min-h-dvh items-center justify-center bg-primary p-4">
+    <main className="flex min-h-dvh items-center justify-center bg-primary dark:bg-surface p-4">
       <ThemeStyle theme={shop?.theme ?? DEFAULT_THEME} />
       <div className="w-full max-w-[420px] rounded-[28px] bg-panel p-7 text-center ring-1 ring-line">
         {shop && <p className="shop-name mb-3 text-[22px] text-ink [overflow-wrap:anywhere]">{shop.name}</p>}
