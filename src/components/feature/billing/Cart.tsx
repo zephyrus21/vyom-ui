@@ -304,7 +304,7 @@ export function Cart({
               </button>
             ))}
             {canUdhaar && (
-              <button type="button" aria-disabled={empty || blocked} aria-label="Udhaar" onClick={() => onPay("udhaar")} className={`${quickWay} bg-warn-bg text-warn`}>
+              <button type="button" aria-disabled={empty || blocked} aria-label="Udhaar" onClick={() => onPay("udhaar")} className={`${quickWay} bg-warn-bg text-warn dark:bg-warn dark:text-warn-bg`}>
                 <NotebookPen size={22} aria-hidden />
                 Udhaar
               </button>

@@ -209,8 +209,8 @@
   /* Nearer to the shop's colour than the menu is, but never lighter than white reads on. */
   @supports (color: oklch(from red l c h)) {
     .dark-panel {
-      --color-deep: oklch(from var(--color-primary) min(l * 0.72, 0.33) calc(c * 0.8) h);
-      --color-deep-2: oklch(from var(--color-primary) min(l * 0.86, 0.4) calc(c * 0.8) h);
+      --color-deep: oklch(from var(--color-primary) min(l * 0.66, 0.3) calc(c * 0.55) h);
+      --color-deep-2: oklch(from var(--color-primary) min(l * 0.8, 0.37) calc(c * 0.6) h);
     }
   }
   .dark-panel select,
